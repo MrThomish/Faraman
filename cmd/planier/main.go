@@ -28,6 +28,7 @@ import (
 	"github.com/MrThomish/planier/internal/contract"
 	"github.com/MrThomish/planier/internal/demo"
 	"github.com/MrThomish/planier/internal/pki"
+	"github.com/MrThomish/planier/internal/qr"
 	"github.com/MrThomish/planier/internal/web"
 )
 
@@ -271,6 +272,7 @@ func runUser(args []string) error {
 	f := flag.NewFlagSet("user "+args[0], flag.ExitOnError)
 	file := f.String("file", "", "accounts file")
 	name := f.String("name", "", "user name")
+	showQR := f.Bool("qr", true, "with add, also show the account as a QR code; -qr=false suits screen readers")
 	_ = f.Parse(args[1:])
 	if *file == "" {
 		return errors.New("-file is required")
@@ -290,12 +292,12 @@ func runUser(args []string) error {
 	case "remove":
 		return auth.RemoveUser(*file, *name)
 	case "add":
-		return addUser(*file, *name)
+		return addUser(*file, *name, *showQR)
 	}
 	return fmt.Errorf("user: unknown action %q", args[0])
 }
 
-func addUser(file, name string) error {
+func addUser(file, name string, showQR bool) error {
 	in := bufio.NewReader(os.Stdin)
 	password, err := readPassword(in, "Password: ")
 	if err != nil {
@@ -312,8 +314,16 @@ func addUser(file, name string) error {
 		return errors.New("the two passwords differ")
 	}
 	secret := auth.NewSecret()
-	fmt.Printf("\nAdd this account to your authenticator application.\n  Key: %s\n  Link: %s\n\nCode it shows now: ",
-		secret, auth.SecretURL(name, secret))
+	link := auth.SecretURL(name, secret)
+	fmt.Println("\nAdd this account to your authenticator application.")
+	if fd := int(os.Stdout.Fd()); showQR && term.IsTerminal(fd) { // #nosec G115 -- a file descriptor fits
+		code, err := qr.Terminal(link)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Scan this code, or type the key below it.\n\n%s\n", code)
+	}
+	fmt.Printf("  Key: %s\n  Link: %s\n\nKeep them secret: they give your codes to whoever has them.\nCode it shows now: ", secret, link)
 	code, err := in.ReadString('\n')
 	if err != nil {
 		return err
