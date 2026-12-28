@@ -17,7 +17,7 @@ Planier is named after a French lighthouse.
 - Says how old each piece of data is, and explains failures in plain words.
 - Speaks English and French, in a light or dark theme, and is designed for WCAG 2.2 AA.
 
-It never changes a service: the only thing it writes is its own accounts file. It sends no alerts, keeps no history and contacts no third party.
+It never changes a service: the only thing it writes is its own accounts file. It sends no alerts, keeps no history and contacts no third party. A page tells people what it holds about them.
 
 ## Try it
 
@@ -47,6 +47,7 @@ One program plays both roles. A service that has its own API needs no agent. The
 - [Adding a module](docs/modules.md)
 - [Tests](docs/testing.md)
 - [Accessibility](docs/accessibility.md)
+- [Personal data](docs/privacy.md): what Planier holds about people, and what the law asks of the person who installs it
 - [Changelog](CHANGELOG.md), and [how versions are made](docs/releasing.md)
 - [Roadmap](docs/roadmap.md)
 

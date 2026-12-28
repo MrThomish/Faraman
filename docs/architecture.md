@@ -46,8 +46,15 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 - **Asked again before a change.** Changing an account needs the password and a new code, then nothing more for 10 minutes. The session gets a new token at that moment. This follows the advice of OWASP on [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [second factors](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 - **Passwords.** 12 characters at least, 15 for an administrator, with three kinds of characters under 20. Long sentences are welcome. The lengths follow the [ANSSI guide](https://messervices.cyber.gouv.fr/guides/recommandations-relatives-lauthentification-multifacteur-et-aux-mots-de-passe). The name of the account, sequences and repetitions do not count.
 - **Encryption.** E-mail addresses and second factors are encrypted with AES-256-GCM, each value being tied to its account. The key is in a file of its own that the interface can read but not change.
-- **Personal data.** An account holds a name, a role, groups and, if someone gives one, an e-mail address. People read, correct and download theirs in "Account". Deleting an account removes all of it at once. Ended sessions and failed tries leave the memory by themselves, within a minute for the first and an hour for the second.
 - **A trace of each change.** The system log says who changed which account, from which address. It never holds an e-mail address, a link, or what was typed in a sign-in that failed.
+
+## Personal data
+
+What is held about people, for how long, and where the law comes in is in [privacy.md](privacy.md). Three choices follow from it:
+
+- **The log is kept apart.** It is the only place where Planier leaves a trace of people over time. The systemd unit gives it a [journal namespace](https://manpages.debian.org/trixie/systemd/systemd-journald.service.8.en.html), so that it has its own time limit without changing the log of the machine.
+- **Nothing is guessed about the installation.** The page "Your data" states what the program does. Who is responsible comes from the configuration, and the page says so when it was not given.
+- **People see and correct their own data.** The page "Account" shows all that the accounts file and the memory hold about its reader, and gives it as a file. The e-mail address is optional. Deleting an account removes all of it at once. Ended sessions leave the memory within a minute, failed tries after an hour.
 
 ## Reading Kea
 
@@ -83,6 +90,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
+| Someone takes data away as a file | Each table saved as CSV is written in the log, with the account and the IP address. |
 | A device gives itself a hostile name | Names are escaped in pages. In CSV files, formulas are neutralised. |
 
 Known limits:

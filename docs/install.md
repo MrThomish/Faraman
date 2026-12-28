@@ -132,7 +132,9 @@ To remove this access: `pveum user delete planier@pve`, which also deletes the t
 
 ## 6. Interface
 
-Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Copy `packaging/planier.service` to `/etc/systemd/system/`.
+Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Its section `privacy` fills in the page "Your data", which tells people who is responsible for their data. Except for private use at home, read [Personal data](privacy.md) before you open Planier to others.
+
+Copy `packaging/planier.service` to `/etc/systemd/system/`, and `packaging/journald@planier.conf` to `/etc/systemd/`. The second file deletes the log of sign-ins after 180 days.
 
 ### The first administrator
 
@@ -153,6 +155,8 @@ runuser -u planier -- planier serve -config /etc/planier/planier.json -check
 systemctl daemon-reload
 systemctl enable --now planier
 ```
+
+To read the log of the interface, for example since yesterday: `journalctl --namespace=planier --since yesterday`. Without `--namespace=planier`, only starts and stops appear.
 
 The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
 
@@ -214,7 +218,7 @@ In the editor, replace the line `"users_file"` with these two:
   "users_key": "/etc/planier/users.key",
 ```
 
-Replace `/etc/systemd/system/planier.service` with the one in `packaging/`, which lets the interface write to this folder. If you had changed it, add the lines `StateDirectory=planier` and `StateDirectoryMode=0700` to yours instead. Then:
+Replace `/etc/systemd/system/planier.service` with the one in `packaging/`, which lets the interface write to this folder. If you had changed it, add the lines `StateDirectory=planier` and `StateDirectoryMode=0700` to yours instead. The new file also keeps the log apart: copy `packaging/journald@planier.conf` to `/etc/systemd/` with it, see [Personal data](privacy.md). Then:
 
 ```sh
 planier user init -config /etc/planier/planier.json                              # creates the key and the account "admin"
@@ -241,6 +245,7 @@ Once you are sure to stay, delete the old accounts file. It holds the second fac
 systemctl disable --now planier-agent   # or planier
 rm -r /etc/planier /usr/local/bin/planier /etc/systemd/system/planier*
 rm -rf /var/lib/planier                 # the accounts, on the machine of the interface
-rm -f /etc/tmpfiles.d/10-planier-openvpn.conf
+rm -f /etc/tmpfiles.d/10-planier-openvpn.conf /etc/systemd/journald@planier.conf
+rm -rf /var/log/journal/*.planier       # the log of sign-ins
 userdel planier
 ```

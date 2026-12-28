@@ -1,8 +1,10 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -107,7 +109,7 @@ func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
 	if resp, body := s.send("GET", "/access?key=x", nil); resp.StatusCode != http.StatusNotFound || strings.Contains(body, "demo.") {
 		t.Errorf("/access with a wrong key: %d", resp.StatusCode)
 	}
-	for _, path := range []string{"/help", "/display", "/healthz"} {
+	for _, path := range []string{"/help", "/display", "/privacy", "/healthz"} {
 		if body := s.get(path); strings.Contains(body, "DHCP-DEMO") {
 			t.Errorf("%s shows data", path)
 		}
@@ -276,6 +278,19 @@ func TestCSV(t *testing.T) {
 		if got := harmless(in); got != want {
 			t.Errorf("%q becomes %q", in, got)
 		}
+	}
+}
+
+// Who saved a table is written, not what this person was looking for.
+func TestExportIsWrittenInTheLog(t *testing.T) {
+	s := open(t).signIn()
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(before)
+	s.get("/s/dhcp/dhcp/leases/csv?q=alice")
+	if got := log.String(); !strings.Contains(got, "address=127.0.0.1 user=demo table=dhcp/dhcp/leases") || strings.Contains(got, "alice") {
+		t.Error(got)
 	}
 }
 

@@ -24,6 +24,7 @@ cat > planier.json <<EOF
 {
   "listen": "127.0.0.1:18443", "cert": "pki/web.crt", "key": "pki/web.key",
   "users_file": "accounts/users.json", "users_key": "users.key", "timezone": "Europe/Paris", "refresh": "5s",
+  "privacy": { "controller": "Example Company", "contact": "privacy@example.org", "log_days": 180 },
   "agent_tls": { "ca": "pki/ca.crt", "cert": "pki/planier-interface.crt", "key": "pki/planier-interface.key" },
   "sources": [
     { "id": "dhcp", "name": "DHCP", "url": "https://127.0.0.1:19443" },
@@ -139,11 +140,16 @@ expect() {
   [ "$got" = "$want" ] || { echo "$got instead of $want: $*"; cat answer.html; exit 1; }
 }
 base=https://localhost:18443
+get "$base/privacy" | grep -q 'Example Company'
 expect 303 -d name=admin --data-urlencode "password=correct horse battery" -d "code=$(python3 totp.py "$admin")" $base/login
 get "$base/s/vpn/vpn/sessions" | grep -q laptop
 get "$base/s/pve/pve/guests" | grep -q '>web<'
 n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
 [ "$n" = "$leases" ] || { echo "$n rows instead of $leases"; exit 1; }
+# The log says who saved a table, and not what this person was looking for.
+get -o /dev/null "$base/s/dhcp/dhcp/leases/csv?q=device-7"
+grep 'table exported' web.log | grep 'user=admin' | grep -q 'table=dhcp/dhcp/leases'
+if grep -q device-7 web.log; then echo "the filter is in the log"; exit 1; fi
 
 echo "== accounts in the interface"
 # A code works once: the next one confirms the change.

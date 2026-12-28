@@ -11,6 +11,9 @@ ExecStart=/usr/local/bin/planier serve -config /etc/planier/planier.json
 Restart=on-failure
 RestartSec=5
 MemoryMax=256M
+# The log names people: it is kept apart, for the time written in
+# /etc/systemd/journald@planier.conf. Read it with: journalctl --namespace=planier
+LogNamespace=planier
 
 # The only folder that the interface can write to: it holds the accounts.
 StateDirectory=planier

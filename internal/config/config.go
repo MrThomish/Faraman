@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	// Time zones are built in, for systems that do not ship them.
@@ -79,8 +81,44 @@ type Interface struct {
 	Refresh  Duration `json:"refresh"`
 	AgentTLS TLS      `json:"agent_tls"`
 	Sources  []Source `json:"sources"`
+	Privacy  *Privacy `json:"privacy"`
 
 	Location *time.Location `json:"-"`
+}
+
+// Privacy is what the page "Your data" says about this installation. It is
+// optional: private use at home often needs none of it.
+type Privacy struct {
+	// Controller is the person or organisation responsible for the data.
+	Controller string `json:"controller"`
+	Contact    string `json:"contact"`
+	DPO        string `json:"dpo"`
+	LegalBasis string `json:"legal_basis"`
+	// LogDays is how long the log is kept. Planier does not delete it itself.
+	LogDays   int    `json:"log_days"`
+	Authority string `json:"authority"`
+	NoticeURL string `json:"notice_url"`
+}
+
+// legalBases are those of article 6 of the GDPR that can fit, in its order.
+var legalBases = []string{"consent", "contract", "legal-obligation", "public-task", "legitimate-interests"}
+
+func (p *Privacy) check() error {
+	if p.Controller == "" || p.Contact == "" {
+		return errors.New("privacy: controller and contact are required in this section")
+	}
+	if p.LegalBasis != "" && !slices.Contains(legalBases, p.LegalBasis) {
+		return fmt.Errorf("privacy: legal_basis must be one of %s", strings.Join(legalBases, ", "))
+	}
+	if p.LogDays < 0 {
+		return errors.New("privacy: log_days cannot be negative")
+	}
+	if p.NoticeURL != "" {
+		if u, err := url.Parse(p.NoticeURL); err != nil || u.Scheme != "https" || u.Host == "" {
+			return errors.New("privacy: notice_url must look like https://host/page")
+		}
+	}
+	return nil
 }
 
 // Source is an agent to read, or a module run by the interface itself for a
@@ -195,6 +233,11 @@ func LoadInterface(path string) (*Interface, error) {
 	}
 	if time.Duration(c.Refresh) < 5*time.Second {
 		return nil, errors.New("refresh: the minimum is 5s")
+	}
+	if c.Privacy != nil {
+		if err := c.Privacy.check(); err != nil {
+			return nil, err
+		}
 	}
 	if len(c.Sources) == 0 {
 		return nil, errors.New("sources: at least one source is required")

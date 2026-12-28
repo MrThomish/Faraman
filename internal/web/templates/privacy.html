@@ -1,0 +1,36 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="prose">
+<h1>{{$p.T "privacy.title"}}</h1>
+<p>{{$p.T "privacy.intro"}}</p>
+<h2>{{$p.T "privacy.who"}}</h2>
+{{if .Privacy}}<dl class="legend">
+<div><dt>{{$p.T "privacy.controller"}}</dt><dd>{{.Controller}}</dd></div>
+<div><dt>{{$p.T "privacy.contact"}}</dt><dd>{{if .ContactLink}}<a href="{{.ContactLink}}">{{.Contact}}</a>{{else}}{{.Contact}}{{end}}</dd></div>
+{{with .DPO}}<div><dt>{{$p.T "privacy.dpo"}}</dt><dd>{{.}}</dd></div>{{end}}
+{{with .NoticeURL}}<div><dt>{{$p.T "privacy.notice"}}</dt><dd><a href="{{.}}">{{.}}</a></dd></div>{{end}}
+</dl>
+{{else}}<p>{{$p.T "privacy.who.unknown"}}</p>{{end}}
+<h2>{{$p.T "privacy.why"}}</h2><p>{{$p.T "privacy.why.text"}}</p>
+{{if .Privacy}}{{with .LegalBasis}}<p>{{$p.T (print "privacy.basis." .)}}</p>{{end}}{{end}}
+<h2>{{$p.T "privacy.account"}}</h2>
+<ul class="points">
+<li>{{$p.T "privacy.account.stored"}}</li>
+<li>{{$p.T "privacy.account.log"}} {{if and .Privacy .LogDays}}{{$p.T "privacy.log.days" "n" .LogDays}}{{else}}{{$p.T "privacy.log.unknown"}}{{end}}</li>
+<li>{{$p.T "privacy.account.memory"}}</li>
+<li>{{$p.T "privacy.account.own"}}</li>
+</ul>
+<h2>{{$p.T "privacy.device"}}</h2>
+<ul class="points">
+<li>{{$p.T "privacy.device.what"}}</li>
+<li>{{$p.T "privacy.device.kept"}}</li>
+<li>{{$p.T "privacy.device.export"}}</li>
+</ul>
+<h2>{{$p.T "privacy.recipients"}}</h2><p>{{$p.T "privacy.recipients.text"}}</p>
+<h2>{{$p.T "privacy.cookies"}}</h2><p>{{$p.T "privacy.cookies.text"}}</p>
+<dl class="legend">{{range .Cookies}}
+<div><dt>{{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}</dt><dd>{{$p.T .Text}}</dd></div>{{end}}
+</dl>
+<h2>{{$p.T "privacy.rights"}}</h2><p>{{$p.T "privacy.rights.text"}}
+{{if and .Privacy .Authority}}{{$p.T "privacy.rights.authority" "name" .Authority}}{{else}}{{$p.T "privacy.rights.any"}}{{end}}</p>
+</div>
+{{end}}{{end}}

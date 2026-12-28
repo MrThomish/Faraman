@@ -54,3 +54,28 @@ func TestLoadAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivacy(t *testing.T) {
+	for name, c := range map[string]struct{ privacy, want string }{
+		"minimum": {`{"controller": "Example", "contact": "privacy@example.org"}`, ""},
+		"everything": {`{"controller": "Example", "contact": "c", "dpo": "d", "legal_basis": "legitimate-interests",
+			"log_days": 180, "authority": "a", "notice_url": "https://example.org/notice"}`, ""},
+		"empty":         {`{}`, "controller and contact"},
+		"no contact":    {`{"controller": "Example"}`, "controller and contact"},
+		"unknown basis": {`{"controller": "Example", "contact": "c", "legal_basis": "habit"}`, "legitimate-interests"},
+		"negative time": {`{"controller": "Example", "contact": "c", "log_days": -1}`, "negative"},
+		"unsafe notice": {`{"controller": "Example", "contact": "c", "notice_url": "javascript:alert(1)"}`, "notice_url"},
+		"unknown field": {`{"controller": "Example", "contact": "c", "phone": "p"}`, "unknown field"},
+	} {
+		path := filepath.Join(t.TempDir(), "planier.json")
+		content := `{"cert": "c", "key": "k", "users_file": "u", "privacy": ` + c.privacy + `,
+			"sources": [{"id": "pve", "module": "proxmox", "settings": {"url": "https://192.0.2.30:8006", "token_file": "t"}}]}`
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := LoadInterface(path)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

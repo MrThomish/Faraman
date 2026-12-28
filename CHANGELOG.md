@@ -4,7 +4,11 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
-**To do when updating from 0.2.0:** follow "From 0.2.0 to the next version: accounts" in the [installation guide](docs/install.md), on the machine of the interface. It moves the accounts to `/var/lib/planier`, creates their key and the first administrator, and replaces the file of the service. Without these steps everything works as before, but accounts can only be managed from the command line. Agents have nothing to do.
+**To do when updating from 0.2.0**, on the machine of the interface. Agents have nothing to do.
+
+1. Follow "From 0.2.0 to the next version: accounts" in the [installation guide](docs/install.md). It moves the accounts to `/var/lib/planier`, creates their key and the first administrator, and replaces `/etc/systemd/system/planier.service`. Without this step everything works as before, but accounts can only be managed from the command line.
+2. Unless you use Planier privately at home, add the section `privacy` to `/etc/planier/planier.json`, as in `packaging/planier.json`, and read `docs/privacy.md`.
+3. Copy `packaging/journald@planier.conf` to `/etc/systemd/`, which limits how long the log is kept. With the new file of the service, the log is read with `journalctl --namespace=planier`. Lines written before stay in the log of the machine.
 
 ### Added
 
@@ -15,6 +19,9 @@ What changes for those who use or install Planier, most recent version first. Th
 - `planier user init` creates the first administrator and the key of the accounts, and lets this administrator in again when nobody else can sign in. The account is let in by itself when no other administrator is left.
 - `planier user` accepts `-config` instead of `-file`, and `planier user list` shows the rights and the state of each account.
 - The overview can be customised: which services it shows, in which order, and the first 10 rows of any table as a block of its own. The browser keeps the choice, as it does for the theme. A service in trouble is still announced when its block was removed, and a service added to the configuration appears by itself.
+- A page "Your data", open without an account and linked from every page. It says what Planier holds about people, for how long, which cookies it uses, and who is responsible if the configuration gives it.
+- The log says who saved which table as CSV, and from which IP address. The filter in use is not written.
+- `docs/privacy.md`: what the law asks of the person who installs Planier, with a ready entry for the record of processing activities.
 
 ### Changed
 

@@ -33,7 +33,9 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [ ] Check that the name is free: similar projects, trademarks, package names.
 - [ ] Read again everything that becomes visible: code, whole history, branches, pull requests, issues, and logs of GitHub Actions.
 - [ ] Add `SECURITY.md`, with a private way to report a flaw, and decide who answers.
-- [ ] Add `CONTRIBUTING.md` and a code of conduct.
+- [ ] Add `CONTRIBUTING.md` and a code of conduct. Both this file and `SECURITY.md` must ask people never to paste real names, addresses or logs in an issue.
+- [ ] Ask ANSSI, the French cybersecurity agency, whether publishing Planier needs a [declaration of a means of cryptology](https://cyber.gouv.fr/controle-relatif-un-moyen-de-cryptologie). Planier encrypts its connections, and French law asks the supplier for one before supply, with some exceptions. Debian [made one](https://www.debian.org/legal/anssi.en.html).
+- [ ] Read again the [European rules on the security of software](privacy.md#for-the-authors-of-planier) if Planier is ever sold, or offered with paid versions or paid updates.
 - [ ] Protect `main`: required checks, no direct push.
 - [ ] Sign the published programs with [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). GitHub reserves them to public repositories, except for its Enterprise Cloud plan.
 - [ ] Have someone who has never seen Planier follow the installation guide.

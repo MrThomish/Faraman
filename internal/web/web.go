@@ -52,6 +52,7 @@ type Server struct {
 	Zone      *time.Location
 	Refresh   time.Duration
 	Version   string
+	Privacy   *Privacy // nil when the configuration does not give it
 	// Insecure is set only by the demonstration, served on this machine
 	// without HTTPS.
 	Insecure bool
@@ -64,7 +65,7 @@ type Server struct {
 // Handler builds the HTTP handler.
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
-	for _, name := range []string{"overview", "customize", "view", "search", "login", "display", "help", "message",
+	for _, name := range []string{"overview", "customize", "view", "search", "login", "display", "help", "privacy", "message",
 		"accounts", "account", "form", "link"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
@@ -121,6 +122,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /help", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusOK, "help", "help.title", nil)
 	})
+	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if viewer(r) == nil {
 			next := "/login"
@@ -740,6 +742,9 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 		_ = c.Write(line)
 	}
 	c.Flush()
+	// The file leaves Planier: say who took which table. The filter is left out,
+	// it may hold the name of a person's device.
+	slog.Info("table exported", "address", address(r), "user", viewer(r).Name, "table", st.ID+"/"+d.ID+"/"+v.ID)
 	name := fmt.Sprintf("planier-%s-%s-%s-%s.csv", st.ID, d.ID, v.ID, l.now.In(s.Zone).Format("20060102-1504"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
