@@ -39,7 +39,7 @@ apt install ./planier_0.3.0_amd64.deb     # AlmaLinux, Fedora: dnf install ./pla
 planier setup
 ```
 
-The [installation guide](docs/install.md) says where to find the packages, and what to prepare. Version 0.3.0 is not published yet.
+The interface can also run [in a container](docs/container.md), for those who already use Docker or Podman. The [installation guide](docs/install.md) says where to find the packages, and what to prepare. Version 0.3.0 is not published yet.
 
 ## How it works
 
@@ -53,7 +53,7 @@ One program plays both roles. A service that has its own API needs no agent. The
 
 ## Documentation
 
-- [Installation](docs/install.md)
+- [Installation](docs/install.md), and [the interface in a container](docs/container.md)
 - [Architecture and security](docs/architecture.md)
 - [The contract between modules and interface](docs/contract.md)
 - [Adding a module](docs/modules.md)

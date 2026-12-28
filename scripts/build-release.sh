@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the files of a version in dist/: the program for Linux, the packages
-# that hold it, their SHA-256 checksums, and the notes taken from CHANGELOG.md.
+# and the container image that hold it, their SHA-256 checksums, and the notes
+# taken from CHANGELOG.md. The image is left out on a machine without Docker.
 # Usage: scripts/build-release.sh [final]
 # Without "final" it is a rehearsal: the program calls itself "dev" and names
 # its commit, so that it can never pass for a published version.
@@ -46,7 +47,17 @@ if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
 fi
 
 sh scripts/build-packages.sh "dist/$file" "$package" "$date"
-(cd dist && sha256sum planier* > SHA256SUMS)
+files="planier*"
+image=
+if docker info > /dev/null 2>&1; then
+  echo "== container image"
+  sh scripts/build-image.sh "dist/$file" "$version" "$date"
+  files="$files compose.yaml"
+  image="- \`planier-$version-image-amd64.tar.gz\` and \`compose.yaml\`: the interface alone, for Docker or Podman. See \`docs/container.md\`."
+else
+  echo "build-release: Docker does not answer, so there is no container image" >&2
+fi
+(cd dist && sha256sum $files > SHA256SUMS)
 
 {
   awk -v heading="$heading" '$0 == heading { on = 1; next } /^## / || /^\[[^]]*\]: / { on = 0 } on' CHANGELOG.md | sed '/./,$!d'
@@ -56,7 +67,8 @@ sh scripts/build-packages.sh "dist/$file" "$package" "$date"
 - \`planier_${package}_amd64.deb\`: the package for Debian and Ubuntu.
 - \`planier-$package-1.x86_64.rpm\`: the package for AlmaLinux and Fedora.
 - \`$file\`: the program alone, for other systems. The packages hold this very file. Built with $go.
-- \`SHA256SUMS\`: their checksums. That of the program is \`$(sed -n "s/  $file\$//p" dist/SHA256SUMS)\`
+${image:+$image
+}- \`SHA256SUMS\`: their checksums. That of the program is \`$(sed -n "s/  $file\$//p" dist/SHA256SUMS)\`
 
 All are for Linux on a 64-bit Intel or AMD processor. The installation guide, \`docs/install.md\`, says how to check a file, install it, update it and go back.
 NOTES

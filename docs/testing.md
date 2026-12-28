@@ -49,6 +49,19 @@ The change from the published version 0.2.0, installed by hand, to the package a
 
 With SELinux enabled, Planier works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Planier: the limits come from the service files.
 
+## Container
+
+`scripts/image-test.sh` follows [container.md](container.md) in a temporary folder: missing folders, assistant, start, sign-in, a new account, update and return, with an agent beside it on the machine. It also checks what the image holds, and what the service can do: its user, no capability, no writing but in the folder of the accounts, the authority out of sight. GitHub Actions runs it with Docker at each change.
+
+```sh
+sh scripts/build-release.sh
+sudo sh scripts/image-test.sh dist/*-image-amd64.tar.gz dist/compose.yaml dist/planier-dev-*-linux-amd64          # then "podman" to use Podman
+```
+
+It was run by hand in December 2026 with Podman 5.4.2 and podman-compose 1.3 on Debian 13, inside a container without control groups, so without the limit of memory. The first steps were also done there without root. A visitor from another network was seen with their own address by Docker, and with that of the network of Podman when it ran without root.
+
+SELinux, the log driver `journald`, Docker without root and a restart of the machine were not tried.
+
 ## Browsers
 
 GitHub Actions runs the browser tests in Chromium. In December 2026 they were also run by hand in Firefox and in WebKit, the engine of Safari, as supplied by Playwright. All of them passed, except saving a table as CSV in WebKit: this test version starts no download, even from a page made of a single link. Safari itself was not tried.

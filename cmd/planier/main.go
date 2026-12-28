@@ -361,20 +361,25 @@ func reportAccounts(users *auth.Users) error {
 
 func runSetup(args []string) error {
 	f := flag.NewFlagSet("setup", flag.ExitOnError)
-	authority := f.String("authority", "/root/planier-authority", "folder of the private authority, on the machine of the interface")
+	container := os.Getenv("PLANIER_CONTAINER") != "" // set by the image
+	folder := "/root/planier-authority"
+	if container {
+		folder = "/authority"
+	}
+	authority := f.String("authority", folder, "folder of the private authority, on the machine of the interface")
 	showQR := f.Bool("qr", true, "also show a QR code for the first administrator; -qr=false suits screen readers")
 	_ = f.Parse(args)
 	if runtime.GOOS != "linux" {
 		return errors.New("setup: Planier is hosted on Linux. To try it here: planier demo")
 	}
-	if os.Geteuid() != 0 {
+	if os.Geteuid() != 0 && !container {
 		return errors.New("setup: this must be run as root, for example with sudo")
 	}
 	program, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	s := &setup.Setup{In: stdin, Out: os.Stdout, Password: readPassword, Authority: *authority, Program: program,
+	s := &setup.Setup{In: stdin, Out: os.Stdout, Password: readPassword, Authority: *authority, Program: program, Container: container,
 		Admin: func(conf string) error {
 			return runUser([]string{"init", "-config", conf, fmt.Sprintf("-qr=%t", *showQR)})
 		},

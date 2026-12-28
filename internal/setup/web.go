@@ -61,12 +61,15 @@ type webPrivacy struct {
 	LogDays    int    `json:"log_days,omitempty"`
 }
 
-const examples = "/usr/share/planier/planier.json"
+const (
+	examples = "/usr/share/planier/planier.json"
+	webPort  = "8443"
+)
 
 // web configures the machine of the interface.
 func (s *Setup) web() error {
 	path := s.at("/etc/planier/planier.json")
-	if err := s.untouched(path, "To create or restore the first administrator: planier user init -config "+path+". To start: systemctl enable --now planier"); err != nil {
+	if err := s.untouched(path, "To create or restore the first administrator: "+s.command("user init -config "+path)+". To start: "+s.starting()); err != nil {
 		return err
 	}
 	ca, isNew, err := s.authority()
@@ -83,19 +86,26 @@ func (s *Setup) web() error {
 		UsersFile: "/var/lib/planier/users.json", UsersKey: "/etc/planier/users.key"}
 	s.title("Address of Planier")
 	proposed, _ := os.Hostname()
-	if isHost(proposed) != nil {
+	if s.Container || isHost(proposed) != nil { // a container has a made-up name
 		proposed = ""
 	}
 	hosts, err := s.ask("Name or IP address that people will type, or several separated by commas", proposed, areHosts)
 	if err != nil {
 		return err
 	}
-	port, err := s.ask("Port", "8443", isPort)
+	check := isPort
+	if s.Container { // Docker gives any port of the machine to that of the image
+		check = isPublished
+	}
+	port, err := s.ask("Port", webPort, check)
 	if err != nil {
 		return err
 	}
 	c.Listen = ":" + port
-	address := "https://" + net.JoinHostPort(split(hosts)[0], port)
+	if s.Container {
+		c.Listen = ":" + webPort
+	}
+	address := strings.TrimSuffix("https://"+net.JoinHostPort(split(hosts)[0], port), ":443")
 	if c.Timezone, err = s.ask("Time zone of the pages", s.timezone(), isTimezone); err != nil {
 		return err
 	}
@@ -117,9 +127,9 @@ func (s *Setup) web() error {
 	}
 	s.say("Lost access by e-mail: %s. Page \"Your data\" completed: %s.", onOff(c.Mail != nil), onOff(c.Privacy != nil))
 	if isNew {
-		s.say("A private authority will be created in %s. It lets the interface and the agents recognise each other.", s.Authority)
+		s.say("A private authority will be created in %s. It lets the interface and the agents recognise each other.", s.outside(s.Authority))
 	} else {
-		s.say("The private authority of %s will be used.", s.Authority)
+		s.say("The private authority of %s will be used.", s.outside(s.Authority))
 	}
 	if err := s.confirm(); err != nil {
 		return err
@@ -144,14 +154,16 @@ func (s *Setup) web() error {
 			return err
 		}
 		if !again {
-			return errors.New("the configuration is written, but nobody can sign in. To go on: planier user init -config " + path + ", then: systemctl enable --now planier")
+			return errors.New("the configuration is written, but nobody can sign in. To go on: " + s.command("user init -config "+path) + ", then: " + s.starting())
 		}
 	}
 	s.tryServices(path)
-	if err := s.start("planier"); err != nil {
-		return err
+	if !s.Container {
+		if err := s.start("planier"); err != nil {
+			return err
+		}
 	}
-	s.webNext(c, address)
+	s.webNext(c, address, port)
 	return nil
 }
 
@@ -167,7 +179,7 @@ func (s *Setup) authority() (ca pki.Pair, isNew bool, err error) {
 	ca.Cert, err = os.ReadFile(filepath.Join(s.Authority, "ca.crt"))
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, err := os.Stat(s.at("/etc/planier/ca.crt")); err == nil {
-			return ca, false, fmt.Errorf("%s exists, but not its authority: put the folder that holds ca.key in %s, or name it with -authority", s.at("/etc/planier/ca.crt"), s.Authority)
+			return ca, false, fmt.Errorf("%s exists, but not its authority: put the folder that holds ca.key in %s, or name it with -authority", s.outside(s.at("/etc/planier/ca.crt")), s.outside(s.Authority))
 		}
 		ca, err = pki.NewAuthority(time.Now())
 		return ca, true, err
@@ -181,6 +193,13 @@ func (s *Setup) authority() (ca pki.Pair, isNew bool, err error) {
 func isPort(a string) error {
 	if n, err := strconv.Atoi(a); err != nil || n < 1024 || n > 65535 {
 		return errors.New("type a number from 1024 to 65535: the service has no right to use a lower one")
+	}
+	return nil
+}
+
+func isPublished(a string) error {
+	if n, err := strconv.Atoi(a); err != nil || n < 1 || n > 65535 {
+		return errors.New("type a number from 1 to 65535")
 	}
 	return nil
 }
@@ -258,7 +277,7 @@ func (s *Setup) agentSource(c *webFile, here []kind) error {
 		ids, names, modules = append(ids, k.id), append(names, k.name), append(modules, k.module)
 	}
 	id := c.free(strings.Join(ids, "-"))
-	host, err := s.ask("Name or IP address of this machine, as the interface reaches it", "", isHost)
+	host, err := s.ask("Name or IP address of this machine, as the interface reaches it", "", s.isReachable)
 	if err != nil {
 		return err
 	}
@@ -274,16 +293,23 @@ func (s *Setup) agentSource(c *webFile, here []kind) error {
 func (s *Setup) proxmox(c *webFile, k kind) error {
 	id := c.free(k.id)
 	s.say("  First create its token, which can only read: see \"Proxmox VE\" in the installation guide.")
-	host, err := s.ask("Name or IP address of one of its servers, as in its certificate", "", isHost)
+	host, err := s.ask("Name or IP address of one of its servers, as in its certificate", "", s.isReachable)
 	if err != nil {
 		return err
 	}
 	settings := map[string]string{"url": "https://" + net.JoinHostPort(host, "8006"), "token_file": "/etc/planier/" + id + "-token"}
 	var authority []byte
-	_, err = s.ask("Copy on this machine of its file /etc/pve/pve-root-ca.pem (empty if this system trusts its certificate)", "", func(a string) (err error) {
+	question := "Copy on this machine of its file /etc/pve/pve-root-ca.pem (empty if this system trusts its certificate)"
+	if s.Container {
+		question = "Name of a copy of its file /etc/pve/pve-root-ca.pem, put in the folder authority (empty if a public authority made its certificate)"
+	}
+	_, err = s.ask(question, "", func(a string) (err error) {
 		authority = nil
 		if a == "" {
 			return nil
+		}
+		if s.Container { // which sees nothing else of the machine
+			a = filepath.Join(s.Authority, filepath.Base(a))
 		}
 		if authority, err = os.ReadFile(a); err == nil { // #nosec G304 -- path given by the administrator
 			_, err = pki.Pool(authority)
@@ -320,7 +346,7 @@ func (s *Setup) proxmox(c *webFile, k kind) error {
 // options are off unless someone asks for them.
 func (s *Setup) options(c *webFile, address string) error {
 	s.title("Options")
-	s.say("All are off. Press Enter to leave them so: they can be added later in /etc/planier/planier.json.")
+	s.say("All are off. Press Enter to leave them so: they can be added later in %s.", s.outside(s.at("/etc/planier/planier.json")))
 	on, err := s.yes("Let people replace a lost password or second factor by e-mail? This needs a mail server.", false)
 	if err != nil {
 		return err
@@ -351,10 +377,14 @@ func (s *Setup) mail(c *webFile, address string) error {
 	m := &webMail{URL: address}
 	isAddress := func(a string) error { _, err := mail.Address(a); return err }
 	var err error
-	if m.Host, err = s.ask("Mail server", "", isHost); err != nil {
+	if m.Host, err = s.ask("Mail server", "", s.isReachable); err != nil {
 		return err
 	}
-	m.Security, err = s.ask("Encryption: starttls, tls, or none for a server on this machine", "starttls", func(a string) error {
+	question := "Encryption: starttls, tls, or none for a server on this machine"
+	if s.Container {
+		question = "Encryption: starttls or tls"
+	}
+	m.Security, err = s.ask(question, "starttls", func(a string) error {
 		return (&mail.Server{Host: m.Host, Security: a, From: "planier@example.org"}).Check()
 	})
 	if err != nil {
@@ -426,7 +456,11 @@ func (s *Setup) webFiles(c *webFile, ca pki.Pair, isNew bool, hosts []string) ([
 		}
 		files = append(files, secret(filepath.Join(s.Authority, a.Name+invitationSuffix), raw))
 	}
-	conf, err := encode(c, "// Configuration of the interface, written by \"planier setup\".\n// All the settings are explained in "+examples+"\n")
+	explained := examples
+	if s.Container {
+		explained = "packaging/planier.json, among the sources of Planier."
+	}
+	conf, err := encode(c, "// Configuration of the interface, written by \"planier setup\".\n// All the settings are explained in "+explained+"\n")
 	if err != nil {
 		return nil, err
 	}
@@ -466,29 +500,35 @@ func (s *Setup) tryServices(path string) {
 	}
 	if c.Mail != nil {
 		if err := c.Mail.Test(context.Background()); err != nil {
-			s.say("Mail server: %v. Correct the section \"mail\" of %s, then: systemctl restart planier", err, path)
+			s.say("Mail server: %v. Correct the section \"mail\" of %s, then: %s", err, s.outside(path), s.applying())
 		} else {
 			s.say("Mail server: ok (nothing was sent)")
 		}
 	}
 }
 
-func (s *Setup) webNext(c *webFile, address string) {
+func (s *Setup) webNext(c *webFile, address, port string) {
 	s.title("What remains to do")
 	n := 0
 	step := func(format string, args ...any) {
 		n++
 		s.say("%d. "+format, append([]any{n}, args...)...)
 	}
-	step("Open the TCP port %s of this machine to the people who use Planier.", strings.TrimPrefix(c.Listen, ":"))
-	step("Go to %s and sign in. Your browser warns you as long as it does not know the authority of Planier: import /etc/planier/ca.crt in it.", address)
+	if s.Container {
+		s.say("The folders config, data and authority are next to compose.yaml.")
+		if port != webPort {
+			step("In compose.yaml, replace \"%s:%s\" with \"%s:%s\".", webPort, webPort, port, webPort)
+		}
+		step("Start Planier: %s", s.starting())
+	}
+	step("Open the TCP port %s of this machine to the people who use Planier.", port)
+	step("Go to %s and sign in. Your browser warns you as long as it does not know the authority of Planier: import %s in it.", address, s.outside(s.at("/etc/planier/ca.crt")))
 	for _, a := range c.agents {
-		from := filepath.Join(s.Authority, a.Name+invitationSuffix)
-		s.agentStep(step, a, from)
+		s.agentStep(step, a, s.outside(filepath.Join(s.Authority, a.Name+invitationSuffix)))
 	}
 	if len(c.agents) > 0 {
 		step("Then move the folder %s to a safe place, away from this machine. Its file ca.key gives access to every agent. You need it to add an agent, or to renew the certificates before %s.",
-			s.Authority, time.Now().Add(pki.LeafLifetime).Format("January 2006"))
+			s.outside(s.Authority), time.Now().Add(pki.LeafLifetime).Format("January 2006"))
 	}
 }
 
@@ -497,6 +537,6 @@ func (s *Setup) agentStep(step func(string, ...any), a invitation, from string) 
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	step("%s: install the same package on this machine, then copy the file made for its agent, which holds a secret:\n     scp %s root@%s:/root/\n   and run there, as root:\n     planier setup /root/%s\n   If this service runs on this very machine: planier setup %s",
+	step("%s: install the package of this version on this machine, then copy the file made for its agent, which holds a secret:\n     scp %s root@%s:/root/\n   and run there, as root:\n     planier setup /root/%s\n   If this service runs on this very machine: planier setup %s",
 		a.Host, from, host, filepath.Base(from), from)
 }

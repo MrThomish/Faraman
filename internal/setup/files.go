@@ -75,7 +75,7 @@ func (s *Setup) write(files []file) (err error) {
 		}
 	}
 	for _, path := range created {
-		s.say("  %s", path)
+		s.say("  %s", s.outside(path))
 	}
 	return nil
 }
