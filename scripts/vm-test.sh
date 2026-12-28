@@ -50,7 +50,7 @@ qemu-system-x86_64 -machine q35,accel=kvm -cpu host -smp 2 -m 2048 -display none
   -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 -daemonize -pidfile vm.pid
 
 # The machine is new, so nobody knows its key yet.
-vm() { ssh -q -i key -p 2222 -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null tester@127.0.0.1 "$@"; }
+vm() { ssh -q -i key -p 2222 -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null tester@127.0.0.1 "$@"; }
 # Waits for a start of the machine that is not the one given.
 started() {
   for _ in $(seq 60); do

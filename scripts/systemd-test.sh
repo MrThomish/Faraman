@@ -26,7 +26,7 @@ esac
 show() {
   code=$?
   if [ $code != 0 ]; then
-    journalctl --no-pager -n 40 -u planier -u planier-agent -u $kea -u openvpn-server@server
+    journalctl --no-pager --namespace='+planier' -n 40 -u planier -u planier-agent -u $kea -u openvpn-server@server
     if command -v ausearch > /dev/null; then ausearch -m avc -ts boot | tail -n 20; fi
   fi
   exit $code
@@ -159,6 +159,7 @@ f /run/openvpn-server/status-server.log 0640 root planier -
 END
   systemd-tmpfiles --create /etc/tmpfiles.d/10-planier-openvpn.conf
   cp "$src"/packaging/*.service /etc/systemd/system/
+  cp "$src/packaging/journald@planier.conf" /etc/systemd/
   mkdir /etc/systemd/system/planier-agent.service.d
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/planier-agent.service.d/override.conf
   systemctl daemon-reload
