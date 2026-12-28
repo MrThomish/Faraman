@@ -1,6 +1,6 @@
 # Installation
 
-> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface and the Kea and OpenVPN agents have also been installed on one real infrastructure. The assistant and the Proxmox VE module have not.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, the Kea and OpenVPN agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13. The assistant has not.
 
 You need one machine for the interface, and an agent on each machine where Kea or OpenVPN runs. In short:
 
@@ -318,6 +318,41 @@ systemctl restart planier
 Planier signs in to the mail server with a password, not with OAuth. Google only [accepts this](https://knowledge.workspace.google.com/admin/sync/transition-from-less-secure-apps-to-oauth) with an application password, and Microsoft [plans to remove it](https://techcommunity.microsoft.com/blog/exchange/exchange-online-to-retire-basic-auth-for-client-submission-smtp-auth/4114750) from Exchange Online. A mail relay of your own avoids both.
 
 `support` is a sentence shown on the page "Lost access", with or without a mail server: whom to contact, and how.
+
+### If AIDE watches the machine
+
+[AIDE](https://aide.github.io/) reports the files that change on a machine. The log of the interface is kept apart from that of the machine, in a folder of its own: `/var/log/journal/`, then the identifier of the machine followed by `.planier`. The rules that come with AIDE on Debian only know the log of the machine, so each report names this folder, and `/run/systemd/journal.planier`. A machine that only runs an agent has no such folder: the agent writes in the log of the machine.
+
+On Debian 13, on the machine of the interface, this adds the same rules for the log of Planier as for that of the machine:
+
+```sh
+cat > /etc/aide/aide.conf.d/31_aide_planier <<'END'
+# The log of the Planier interface, which systemd keeps apart from that of the
+# machine: the rules of 31_aide_systemd-journald, for the folder "….planier".
+ /@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.planier$ d RecreatedDir
+ /@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.planier/system\\.journal$ f VarFile-g-acl-xattrs
+!/@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.planier/system\@[[:xdigit:]]{32}-[[:xdigit:]]{16}-[[:xdigit:]]{16}\\.journal$ f
+ /@@{RUN}/systemd/journal\\.planier$ d RecreatedDir
+!/@@{RUN}/systemd/journal\\.planier/(dev-log|io\\.systemd\\.journal|socket|stdout)$ s
+!/@@{RUN}/systemd/journal\\.planier/(flushed|rotated|seqnum|synced)$ f
+!/@@{RUN}/systemd/journal\\.planier/streams$ d
+!/@@{RUN}/systemd/journal\\.planier/streams/[[:digit:]]+:[[:digit:]]+$ f
+!/@@{RUN}/systemd/propagate/planier\\.service$ d
+END
+aide --config=/etc/aide/aide.conf --config-check     # says nothing when the rules are correct
+```
+
+AIDE no longer looks at the content of this log, but still reports a change of its owner or its mode, and any unknown file in its folder.
+
+The next report lists the files that are no longer watched as removed, once. Read the whole report, because the next command accepts everything in it, not only what is about Planier. It makes the state of the last daily check the new reference:
+
+```sh
+cp -p /var/lib/aide/aide.db.new /var/lib/aide/aide.db
+```
+
+Two things still appear, on purpose: `/var/lib/planier/users.json` when an account changes, and the program and its services when you update Planier.
+
+These rules use names that Debian 13 defines. On another system, exclude the same files in the way of its own configuration.
 
 ## Update and go back
 

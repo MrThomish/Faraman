@@ -82,6 +82,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 - **No guest agent.** It would give the IP addresses, but its requests are run inside the guests. The MAC address links a guest to its DHCP lease instead.
 - **Running time.** For a virtual machine, Proxmox VE gives the [age of the QEMU process](https://github.com/proxmox/qemu-server/blob/master/src/PVE/QemuServer.pm), in `vmstatus`. A restart from inside the machine, or the button "Reset", keeps this process. A stop and start, the button "Reboot" and a live migration make a new one. A container has no such gap: Proxmox VE starts it again even when the restart was asked from inside. The real age of the system of a virtual machine is known to that system only.
 - **Measures.** They come from `pvestatd`, about every 10 seconds. When it stops, Proxmox VE gives the state "unknown", and the document says so.
+- **A host that is offline in a cluster.** Proxmox VE says so at once, but [repeats the last measures](https://github.com/proxmox/pve-cluster/blob/master/src/pmxcfs/status.c) of its machines and storage for 5 minutes (`rrd_entry_is_old`). Planier shows them as "no recent measure" straight away. It does not ask for the settings of these machines either: Proxmox VE would wait for the missing host, and the cards of the other ones would not arrive in time.
 
 ## Security
 

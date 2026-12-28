@@ -17,9 +17,23 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 - `leases-2.6.3.csv`, `leases-3.0.3.csv`: five new leases, a reservation, a renewal, a release and an address conflict.
 - `status-2.6.14-*.log`, `status-2.7.10-*.log`: one client, in each status format. OpenVPN 2.7 writes the protocol before the address, which 2.6 does not.
 
-`proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. Replace it with a recorded answer, without real names, once one is available.
+`proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. So were the answers about containers, clusters and minor versions in `proxmox_test.go`. Replace them with recorded answers, without real names, once some are available.
 
 To support a new version, produce the same files with it and add its number to the tests.
+
+## Real installation
+
+In December 2026, Planier was tried on one real installation, on Debian 13, with a package built from `main` at commit 17d6dff.
+
+| | Tried for real | Automatic tests only |
+| --- | --- | --- |
+| Proxmox VE | Version 9.3.1, one host with virtual machines, read directly by the interface. Token with its own rights and the role `PVEAuditor`, certificate checked with the authority of the host. Machines, host, storage and network cards all matched the documentation of the installation | Versions 9.0 to 9.2, containers, clusters of several hosts |
+| Failures of Proxmox VE | None | Host that is off or does not answer, token revoked or expired, then the repair |
+| Kea and OpenVPN | The agents, after the change to the package | OpenVPN sessions after a restart of the VPN server, or of its machine |
+| Accounts | Creating an account, groups with different rights, second factor with the QR code | Blocking, resets, open sessions, lost access by e-mail |
+| Installation | The change from 0.1.0 to the Debian package, for the interface and both agents | The assistant, the other systems, the container |
+
+What changed in the program after this commit was not part of the trial. In the Proxmox VE module: the text about "Running for", the title "Static IPv4 address", and what is shown of a host that is offline in a cluster.
 
 ## Systems
 
@@ -45,9 +59,11 @@ sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
 
 `scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it, checks again, then updates and removes the package. Nothing is left afterwards.
 
-The change from the published version 0.2.0, installed by hand, to the package and to the new accounts, then the return to 0.2.0, was tried once in December 2026, in containers, on Debian 12 and 13 and AlmaLinux 9 and 10. It was not tried on a real installation.
+The change from the published version 0.2.0, installed by hand, to the package and to the new accounts, then the return to 0.2.0, was tried once in December 2026, in containers, on Debian 12 and 13 and AlmaLinux 9 and 10.
 
 Interface and agents of different versions were also mixed by hand in December 2026, with a made-up VPN session: this interface with the agent of 0.2.0 and with that of the first prototype, and the interface of 0.2.0 with this agent. All could be read.
+
+The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface are no longer reported, while another mode on the log or an unknown file beside it still is.
 
 With SELinux enabled, Planier works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Planier: the limits come from the service files.
 

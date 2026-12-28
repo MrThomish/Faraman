@@ -1,9 +1,12 @@
 package proxmox
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,9 +15,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/MrThomish/planier/internal/collector"
 	"github.com/MrThomish/planier/internal/contract"
 	"github.com/MrThomish/planier/internal/module"
 )
@@ -28,9 +33,15 @@ type server struct {
 	*httptest.Server
 	mu      sync.Mutex
 	answers map[string]any
+	valid   string // the token that is accepted
 	seen    []string
 	dir     string
 }
+
+type (
+	silence struct{} // no answer, as when a host is off
+	cut     struct{} // the connection is closed instead of an answer
+)
 
 func start(t *testing.T) *server {
 	t.Helper()
@@ -38,7 +49,7 @@ func start(t *testing.T) *server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &server{T: t, dir: t.TempDir(), answers: map[string]any{
+	s := &server{T: t, dir: t.TempDir(), valid: token, answers: map[string]any{
 		"/version":            `{"data":{"version":"9.2.2","release":"9.2","repoid":"0123456789abcdef"}}`,
 		"/access/permissions": `{"data":{"/":{"VM.Audit":1,"Sys.Audit":1,"Datastore.Audit":0,"Pool.Audit":1,"VM.GuestAgent.Audit":1}}}`,
 		"/cluster/resources":  string(resources),
@@ -50,17 +61,23 @@ func start(t *testing.T) *server {
 	}}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		s.seen = append(s.seen, r.Method+" "+r.URL.RequestURI())
-		if r.Header.Get("Authorization") != "PVEAPIToken="+token {
+		answer, valid := s.answers[strings.TrimPrefix(r.URL.Path, "/api2/json")], s.valid
+		s.mu.Unlock()
+		if r.Header.Get("Authorization") != "PVEAPIToken="+valid {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		switch a := s.answers[strings.TrimPrefix(r.URL.Path, "/api2/json")].(type) {
+		switch a := answer.(type) {
 		case string:
 			_, _ = w.Write([]byte(a))
 		case int:
 			w.WriteHeader(a)
+		case silence:
+			<-r.Context().Done()
+			panic(http.ErrAbortHandler) // returning would send an empty answer
+		case cut:
+			panic(http.ErrAbortHandler)
 		default:
 			w.WriteHeader(http.StatusNotImplemented)
 		}
@@ -84,14 +101,19 @@ func (s *server) read() contract.Document {
 	return s.readAt(s.URL)
 }
 
-func (s *server) readAt(url string) contract.Document {
+func (s *server) module(url string) module.Module {
 	s.Helper()
 	raw, _ := json.Marshal(settings{URL: url, CAFile: filepath.Join(s.dir, "ca.crt"), TokenFile: filepath.Join(s.dir, "token")})
 	m, err := New(raw)
 	if err != nil {
 		s.Fatal(err)
 	}
-	d := m.Read(s.Context())
+	return m
+}
+
+func (s *server) readAt(url string) contract.Document {
+	s.Helper()
+	d := s.module(url).Read(s.Context())
 	d.Contract, d.ID = contract.Version, "pve"
 	if err := d.Validate(); err != nil {
 		s.Fatalf("invalid document: %v", err)
@@ -157,7 +179,7 @@ func TestViews(t *testing.T) {
 	})
 	same(t, table(t, d, "nodes"), []string{
 		"name=node-a state=online cpu=13 cpus=8 memory=50 memory-size=34359738368 disk=20 disk-size=107374182400 uptime=1000000",
-		"name=node-b state=offline cpus=8 memory-size=34359738368 disk-size=107374182400",
+		"name=node-b state=online cpu=50 cpus=8 memory=25 memory-size=34359738368 disk=10 disk-size=107374182400 uptime=500000",
 	})
 	same(t, table(t, d, "storage"), []string{
 		"name=backup state=unknown node=node-a type=nfs shared=yes content=backup",
@@ -172,6 +194,124 @@ func TestViews(t *testing.T) {
 	s.answers["/nodes/node-b/qemu/102/config"] = `{"data":{}}`
 	if d := s.read(); d.Status != contract.StatusOK || len(d.Messages) > 0 {
 		t.Errorf("%s %v", d.Status, d.Messages)
+	}
+}
+
+// Containers, as Proxmox VE describes them in "vmstatus" of PVE::LXC and in the
+// network format of PVE::LXC::Config. Here on a single host.
+func TestContainers(t *testing.T) {
+	s := start(t)
+	s.answers["/cluster/resources"] = `{"data":[
+		{"id":"lxc/200","type":"lxc","vmid":200,"node":"node-a","name":"proxy","status":"running","template":0,"uptime":3600,"cpu":0.05,"maxcpu":2,
+			"mem":134217728,"memhost":0,"maxmem":536870912,"disk":1073741824,"maxdisk":8589934592,"lock":"snapshot"},
+		{"id":"lxc/201","type":"lxc","vmid":201,"node":"node-a","name":"files","status":"running","template":0,"uptime":60,"cpu":0,"maxcpu":1,
+			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296},
+		{"id":"lxc/202","type":"lxc","vmid":202,"node":"node-a","name":"CT202","status":"stopped","template":0,"uptime":0,"cpu":0,"maxcpu":1,
+			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296},
+		{"id":"lxc/203","type":"lxc","vmid":203,"node":"node-a","name":"model","status":"stopped","template":1,"uptime":0,"cpu":0,"maxcpu":1,
+			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296},
+		{"id":"node/node-a","type":"node","node":"node-a","status":"online","level":"","uptime":9000,"cpu":0.1,"maxcpu":4,"mem":1,"maxmem":2,"disk":1,"maxdisk":4}]}`
+	for id, config := range map[string]string{
+		"200": `{"hostname":"proxy","onboot":1,"unprivileged":1,"features":"nesting=1","rootfs":"local-lvm:vm-200-disk-0,size=8G","lxc":[["lxc.cap.drop",""]],
+			"net0":"name=eth0,bridge=vmbr0,firewall=1,gw=192.0.2.1,hwaddr=02:00:5E:10:01:00,ip=192.0.2.40/24,ip6=2001:db8::40/64,tag=30,type=veth",
+			"net1":"name=eth1,bridge=vmbr1,hwaddr=02:00:5E:10:01:01,ip=dhcp,ip6=dhcp,link_down=1,type=veth"}`,
+		"201": `{"hostname":"files","net0":"name=eth0,bridge=vmbr0,host-managed=1,hwaddr=02:00:5E:10:01:02,ip=manual,ip6=2001:db8::41/64,trunks=10;20,type=veth"}`,
+		"202": `{"arch":"amd64"}`, // no network card
+		"203": `{"hostname":"model","template":1,"onboot":0,"net0":"name=eth0,bridge=vmbr0,hwaddr=02:00:5E:10:01:03,type=veth"}`,
+	} {
+		s.answers["/nodes/node-a/lxc/"+id+"/config"] = `{"data":` + config + `}`
+	}
+	d := s.read()
+	s.expect(d, contract.StatusOK, "")
+	same(t, table(t, d, "guests"), []string{
+		"name=proxy vmid=200 state=running cpu=5 cpus=2 memory=25 memory-size=536870912 disk-size=8589934592 uptime=3600 on-boot=yes kind=lxc task=snapshot",
+		"name=files vmid=201 state=running cpu=0 cpus=1 memory=0 memory-size=536870912 disk-size=4294967296 uptime=60 on-boot=no kind=lxc task=none",
+		"name=CT202 vmid=202 state=stopped cpus=1 memory-size=536870912 disk-size=4294967296 on-boot=no kind=lxc task=none",
+		"name=model vmid=203 state=template cpus=1 memory-size=536870912 disk-size=4294967296 kind=lxc task=none",
+	})
+	same(t, table(t, d, "network"), []string{
+		"machine=proxy card=net0 mac=02:00:5e:10:01:00 ip=192.0.2.40 bridge=vmbr0 vlan=30 link=up firewall=yes",
+		"machine=proxy card=net1 mac=02:00:5e:10:01:01 bridge=vmbr1 vlan=none link=down firewall=no",
+		"machine=files card=net0 mac=02:00:5e:10:01:02 bridge=vmbr0 vlan=none link=up firewall=no",
+		"machine=model card=net0 mac=02:00:5e:10:01:03 bridge=vmbr0 vlan=none link=up firewall=no",
+	})
+}
+
+// When a host of a cluster goes down, Proxmox VE says so at once, but repeats
+// the last measures of its machines and storage for 5 minutes. It also waits
+// for this host when asked for the settings of its machines.
+func TestHostOfAClusterOffline(t *testing.T) {
+	s := start(t)
+	resources := s.answers["/cluster/resources"].(string)
+	resources = strings.Replace(resources, `"node":"node-b","status":"online"`, `"node":"node-b","status":"offline"`, 1)
+	more := `{"type":"storage","storage":"local","node":"node-b","plugintype":"dir","status":"available","shared":0,"content":"iso","disk":1073741824,"maxdisk":2147483648},`
+	// Enough machines, asked for first, to keep every connection waiting.
+	for id := 1; id <= 2*parallel; id++ {
+		more += fmt.Sprintf(`{"type":"qemu","vmid":%d,"node":"node-b","name":"m%d","status":"running","cpu":0.5,"maxcpu":1,"mem":1,"maxmem":2,"uptime":10},`, id, id)
+		s.answers[fmt.Sprintf("/nodes/node-b/qemu/%d/config", id)] = silence{}
+	}
+	s.answers["/nodes/node-b/qemu/101/config"] = silence{}
+	s.answers["/nodes/node-b/qemu/102/config"] = silence{}
+	s.answers["/cluster/resources"] = strings.Replace(resources, "[", "["+more, 1)
+
+	d := s.read()
+	s.expect(d, contract.StatusPartial, "these hosts as offline: node-b.")
+	if len(d.Messages) != 1 {
+		t.Errorf("messages %v", d.Messages)
+	}
+	for _, r := range s.seen {
+		if strings.Contains(r, "node-b") {
+			t.Errorf("asked an offline host: %s", r)
+		}
+	}
+	guests := table(t, d, "guests")
+	same(t, guests[2*parallel-1:], []string{
+		"name=m8 vmid=8 state=unknown node=node-b cpus=1 memory-size=2 kind=qemu task=none",
+		"name=web vmid=100 state=running node=node-a cpu=25 cpus=4 memory=100 memory-size=4294967296 disk-size=34359738368 uptime=86400 on-boot=yes kind=qemu task=backup tags=prod, web",
+		"name=base vmid=101 state=unknown node=node-b cpus=2 memory-size=2147483648 disk-size=10737418240 kind=qemu task=none",
+		"name=db vmid=102 state=unknown node=node-b cpus=2 memory-size=2147483648 kind=qemu task=other",
+		"name=wiki vmid=1000 state=stopped node=node-a cpus=1 memory-size=536870912 disk-size=8589934592 on-boot=no kind=lxc task=none",
+	})
+	if nodes := table(t, d, "nodes"); !strings.HasPrefix(nodes[1], "name=node-b state=offline cpus=8 ") || strings.Contains(nodes[1], "uptime") {
+		t.Errorf("nodes %v", nodes)
+	}
+	same(t, table(t, d, "storage"), []string{
+		"name=backup state=unknown node=node-a type=nfs shared=yes content=backup",
+		"name=local state=available node=node-a type=dir used=20 used-size=21474836480 size=107374182400 shared=no content=iso, vztmpl",
+		"name=local state=unknown node=node-b type=dir size=2147483648 shared=no content=iso",
+	})
+	// The cards of the other host are all there.
+	if cards := table(t, d, "network"); len(cards) != 3 || !strings.HasPrefix(cards[2], "machine=wiki") {
+		t.Errorf("cards %v", cards)
+	}
+}
+
+// What changed in the answers between the minor versions, from the history of
+// PVE/API2/Cluster.pm. The tables must not depend on it.
+func TestMinorVersions(t *testing.T) {
+	s := start(t)
+	base, _ := json.Marshal(s.read().Views)
+	resources := s.answers["/cluster/resources"].(string)
+	zone := `{"id":"network/node-a/zone/localnetwork","type":"network","network-type":"zone","network":"localnetwork","node":"node-a","status":"ok"}`
+	if !strings.Contains(resources, zone) {
+		t.Fatal("the answer holds no network zone")
+	}
+	fabric := zone + `,{"id":"network/node-a/fabric/f1","type":"network","network-type":"fabric","network":"f1","protocol":"openfabric","node":"node-a","status":"ok"}`
+	identity := strings.NewReplacer(zone, fabric, `"type":"qemu",`, `"type":"qemu","uid":"0123456789abcdef","rtime":1700000000,`,
+		`"type":"node",`, `"type":"node","host-arch":"aarch64",`)
+	for version, answer := range map[string]string{
+		"9.0.3":  strings.Replace(resources, zone, `{"id":"sdn/node-a/localnetwork","sdn":"localnetwork","node":"node-a","type":"sdn","status":"ok"}`, 1),
+		"9.1.9":  strings.Replace(resources, zone, fabric, 1),
+		"9.2.41": identity.Replace(resources),
+		"9.3.1":  identity.Replace(resources),
+	} {
+		s.answers["/version"] = `{"data":{"version":"` + version + `","release":"9","repoid":"0123456789abcdef"}}`
+		s.answers["/cluster/resources"] = answer
+		d := s.read()
+		s.expect(d, contract.StatusPartial, "network cards are missing: db.")
+		if got, _ := json.Marshal(d.Views); string(got) != string(base) || d.Service.Version != version {
+			t.Errorf("%s: version %q, other tables:\n%s", version, d.Service.Version, got)
+		}
 	}
 }
 
@@ -233,6 +373,15 @@ func TestFailuresAreExplained(t *testing.T) {
 			"incomplete":   {`{"data":[{"type":"qemu"},{"type":"storage"},{"type":"node"}]}`, contract.StatusPartial, "3 unreadable"},
 			"no measure":   {`{"data":[{"type":"node","node":"a","status":"unknown"}]}`, contract.StatusPartial, "pvestatd"},
 			"forbidden":    {403, contract.StatusUnavailable, "not allowed"},
+			"revoked":      {401, contract.StatusUnavailable, "refuses the token"},
+			"cut short":    {cut{}, contract.StatusUnavailable, "cannot be reached"},
+		},
+		// Only the table of network cards depends on it.
+		"/nodes/node-a/qemu/100/config": {
+			"revoked":      {401, contract.StatusPartial, "missing: db, web."},
+			"moved away":   {500, contract.StatusPartial, "missing: db, web."},
+			"other layout": {`{"data":[]}`, contract.StatusPartial, "missing: db, web."},
+			"cut short":    {cut{}, contract.StatusPartial, "missing: db, web."},
 		},
 	} {
 		for name, c := range cases {
@@ -298,6 +447,76 @@ func TestSlowServer(t *testing.T) {
 	s.expect(s.readAt(slow.URL), contract.StatusUnavailable, "in time")
 	if d := time.Since(begin); d > limit+time.Second/2 {
 		t.Errorf("took %s", d)
+	}
+}
+
+// The interface reads for months with the same module. Its last tables stay,
+// marked as old, and everything comes back by itself after the repair.
+func TestFailuresWhileRunning(t *testing.T) {
+	s := start(t)
+	s.answers["/nodes/node-b/qemu/102/config"] = `{"data":{}}`
+	c := collector.New([]collector.Source{{ID: "pve", Runners: []*module.Runner{
+		{ID: "pve", Type: "proxmox", Module: s.module(s.URL), Timeout: limit + time.Second},
+	}}}, nil, time.Hour)
+	read := func() collector.Document {
+		c.ReadAll(t.Context())
+		return c.States()[0].Documents[0]
+	}
+	healthy := func(when string) {
+		t.Helper()
+		if d := read(); d.Status != contract.StatusOK || d.Kept || len(d.Views) != 4 {
+			t.Fatalf("%s: %s %v, kept %t", when, d.Status, d.Messages, d.Kept)
+		}
+	}
+	old := func(words string) {
+		t.Helper()
+		d := read()
+		s.expect(d.Document, contract.StatusUnavailable, words)
+		if !d.Kept || len(d.Views) != 4 || len(table(t, d.Document, "guests")) != 4 {
+			t.Errorf("%s: the last tables are not kept", words)
+		}
+	}
+	change := func(f func()) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		f()
+	}
+	healthy("start")
+
+	// Wrong, expired and deleted tokens get the same answer from Proxmox VE:
+	// see verify_token in PVE::AccessControl.
+	change(func() { s.valid = "planier@pve!test=aaaaaaaa-89ab-4cde-8f01-23456789abcd" })
+	old("refuses the token")
+	old("refuses the token")
+	s.write("token", s.valid+"\n")
+	healthy("another token in the file")
+
+	version := s.answers["/version"]
+	change(func() { s.answers["/version"] = cut{} })
+	old("cannot be reached")
+	change(func() { s.answers["/version"] = silence{} })
+	old("in time")
+	change(func() { s.answers["/version"] = version })
+	healthy("the host is back")
+}
+
+// Failures of the network that a test cannot cause for real.
+func TestNetworkFailuresAreExplained(t *testing.T) {
+	dial := func(err error) error { return &net.OpError{Op: "dial", Net: "tcp", Err: err} }
+	for name, c := range map[string]struct {
+		err   error
+		words string
+	}{
+		"no route":       {dial(syscall.EHOSTUNREACH), "cannot be reached"},
+		"no network":     {dial(syscall.ENETUNREACH), "cannot be reached"},
+		"unknown name":   {dial(&net.DNSError{Err: "no such host", Name: "pve.example.org", IsNotFound: true}), "cannot be reached"},
+		"silent name":    {dial(&net.DNSError{Err: "timeout", Name: "pve.example.org", IsTimeout: true}), "in time"},
+		"silent machine": {dial(context.DeadlineExceeded), "in time"},
+		"refused":        {dial(errors.New("connection refused")), "pveproxy"},
+	} {
+		if text := explain(fmt.Errorf("Get: %w", c.err)).Error(); !strings.Contains(text, c.words) {
+			t.Errorf("%s: %s", name, text)
+		}
 	}
 }
 

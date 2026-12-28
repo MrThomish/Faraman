@@ -43,6 +43,10 @@ The log of the interface is now kept apart and deleted after 180 days. Read it w
 
 ### Fixed
 
+- Proxmox VE, in a cluster: when a host went offline, its machines were still shown as running for up to 5 minutes, and the network cards of the other hosts could be missing. The state of these machines is now shown as not known, the overview names the host, and the rest stays complete. Nothing changes with a single host.
+- Proxmox VE: the column "Static address" of containers is now called "Static IPv4 address", because a static IPv6 address is not shown there.
+- Installation guide: what to add when AIDE reports the log of the interface every day.
+- The Proxmox VE module was tried on a real server for the first time: version 9.3.1, one host with virtual machines. `docs/testing.md` says what this covers.
 - Ctrl+C stops `planier user` while it waits for an answer. It had no effect before.
 - Installation guide: the group that can read the files of Kea is `_kea` on Debian, but `kea` on AlmaLinux and Fedora. The guide only gave the first one. Nothing to do if your agent already reads Kea.
 - Installation guide: on AlmaLinux, `sudo planier` is not found, and the guide now says what to write.

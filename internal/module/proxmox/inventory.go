@@ -99,9 +99,10 @@ type resource struct {
 
 type guest struct {
 	resource
-	read   bool // the settings below are known
-	onBoot bool
-	cards  []card
+	offline bool // its node does not answer
+	read    bool // the settings below are known
+	onBoot  bool
+	cards   []card
 }
 
 // label names a guest. Proxmox VE does not know the name of a guest that it
@@ -117,6 +118,7 @@ type inventory struct {
 	guests  []*guest
 	nodes   []resource
 	storage []resource
+	offline []string // names of the nodes that do not answer
 }
 
 // cluster tells whether the node is worth a column.
@@ -157,7 +159,29 @@ func sortOut(all []resource) (*inventory, int) {
 	slices.SortFunc(inv.storage, func(a, b resource) int {
 		return cmp.Or(cmp.Compare(a.Storage, b.Storage), cmp.Compare(a.Node, b.Node))
 	})
+	inv.forgetOffline()
 	return inv, skipped
+}
+
+// forgetOffline removes the state of what an offline node holds. Proxmox VE
+// repeats the last one for 5 minutes, then says "unknown" itself: a machine
+// that went down with its node would be shown as running in the meantime.
+func (i *inventory) forgetOffline() {
+	for _, n := range i.nodes {
+		if n.Status == "offline" {
+			i.offline = append(i.offline, string(n.Node))
+		}
+	}
+	for _, g := range i.guests {
+		if slices.Contains(i.offline, string(g.Node)) {
+			g.Status, g.offline = "unknown", true
+		}
+	}
+	for j := range i.storage {
+		if s := &i.storage[j]; slices.Contains(i.offline, string(s.Node)) {
+			s.Status, s.Disk = "unknown", ""
+		}
+	}
 }
 
 // card is a network card of a guest.
