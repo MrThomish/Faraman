@@ -31,6 +31,11 @@ What changes for those who use or install Planier, most recent version first. Th
 - The interface now writes one file, its accounts. The service only lets it write to `/var/lib/planier`.
 - The menu shows each service as a list that folds and unfolds. The service of the current page is always unfolded, and the browser remembers the others.
 
+### Fixed
+
+- Installation guide: the group that can read the files of Kea is `_kea` on Debian, but `kea` on AlmaLinux and Fedora. The guide only gave the first one. Nothing to do if your agent already reads Kea.
+- The README lists the Linux systems on which Planier was tried, and recommends Debian 13.
+
 ## [0.2.0] - 2026-12-28
 
 First published version.
