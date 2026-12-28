@@ -269,7 +269,7 @@ func networkView(inv *inventory) contract.View {
 		{column: searched(column("machine", contract.TypeText, "Machine", "Machine")), cell: func(i item) string { return i.label() }},
 		{column: column("card", contract.TypeText, "Card", "Carte"), cell: func(i item) string { return i.card.name }},
 		{column: searched(column("mac", contract.TypeMAC, "MAC address", "Adresse MAC")), cell: func(i item) string { return i.mac }},
-		{column: searched(column("ip", contract.TypeIP, "Static address", "Adresse fixe")), cell: func(i item) string { return i.ip },
+		{column: searched(column("ip", contract.TypeIP, "Static IPv4 address", "Adresse IPv4 fixe")), cell: func(i item) string { return i.ip },
 			hidden: !slices.ContainsFunc(items, func(i item) bool { return i.ip != "" })},
 		{column: column("bridge", contract.TypeText, "Bridge", "Pont"), cell: func(i item) string { return i.bridge }},
 		{column: states("vlan", "VLAN", "VLAN", vlans), cell: func(i item) string { return cmp.Or(i.vlan, "none") }},

@@ -197,6 +197,14 @@ END
 
 }
 
+# A restart of the VPN server alone empties its file, and must not take it away
+# from the agent.
+vpn_restarted() {
+  systemctl restart openvpn-server@server
+  [ "$(stat -c '%U %G %a' /run/openvpn-server/status-server.log)" = "root planier 640" ]
+  runuser -u planier -- cat /run/openvpn-server/status-server.log > /dev/null
+}
+
 # The configuration written by hand, as in the guide.
 by_hand() {
   echo "== Planier, configured by hand"
@@ -352,7 +360,10 @@ case "$1" in install | folder | restarted) vpn ;; esac
 check
 services
 case "$1" in
-  install) echo "== accounts"; accounts; accounts_kept ;;
+  install)
+    echo "== accounts"; accounts; accounts_kept
+    echo "== the VPN server restarted alone"; vpn_restarted
+    ;;
   restarted | switch | update) echo "== accounts"; sign_in; accounts_kept ;;
 esac
 echo "all good"

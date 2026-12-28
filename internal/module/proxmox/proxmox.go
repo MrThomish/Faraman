@@ -139,6 +139,11 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 		partial("Proxmox VE has no recent measure for: "+list+". Its pvestatd service may be stopped.",
 			"Proxmox VE n’a pas de mesure récente pour : "+list+". Son service pvestatd est peut-être arrêté.")
 	}
+	if len(inv.offline) > 0 {
+		list := strings.Join(inv.offline, ", ")
+		partial("Proxmox VE sees these hosts as offline: "+list+". The state and the network cards of their machines are not known.",
+			"Proxmox VE voit ces hôtes hors ligne : "+list+". L’état et les cartes réseau de leurs machines ne sont pas connus.")
+	}
 	if failed := s.configs(ctx, inv.guests); len(failed) > 0 {
 		list := strings.Join(failed, ", ")
 		partial("The settings of these guests could not be read, so that their network cards are missing: "+list+".",
@@ -179,11 +184,15 @@ func checkRights(rights map[string]map[string]any) (missing []string, err error)
 }
 
 // configs completes the guests with their settings, and returns the names of
-// those that could not be read.
+// those that could not be read. Those of an offline node are not asked for:
+// Proxmox VE would wait for this node, and the others would not be read in time.
 func (s *session) configs(ctx context.Context, guests []*guest) []string {
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, parallel)
 	for _, g := range guests {
+		if g.offline {
+			continue
+		}
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
@@ -200,7 +209,7 @@ func (s *session) configs(ctx context.Context, guests []*guest) []string {
 	wg.Wait()
 	var failed []string
 	for _, g := range guests {
-		if !g.read {
+		if !g.read && !g.offline {
 			failed = append(failed, g.label())
 		}
 	}

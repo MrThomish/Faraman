@@ -4,7 +4,7 @@
  {"id":"qemu/102","type":"qemu","vmid":102,"node":"node-b","name":"db","status":"io-error","template":0,"uptime":60,"cpu":0,"maxcpu":2,"mem":1073741824,"maxmem":2147483648,"disk":0,"maxdisk":0,"lock":"something-new"},
  {"id":"qemu/101","type":"qemu","vmid":101,"node":"node-b","name":"base","status":"stopped","template":1,"uptime":0,"cpu":0,"maxcpu":2,"mem":0,"maxmem":2147483648,"disk":0,"maxdisk":10737418240},
  {"id":"qemu/100","type":"qemu","vmid":100,"node":"node-a","name":"web","status":"running","template":0,"uptime":86400,"cpu":0.2501,"maxcpu":4,"mem":4394967296,"memhost":4394967296,"maxmem":4294967296,"disk":0,"maxdisk":34359738368,"netin":1,"netout":2,"diskread":3,"diskwrite":4,"tags":"prod;web","lock":"backup","pool":"lab"},
- {"id":"node/node-b","type":"node","node":"node-b","status":"offline","level":"","maxcpu":8,"maxmem":34359738368,"maxdisk":107374182400},
+ {"id":"node/node-b","type":"node","node":"node-b","status":"online","level":"","uptime":500000,"cpu":0.5,"maxcpu":8,"mem":8589934592,"maxmem":34359738368,"disk":10737418240,"maxdisk":107374182400},
  {"id":"node/node-a","type":"node","node":"node-a","status":"online","level":"","uptime":1000000,"cpu":0.126,"maxcpu":8,"mem":17179869184,"maxmem":34359738368,"disk":21474836480,"maxdisk":107374182400,"cgroup-mode":2},
  {"id":"storage/node-a/local","type":"storage","storage":"local","node":"node-a","plugintype":"dir","status":"available","shared":0,"content":"vztmpl,iso","disk":21474836480,"maxdisk":107374182400},
  {"id":"storage/node-a/backup","type":"storage","storage":"backup","node":"node-a","plugintype":"nfs","status":"unknown","shared":1,"content":"backup"},
