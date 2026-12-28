@@ -30,6 +30,7 @@ In December 2026, Planier was tried on one real installation, on Debian 13, with
 | Proxmox VE | Version 9.3.1, one host with virtual machines, read directly by the interface. Token with its own rights and the role `PVEAuditor`, certificate checked with the authority of the host. Machines, host, storage and network cards all matched the documentation of the installation | Versions 9.0 to 9.2, containers, clusters of several hosts |
 | Failures of Proxmox VE | None | Host that is off or does not answer, token revoked or expired, then the repair |
 | Kea and OpenVPN | The agents, after the change to the package | OpenVPN sessions after a restart of the VPN server, or of its machine |
+| Accounts | Creating an account, groups with different rights, second factor with the QR code | Blocking, resets, open sessions, lost access by e-mail |
 | Installation | The change from 0.1.0 to the Debian package, for the interface and both agents | The assistant, the other systems, the container |
 
 What changed in the program after this commit was not part of the trial. In the Proxmox VE module: the text about "Running for", the title "Static IPv4 address", and what is shown of a host that is offline in a cluster.

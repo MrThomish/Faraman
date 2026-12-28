@@ -8,11 +8,11 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | --- | --- |
 | Kea DHCPv4 and OpenVPN modules | Tried on one real installation, with version 0.1.0 then with the package |
 | Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
-| Accounts, groups and sessions in the interface | Tested with made-up accounts, with and without a browser, not yet on a real installation |
+| Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. Blocking, resets, open sessions and lost access by e-mail are tested with made-up accounts only |
 | Packages | Tested on the supported systems with made-up clients. The change from 0.1.0 to the Debian package was done on one real installation, for the interface and both agents |
 | Assistant, `planier setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
-| QR code at account creation | Read back by a program, not yet tried with a phone |
+| QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
 
 ## Next
