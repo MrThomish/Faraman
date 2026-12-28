@@ -17,7 +17,10 @@ cd "$(mktemp -d)"
 
 show() {
   code=$?
-  [ $code = 0 ] || journalctl --no-pager -n 40 -u planier -u planier-agent -u kea-dhcp4-server -u openvpn-server@server
+  [ $code = 0 ] || {
+    journalctl --no-pager -n 40 -u planier -u planier-agent -u kea-dhcp4-server -u openvpn-server@server
+    journalctl --no-pager -n 40 --namespace=planier
+  }
   exit $code
 }
 trap show EXIT
@@ -85,20 +88,22 @@ END
 cat > /etc/planier/planier.json <<'END'
 {
   "listen": "127.0.0.1:8443", "cert": "/etc/planier/web.crt", "key": "/etc/planier/web.key",
-  "users_file": "/etc/planier/users.json",
+  "users_file": "/var/lib/planier/users.json", "users_key": "/etc/planier/users.key",
   "agent_tls": { "ca": "/etc/planier/ca.crt", "cert": "/etc/planier/planier-interface.crt", "key": "/etc/planier/planier-interface.key" },
   "sources": [ { "id": "both", "name": "Both", "url": "https://127.0.0.1:9443" } ]
 }
 END
-echo '{ "users": [] }' > /etc/planier/users.json # accounts are tested by deploy-test.sh
 chown root:planier /etc/planier/*
 chmod 640 /etc/planier/*
+install -d -m 700 -o planier -g planier /var/lib/planier
+admin=$(python3 "$src/scripts/account.py" create "correct horse battery" planier user init -config /etc/planier/planier.json)
 cat > /etc/tmpfiles.d/10-planier-openvpn.conf <<'END'
 d /run/openvpn-server 0710 root planier -
 f /run/openvpn-server/status-server.log 0640 root planier -
 END
 systemd-tmpfiles --create /etc/tmpfiles.d/10-planier-openvpn.conf
 cp "$src"/packaging/*.service /etc/systemd/system/
+cp "$src/packaging/journald@planier.conf" /etc/systemd/
 mkdir /etc/systemd/system/planier-agent.service.d
 printf '[Service]\nSupplementaryGroups=_kea\n' > /etc/systemd/system/planier-agent.service.d/override.conf
 systemctl daemon-reload
@@ -130,7 +135,32 @@ vpn
 check
 systemctl is-active planier-agent planier
 runuser -u planier -- planier serve -config /etc/planier/planier.json -check
-[ "$(curl -sS --cacert pki/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
+
+echo "== accounts, within the limits of the service"
+# expect CODE ARGUMENT... checks the status of a page.
+expect() {
+  want=$1; shift
+  got=$(curl -sS --cacert pki/ca.crt -b jar -c jar -o answer.html -w '%{http_code}' "$@")
+  [ "$got" = "$want" ] || { echo "$got instead of $want: $*"; cat answer.html; exit 1; }
+}
+base=https://localhost:8443
+code() { python3 "$src/scripts/account.py" code "$admin" "$@"; }
+expect 303 -d name=admin --data-urlencode "password=correct horse battery" -d "code=$(code)" $base/login
+expect 200 $base/s/both/dhcp/leases
+expect 303 -d name=Network -d source=both --data-urlencode "current-password=correct horse battery" -d "current-code=$(code 30)" $base/admin/new-group
+expect 200 -d name=claire -d role=user -d email=claire@example.org $base/admin/new-user
+grep -q "$base/access?key=" answer.html
+[ "$(stat -c '%U %a' /var/lib/planier/users.json)" = "planier 600" ]
+if grep -q claire@ /var/lib/planier/users.json; then echo "the address is in clear"; exit 1; fi
+if runuser -u planier -- test -w /etc/planier/users.key; then echo "the service can change its key"; exit 1; fi
+systemctl restart planier
+sleep 1
+expect 303 $base/admin/users # a restart ends the sessions
+planier user list -config /etc/planier/planier.json | tee accounts.txt
+grep -q '^claire ' accounts.txt
+journalctl --sync --namespace=planier
+journalctl --no-pager --namespace=planier | grep 'signed in' | grep -q 'user=admin'
+if journalctl --no-pager -u planier | grep -q 'user=admin'; then echo "the log of the machine names people"; exit 1; fi
 
 echo "== the folder of OpenVPN created again, as when the machine starts"
 kill "$(cat /run/vpn-client.pid)"

@@ -6,7 +6,8 @@
 set -eu
 planier=$(realpath "$1")
 leases=${2:-1000}
-src=$(realpath "$(dirname "$0")/../internal/module")
+src=$(realpath "$(dirname "$0")")
+testdata=$(realpath "$src/../internal/module")
 dir=$(mktemp -d)
 cd "$dir"
 pids=""
@@ -34,46 +35,21 @@ cat > planier.json <<EOF
   ]
 }
 EOF
-# totp.py KEY [SECONDS] prints the code of a moment.
-cat > totp.py <<'EOF'
-import base64, hashlib, hmac, struct, sys, time
-def code(key, seconds=0):
-    h = hmac.new(base64.b32decode(key), struct.pack(">Q", (int(time.time()) + seconds) // 30), hashlib.sha1).digest()
-    o = h[-1] & 15
-    return "%06d" % ((struct.unpack(">I", h[o:o+4])[0] & 0x7fffffff) % 10**6)
-if __name__ == "__main__": print(code(sys.argv[1], *map(int, sys.argv[2:])))
-EOF
-# account.py PASSWORD COMMAND... answers the questions of the command, and
-# prints the key of the second factor.
-cat > account.py <<'EOF'
-import re, subprocess, sys, totp
-p = subprocess.Popen(sys.argv[2:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-p.stdin.write((sys.argv[1] + "\n") * 2); p.stdin.flush()
-out = ""
-while "Code it shows now" not in out:
-    c = p.stdout.read(1)
-    if not c: sys.exit("the account was not created: " + out)
-    out += c
-key = re.search(r"Key: (\w+)", out)[1]
-p.stdin.write(totp.code(key) + "\n"); p.stdin.close()
-if p.wait(): sys.exit("the account was not created")
-print(key)
-EOF
 mkdir accounts
-admin=$(python3 account.py "correct horse battery" "$planier" user init -config planier.json)
+admin=$(python3 "$src/account.py" create "correct horse battery" "$planier" user init -config planier.json)
 [ "$(stat -c %a users.key accounts/users.json | tr '\n' ' ')" = "640 600 " ]
 if grep -q "$admin" accounts/users.json; then echo "the second factor is in clear"; exit 1; fi
-if python3 account.py "correct-horse" "$planier" user init -config planier.json 2>/dev/null; then echo "a weak password was accepted"; exit 1; fi
+if python3 "$src/account.py" create "correct-horse" "$planier" user init -config planier.json 2>/dev/null; then echo "a weak password was accepted"; exit 1; fi
 
 echo "== accounts of version 0.2.0"
-python3 account.py "correct horse battery" "$planier" user add -file old.json -name alice > /dev/null
+python3 "$src/account.py" create "correct horse battery" "$planier" user add -file old.json -name alice > /dev/null
 python3 - <<'EOF'
 import json
 u = json.load(open("old.json"))["users"][0]
 json.dump({"users": [{k: u[k] for k in ("name", "password", "totp")}]}, open("old.json", "w"))
 EOF
 "$planier" user list -file old.json | grep -q "^alice  *user  *all  *active"
-python3 account.py "correct horse battery" "$planier" user init -file old.json -key old.key > /dev/null
+python3 "$src/account.py" create "correct horse battery" "$planier" user init -file old.json -key old.key > /dev/null
 "$planier" user list -file old.json -key old.key
 
 echo "== $leases leases"
@@ -82,7 +58,7 @@ awk -v n="$leases" -v now="$(date +%s)" 'BEGIN {
   for (i = 0; i < n; i++) printf "198.18.%d.%d,02:00:5e:00:%02x:%02x,,86400,%d,1,0,0,device-%d,0,,0\n", i/250, 1+i%250, i/256, i%256, now+43200, i
 }' > leases.csv
 echo '{"Dhcp4": {"subnet4": [{"id": 1, "subnet": "198.18.0.0/15", "pools": [{"pool": "198.18.0.0/16"}]}]}}' > kea.conf
-sed "s/^TIME.*/TIME,x,$(date +%s)/" "$src/openvpn/testdata/status-2.6.14-v2.log" > status.log
+sed "s/^TIME.*/TIME,x,$(date +%s)/" "$testdata/openvpn/testdata/status-2.6.14-v2.log" > status.log
 
 agent() { cat > "$1.json" <<EOF
 { // $1
@@ -103,7 +79,7 @@ openssl req -batch -new -nodes -newkey rsa:2048 -keyout pve-ssl.key -out pve-ssl
 echo 0000000000000000 > pve-root-ca.srl
 openssl x509 -req -in pve-ssl.csr -days 730 -out pve-ssl.pem -CAkey pve-root-ca.key -CA pve-root-ca.pem -CAserial pve-root-ca.srl -copy_extensions copyall 2>/dev/null
 (umask 077; echo 'planier@pve!test=00000000-0000-4000-8000-000000000000' > pve-token)
-python3 - "$src/proxmox/testdata/resources-9.json" 2> pve.log <<'EOF' & pids="$pids $!"
+python3 - "$testdata/proxmox/testdata/resources-9.json" 2> pve.log <<'EOF' & pids="$pids $!"
 import http.server, ssl, sys
 resources = open(sys.argv[1]).read()
 class API(http.server.BaseHTTPRequestHandler):
@@ -141,7 +117,7 @@ expect() {
 }
 base=https://localhost:18443
 get "$base/privacy" | grep -q 'Example Company'
-expect 303 -d name=admin --data-urlencode "password=correct horse battery" -d "code=$(python3 totp.py "$admin")" $base/login
+expect 303 -d name=admin --data-urlencode "password=correct horse battery" -d "code=$(python3 "$src/account.py" code "$admin")" $base/login
 get "$base/s/vpn/vpn/sessions" | grep -q laptop
 get "$base/s/pve/pve/guests" | grep -q '>web<'
 n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
@@ -155,7 +131,7 @@ echo "== accounts in the interface"
 # A code works once: the next one confirms the change.
 expect 422 -d name=claire -d role=user $base/admin/new-user
 expect 303 -d name=Network -d source=vpn --data-urlencode "current-password=correct horse battery" \
-  -d "current-code=$(python3 totp.py "$admin" 30)" $base/admin/new-group
+  -d "current-code=$(python3 "$src/account.py" code "$admin" 30)" $base/admin/new-group
 group=$(get $base/admin/groups | sed -n 's|.*/admin/groups/\([a-z0-9-]*\)".*|\1|p' | head -n 1)
 expect 200 -d name=claire -d role=user -d "group=$group" $base/admin/new-user
 link=$(sed -n 's|.*value="\(https://localhost:18443/access?key=[A-Z2-7]*\)".*|\1|p' answer.html)
@@ -164,8 +140,8 @@ expect 200 "$link"
 field() { sed -n "s|.*name=\"$1\" value=\"\([^\"]*\)\".*|\1|p" answer.html; }
 claire=$(sed -n 's|.*<strong class="key">\([A-Z2-7 ]*\)</strong>.*|\1|p' answer.html | tr -d ' ')
 expect 303 -d "key=${link#*=}" --data-urlencode "sealed=$(field sealed)" --data-urlencode "new-password=Tr0uble in Paris" \
-  --data-urlencode "again=Tr0uble in Paris" -d "code=$(python3 totp.py "$claire")" $base/access
-expect 303 -d name=claire --data-urlencode "password=Tr0uble in Paris" -d "code=$(python3 totp.py "$claire" 30)" $base/login
+  --data-urlencode "again=Tr0uble in Paris" -d "code=$(python3 "$src/account.py" code "$claire")" $base/access
+expect 303 -d name=claire --data-urlencode "password=Tr0uble in Paris" -d "code=$(python3 "$src/account.py" code "$claire" 30)" $base/login
 expect 200 $base/s/vpn/vpn/sessions
 expect 404 $base/s/dhcp/dhcp/leases
 expect 404 $base/admin/users

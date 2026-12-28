@@ -23,13 +23,14 @@ To support a new version, produce the same files with it and add its number to t
 
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from two kinds of tests. Both follow [install.md](install.md) with the service files of `packaging/`, a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session.
+The [list of systems](../README.md#supported-systems) comes from two kinds of tests. Both follow [install.md](install.md) with the service files of `packaging/`, a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session. At each change, an administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
 
 | | At each change | By hand, in December 2026 |
 | --- | --- | --- |
 | Systems | Ubuntu 24.04 and 26.04 | Debian 12 and 13, AlmaLinux 9 and 10, Fedora 45 |
 | Where | A new virtual machine of GitHub Actions | One container per system, started with systemd |
 | Restart | Only the folder of OpenVPN is created again, as when the machine starts | The whole container, then the same checks |
+| Update of the accounts from 0.2.0, and return | No | Same systems and Ubuntu 24.04, interface only |
 
 Neither covers SELinux or the restart of a real machine.
 
