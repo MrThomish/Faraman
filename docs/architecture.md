@@ -7,22 +7,23 @@
 | `cmd/planier` | Command line |
 | `internal/contract` | Document exchanged between modules and interface, and its checks |
 | `internal/module` | What a module is, and how it is isolated |
-| `internal/module/kea`, `internal/module/openvpn` | The modules |
+| `internal/module/kea`, `internal/module/openvpn`, `internal/module/proxmox` | The modules |
 | `internal/modules` | List of the modules built in |
 | `internal/agent` | Serves the documents of the modules |
-| `internal/collector` | Reads the agents, keeps the last answer |
+| `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
 | `internal/auth` | Accounts, second factor, sessions |
 | `internal/pki` | Certificates between interface and agents |
 | `internal/web` | Pages, texts and styles |
 | `internal/demo` | Made-up services for the demonstration |
 
-The interface depends on the contract only. It contains nothing about DHCP or VPN.
+The interface depends on the contract only. It contains nothing about DHCP, VPN or virtualisation.
 
 ## Path of the data
 
 1. Every 30 seconds, the collector asks each agent for `GET /v1/documents`.
 2. The agent runs its modules at the same time, each with a time limit. A module that crashes or hangs gives an "unreachable" document; the others are not affected.
 3. The collector checks every cell against the contract. It refuses a doubtful answer as a whole.
+   A service that is read over the network has no agent: the collector runs its module itself, with the same limits and checks.
 4. Pages are built from memory. If a reading fails, the last data stays visible and is marked as old.
 
 ## Choices
@@ -42,13 +43,23 @@ Files do not say whether Kea is running. A quiet network and a stopped server lo
 
 OpenVPN rewrites its status file in place. The module reads it until two readings are identical, and checks that the end marker is there. When the file is no longer updated, the document says so.
 
+## Reading Proxmox VE
+
+Three requests give everything but the settings of the guests: `/version`, `/access/permissions` and `/cluster/resources`. One more per guest reads its settings, for its network cards and its start with the host.
+
+- **Only reading.** The API can also change everything. The module sends `GET` requests only, and refuses a token that holds any right other than the `.Audit` ones, which is what the role `PVEAuditor` gives.
+- **No silent gap.** Proxmox VE leaves out what a token may not see, without an error. The module compares the rights of the token with those it needs, and says what is missing.
+- **No guest agent.** It would give the IP addresses, but its requests are run inside the guests. The MAC address links a guest to its DHCP lease instead.
+- **Measures.** They come from `pvestatd`, about every 10 seconds. When it stops, Proxmox VE gives the state "unknown", and the document says so.
+
 ## Security
 
 | Threat | Answer |
 | --- | --- |
 | Someone reads an agent | Mutual TLS 1.3. The agent requires a certificate from the private authority, valid for a client and named `planier-interface`. |
 | An agent is compromised | Its certificate identifies a server only: it cannot read other agents. Its answers are checked and escaped. |
-| The interface is compromised | The attacker sees what it shows and can read the agents. Agents accept one request without parameter, so services cannot be changed this way. |
+| The interface is compromised | The attacker sees what it shows and can read the agents. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
+| The token of Proxmox VE is stolen | It can read the settings of the guests and of the hosts, not change them. It is kept in a file of its own, sent only to a server whose certificate is trusted, and can be revoked in Proxmox VE. |
 | A secret of the configuration leaks | The module decodes only the fields it shows, and error messages never quote the file. Values of DHCP options are shown: do not store a secret there. |
 | A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. |
 | A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. |

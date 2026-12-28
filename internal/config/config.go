@@ -80,11 +80,18 @@ type Interface struct {
 	Location *time.Location `json:"-"`
 }
 
-// Source is an agent to read.
+// Source is an agent to read, or a module run by the interface itself for a
+// service that is read over the network.
 type Source struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	URL  string `json:"url"`
+	// URL is the address of an agent.
+	URL string `json:"url"`
+	// Module and Settings replace URL when there is no agent.
+	Module   string          `json:"module"`
+	Settings json.RawMessage `json:"settings"`
+
+	Runners []*module.Runner `json:"-"`
 }
 
 func read(path string, into any) error {
@@ -165,9 +172,6 @@ func LoadInterface(path string) (*Interface, error) {
 	if c.UsersFile == "" {
 		return nil, errors.New("users_file is required")
 	}
-	if err := c.AgentTLS.check("agent_tls"); err != nil {
-		return nil, err
-	}
 	var err error
 	if c.Location, err = time.LoadLocation(c.Timezone); err != nil {
 		return nil, fmt.Errorf("timezone: %w", err)
@@ -187,6 +191,21 @@ func LoadInterface(path string) (*Interface, error) {
 		seen[s.ID] = true
 		if s.Name == "" {
 			s.Name = s.ID
+		}
+		if s.Module != "" {
+			if s.URL != "" {
+				return nil, fmt.Errorf("source %s: url and module cannot be used together", s.ID)
+			}
+			if s.Runners, err = BuildModules([]AgentModule{{ID: s.ID, Type: s.Module, Settings: s.Settings}}); err != nil {
+				return nil, fmt.Errorf("source: %w", err)
+			}
+			continue
+		}
+		if len(s.Settings) > 0 {
+			return nil, fmt.Errorf("source %s: settings need a module", s.ID)
+		}
+		if err := c.AgentTLS.check("agent_tls"); err != nil {
+			return nil, err
 		}
 		u, err := url.Parse(s.URL)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" && u.Path != "/" {

@@ -12,7 +12,7 @@ A module reads one type of service. The interface does not change.
    func (r *reader) Read(ctx context.Context) contract.Document
    ```
 
-2. Add one line to `internal/modules/modules.go`.
+2. Add one line to `internal/modules/modules.go`. The module can then be used in an agent, or directly by the interface if the service is read over the network.
 3. Add tests, with files or answers from **each version** of the service that the module supports, plus cut, damaged and unknown ones.
 4. Add the versions to the table of the README.
 

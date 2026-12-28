@@ -75,7 +75,36 @@ systemctl enable --now planier-agent
 
 Open TCP port 9443 of the agent to the interface only.
 
-## 5. Interface
+## 5. Proxmox VE
+
+Nothing is installed on Proxmox VE: the interface reads its API with a token that can only read. On one of the servers, as root:
+
+```sh
+pveum user add planier@pve --comment "Planier, read-only"
+pveum acl modify / --users planier@pve --roles PVEAuditor
+pveum user token add planier@pve web --privsep 1
+pveum acl modify / --tokens 'planier@pve!web' --roles PVEAuditor
+pveum user token permissions planier@pve web
+```
+
+The user has no password, so nobody can sign in with it. The token has its own rights, which can never exceed those of the user: both need the role. The third command shows the secret **once**. The last one must list only rights that end with `.Audit`: Planier refuses a token that has any other.
+
+On the machine of the interface, write the token in `/etc/planier/pve-token`, on one line, without leaving it in the history of the shell:
+
+```sh
+install -m 640 -o root -g planier /dev/null /etc/planier/pve-token
+nano /etc/planier/pve-token     # planier@pve!web=THE-SECRET
+```
+
+Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/planier/pve-root-ca.pem`. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
+
+Open TCP port 8006 of Proxmox VE to the interface.
+
+To remove this access: `pveum user delete planier@pve`, which also deletes the token.
+
+> From version 9.3, Proxmox VE renews its authority by itself. Copy the file again if Planier says that the certificate is not trusted.
+
+## 6. Interface
 
 Create the first account. The command asks for a password, then for a code from an authenticator application.
 

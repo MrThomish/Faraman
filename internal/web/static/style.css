@@ -130,7 +130,7 @@ main > .panel { margin-top: 2rem; }
 .panel > * + * { margin-top: 0.75rem; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .inline label { flex: 0 1 12rem; }
-.inline select { width: auto; flex: 0 1 14rem; }
+.inline select { width: auto; min-width: 0; max-width: 100%; flex: 0 1 16rem; }
 
 /* Tables */
 .tabs ul { display: flex; flex-wrap: wrap; gap: 0 0.25rem; border-bottom: 1px solid var(--line); }

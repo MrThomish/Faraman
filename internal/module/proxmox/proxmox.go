@@ -1,0 +1,209 @@
+// Package proxmox reads the state of a Proxmox VE 9 server or cluster through
+// its API: guests, nodes, storage and network cards.
+//
+// The API can also change everything. Three things keep this module read-only:
+// it only sends GET requests, it needs a token limited to the role PVEAuditor,
+// and it refuses to work with a token that can do more.
+//
+// The guest agent is deliberately not used: a request to it is run inside the
+// guest.
+package proxmox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/planier/internal/module"
+)
+
+// limit is a little shorter than the one of module.Runner, so that a slow
+// server gives its own message, or an incomplete document, instead of nothing.
+const limit = 4 * time.Second
+
+// parallel is how many requests are sent at the same time.
+const parallel = 4
+
+type settings struct {
+	// URL is the address of the web interface of Proxmox VE.
+	URL string `json:"url"`
+	// CAFile is the authority that signed its certificate. When it is empty,
+	// those of the system are used.
+	CAFile string `json:"ca_file"`
+	// TokenFile holds USER@REALM!NAME=SECRET.
+	TokenFile string `json:"token_file"`
+}
+
+type reader struct {
+	client client
+	now    func() time.Time
+}
+
+// New builds the module from its settings.
+func New(raw json.RawMessage) (module.Module, error) {
+	var s settings
+	if err := module.DecodeSettings(raw, &s); err != nil {
+		return nil, err
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("url must look like https://host:8006")
+	}
+	if s.TokenFile == "" {
+		return nil, errors.New("token_file is required")
+	}
+	return &reader{client{"https://" + u.Host, s.CAFile, s.TokenFile}, time.Now}, nil
+}
+
+// Read implements module.Module.
+func (r *reader) Read(ctx context.Context) contract.Document {
+	doc := contract.Document{
+		Title:   contract.Text{"en": "Virtualisation (Proxmox VE)", "fr": "Virtualisation (Proxmox VE)"},
+		Service: contract.Service{Name: "Proxmox VE"},
+		ReadAt:  r.now().UTC(),
+		Status:  contract.StatusOK,
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	if err := r.read(ctx, &doc); err != nil {
+		p := errAnswer
+		_ = errors.As(err, &p)
+		doc.Status, doc.Messages, doc.Views = p.status, []contract.Text{p.text}, nil
+	}
+	return doc
+}
+
+func (r *reader) read(ctx context.Context, doc *contract.Document) error {
+	s, err := r.client.open()
+	if err != nil {
+		return err
+	}
+	defer s.close()
+
+	var version struct {
+		Version string `json:"version"`
+	}
+	if err := s.get(ctx, "/version", &version); err != nil {
+		return err
+	}
+	doc.Service.Version = version.Version
+	if !strings.HasPrefix(version.Version, "9.") {
+		return unsupported(
+			"This version of Proxmox VE is not supported. Planier knows version 9.",
+			"Cette version de Proxmox VE n’est pas prise en charge. Planier connaît la version 9.")
+	}
+	var rights map[string]map[string]any
+	if err := s.get(ctx, "/access/permissions", &rights); err != nil {
+		return err
+	}
+	missing, err := checkRights(rights)
+	if err != nil {
+		return err
+	}
+	partial := func(en, fr string) {
+		doc.Status = contract.StatusPartial
+		doc.Messages = append(doc.Messages, contract.Text{"en": en, "fr": fr})
+	}
+	if len(missing) > 0 {
+		list := strings.Join(missing, ", ")
+		partial("The token lacks a right, so that some tables are incomplete: "+list+".",
+			"Il manque un droit au jeton, donc des tableaux sont incomplets : "+list+".")
+	}
+
+	var all []resource
+	if err := s.get(ctx, "/cluster/resources", &all); err != nil {
+		return err
+	}
+	inv, skipped := sortOut(all)
+	if skipped > 0 {
+		partial(fmt.Sprintf("%d unreadable item(s) were left out.", skipped),
+			fmt.Sprintf("%d élément(s) illisible(s) ont été écartés.", skipped))
+	}
+	// Proxmox shows "unknown" for what pvestatd has not measured recently.
+	var silent []string
+	for _, n := range inv.nodes {
+		if n.Status == "unknown" {
+			silent = append(silent, string(n.Node))
+		}
+	}
+	if len(silent) > 0 {
+		list := strings.Join(silent, ", ")
+		partial("Proxmox VE has no recent measure for: "+list+". Its pvestatd service may be stopped.",
+			"Proxmox VE n’a pas de mesure récente pour : "+list+". Son service pvestatd est peut-être arrêté.")
+	}
+	if failed := s.configs(ctx, inv.guests); len(failed) > 0 {
+		list := strings.Join(failed, ", ")
+		partial("The settings of these guests could not be read, so that their network cards are missing: "+list+".",
+			"Les réglages de ces machines n’ont pas pu être lus, donc leurs cartes réseau manquent : "+list+".")
+	}
+	doc.Views = []contract.View{guestsView(inv), nodesView(inv), storageView(inv), networkView(inv)}
+	return nil
+}
+
+// needed are the rights without which a table would be silently incomplete.
+var needed = []string{"Datastore.Audit", "Sys.Audit", "VM.Audit"}
+
+// checkRights refuses a token that can change something. All the rights that
+// only allow reading end with ".Audit".
+func checkRights(rights map[string]map[string]any) (missing []string, err error) {
+	held := map[string]bool{}
+	for _, list := range rights {
+		for right := range list {
+			if !strings.HasSuffix(right, ".Audit") {
+				return nil, unavailable(
+					"The token can change Proxmox VE, so Planier refuses to use it. Give it the role PVEAuditor only.",
+					"Le jeton peut modifier Proxmox VE : Planier refuse de l’utiliser. Donnez-lui seulement le rôle PVEAuditor.")
+			}
+			held[right] = true
+		}
+	}
+	if len(held) == 0 {
+		return nil, unavailable(
+			"The token has no right. The role PVEAuditor must be given to both the user and the token.",
+			"Le jeton n’a aucun droit. Le rôle PVEAuditor doit être donné à la fois à l’utilisateur et au jeton.")
+	}
+	for _, right := range needed {
+		if !held[right] {
+			missing = append(missing, right)
+		}
+	}
+	return missing, nil
+}
+
+// configs completes the guests with their settings, and returns the names of
+// those that could not be read.
+func (s *session) configs(ctx context.Context, guests []*guest) []string {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, parallel)
+	for _, g := range guests {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			var raw map[string]json.RawMessage
+			// "current" leaves out changes that wait for a restart.
+			path := fmt.Sprintf("/nodes/%s/%s/%s/config?current=1", url.PathEscape(string(g.Node)), g.Type, g.VMID)
+			if s.get(ctx, path, &raw) == nil {
+				g.read = true
+				g.onBoot = text(raw["onboot"]) == "1"
+				g.cards = cards(string(g.Type), raw)
+			}
+		})
+	}
+	wg.Wait()
+	var failed []string
+	for _, g := range guests {
+		if !g.read {
+			failed = append(failed, g.label())
+		}
+	}
+	slices.Sort(failed)
+	return failed
+}

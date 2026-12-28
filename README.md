@@ -1,6 +1,6 @@
 # Planier
 
-A lightweight, read-only web view of your self-hosted infrastructure: DHCP leases, VPN sessions and more, in one accessible place.
+A lightweight, read-only web view of your self-hosted infrastructure: DHCP leases, VPN sessions, virtual machines and more, in one accessible place.
 
 Planier is named after a French lighthouse.
 
@@ -9,6 +9,7 @@ Planier is named after a French lighthouse.
 ## What it does
 
 - Shows subnets, leases, reservations and options of a **Kea** DHCPv4 server, and the sessions of an **OpenVPN** server.
+- Shows the guests, hosts, storage and network cards of **Proxmox VE**.
 - Finds a device by its name, IP or MAC address across all services.
 - Sorts, filters and exports every table as CSV.
 - Says how old each piece of data is, and explains failures in plain words.
@@ -24,16 +25,17 @@ You need [Go](https://go.dev/dl/) 1.27.
 go run ./cmd/planier demo
 ```
 
-Then open <http://localhost:8080>. The sign-in page shows the account to use. The demonstration runs two real agents on your machine, with made-up services, and lets you simulate failures.
+Then open <http://localhost:8080>. The sign-in page shows the account to use. The demonstration runs two real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
 
 ## How it works
 
 ```
   browser ──HTTPS──▶ interface ──mutual TLS──▶ agent beside Kea      ──▶ files
                                ──mutual TLS──▶ agent beside OpenVPN  ──▶ files
+                               ──HTTPS, read-only token──▶ API of Proxmox VE
 ```
 
-One program plays both roles. The interface calls the agents, never the other way round, so a machine in an exposed zone needs no way in to the internal network.
+One program plays both roles. A service that has its own API needs no agent. The interface calls the agents, never the other way round, so a machine in an exposed zone needs no way in to the internal network.
 
 ## Documentation
 
@@ -50,5 +52,9 @@ One program plays both roles. The interface calls the agents, never the other wa
 | --- | --- |
 | Kea DHCPv4 | 2.6.3 and 3.0.3, leases stored in a file |
 | OpenVPN server | 2.6.14 and 2.7.10, status formats 1, 2 and 3 |
+
+| Service | Written from | Not yet tried on a real server |
+| --- | --- | --- |
+| Proxmox VE | Official source code of 9.0 to 9.3 | Yes, this is the next step |
 
 An unknown format is shown as "not supported", never guessed.

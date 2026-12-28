@@ -18,7 +18,7 @@ import (
 	"github.com/MrThomish/planier/internal/demo"
 )
 
-// site is the interface in front of the two agents of the demonstration.
+// site is the interface in front of the made-up services of the demonstration.
 type site struct {
 	*testing.T
 	url    string
@@ -127,18 +127,33 @@ func TestAcceptance(t *testing.T) {
 	s.has(s.get("/s/dhcp/dhcp/reservations"), "scanner", "Aucun")
 	s.has(s.get("/s/dhcp/dhcp/leases"), "Conflit d’adresse", "Page 1 sur 2")
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Authentification en cours", "Lu il y a")
+	s.has(s.get("/s/pve/pve/guests"), "wiki", "En marche", "Arrêtée", "Modèle", "Conteneur", "Sauvegarde")
+	s.has(s.get("/s/pve/pve/nodes"), "pve-demo", "En ligne")
+	s.has(s.get("/s/pve/pve/storage"), "nas-backup", "Disponible", "Pas de mesure récente")
+	s.has(s.get("/s/pve/pve/network"), "02:00:5e:00:00:0d", "vmbr0", "Sans étiquette")
+	// A hardware address leads from the lease to the virtual machine.
+	s.has(s.get("/search?q=02:00:5e:00:00:0d"), "Baux", "Cartes réseau", "PVE-DEMO")
 
 	// Cut a source: the other one stays readable and the failure is explained.
 	situation := func(source, name string) string {
 		_, body := s.send("POST", "/demo", url.Values{"source": {source}, "situation": {name}})
 		return body
 	}
-	s.has(situation("vpn", "down"), "Injoignable", "l’agent ne fonctionne pas", "1 source sur 2")
+	s.has(situation("vpn", "down"), "Injoignable", "l’agent ne fonctionne pas", "1 source sur 3")
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Données anciennes")
 	s.has(s.get("/s/dhcp/dhcp/leases"), "À jour", "laptop-alice")
 	s.has(s.get("/search?q=alice"), "La recherche est incomplète", "VPN-DEMO")
 	s.has(situation("vpn", "stopped"), "OpenVPN ne met plus à jour")
 	s.has(situation("vpn", "unknown"), "Non pris en charge")
+	s.has(situation("pve", "refused"), "refuse le jeton")
+	s.has(s.get("/s/pve/pve/guests"), "wiki", "Données anciennes")
+	s.has(situation("pve", "writer"), "Planier refuse de l’utiliser")
+	s.has(situation("pve", "stopped"), "pvestatd", "Incomplet")
+	s.has(situation("pve", "down"), "pveproxy")
+	s.has(situation("pve", "unknown"), "Planier connaît la version 9")
+	if body := situation("pve", "ok"); strings.Contains(body, "Planier connaît") {
+		t.Error("the failure of Proxmox VE stays after the repair")
+	}
 	if body := situation("vpn", "ok"); strings.Contains(body, "Non pris en charge") {
 		t.Error("the failure stays after the repair")
 	}
@@ -182,6 +197,19 @@ func TestSortFilterAndPages(t *testing.T) {
 	// Unknown values in an old bookmark are ignored.
 	if n := len(rowHeaders(s.get(path + "?is-state=x&sort=y&page=-4&dir=z"))); n != 100 {
 		t.Errorf("%d rows with an old bookmark", n)
+	}
+}
+
+func TestNumbersInTextsSortAsNumbers(t *testing.T) {
+	s := open(t).signIn()
+	const path = "/s/pve/pve/guests"
+	if got := rowHeaders(s.get(path + "?sort=vmid&dir=desc")); got[0] != "debian-template" || got[1] != "wiki" {
+		t.Errorf("order: %v", got)
+	}
+	got := []string{"b", "1000", "9", "A", "200"}
+	slices.SortFunc(got, compareText)
+	if want := []string{"9", "200", "1000", "A", "b"}; !slices.Equal(got, want) {
+		t.Errorf("order: %v", got)
 	}
 }
 

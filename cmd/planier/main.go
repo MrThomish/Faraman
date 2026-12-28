@@ -139,11 +139,7 @@ func runAgent(ctx context.Context, args []string) error {
 	if check {
 		problems := 0
 		for _, d := range agent.Collect(ctx, c.Name, c.Runners).Documents {
-			fmt.Printf("%s: %s\n", d.ID, d.Status)
-			for _, m := range d.Messages {
-				fmt.Println("  " + m["en"])
-			}
-			if d.Status != contract.StatusOK {
+			if !report(&d) {
 				problems++
 			}
 		}
@@ -162,6 +158,15 @@ func runAgent(ctx context.Context, args []string) error {
 	return serve(ctx, server, l)
 }
 
+// report prints the state of a document, and tells whether it is right.
+func report(d *contract.Document) bool {
+	fmt.Printf("%s: %s\n", d.ID, d.Status)
+	for _, m := range d.Messages {
+		fmt.Println("  " + m["en"])
+	}
+	return d.Status == contract.StatusOK
+}
+
 func runServe(ctx context.Context, args []string) error {
 	path, check, err := configFlags("serve", args)
 	if err != nil {
@@ -175,9 +180,13 @@ func runServe(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	pool, client, err := pki.Load(c.AgentTLS.CA, c.AgentTLS.Cert, c.AgentTLS.Key)
-	if err != nil {
-		return err
+	var agents *tls.Config
+	if c.AgentTLS != (config.TLS{}) { // not needed without agent
+		pool, client, err := pki.Load(c.AgentTLS.CA, c.AgentTLS.Cert, c.AgentTLS.Key)
+		if err != nil {
+			return err
+		}
+		agents = pki.ClientTLS(pool, client)
 	}
 	cert, err := tls.LoadX509KeyPair(c.Cert, c.Key)
 	if err != nil {
@@ -185,13 +194,21 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	var sources []collector.Source
 	for _, s := range c.Sources {
-		sources = append(sources, collector.Source{ID: s.ID, Name: s.Name, URL: s.URL})
+		sources = append(sources, collector.Source{ID: s.ID, Name: s.Name, URL: s.URL, Runners: s.Runners})
 	}
-	col := collector.New(sources, pki.ClientTLS(pool, client), time.Duration(c.Refresh))
+	col := collector.New(sources, agents, time.Duration(c.Refresh))
 	if check {
 		col.ReadAll(ctx)
 		problems := 0
 		for _, s := range col.States() {
+			if len(s.Runners) > 0 { // no agent has checked these modules
+				for i := range s.Documents {
+					if !report(&s.Documents[i].Document) {
+						problems++
+					}
+				}
+				continue
+			}
 			state := "ok"
 			if s.Failure != collector.ReasonNone {
 				state = string(s.Failure)
