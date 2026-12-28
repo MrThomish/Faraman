@@ -7,6 +7,8 @@ You need one machine for the interface, and an agent on each machine where Kea o
 1. [Install the program](#1-install-the-program) on each machine: one command.
 2. [Configure it with the assistant](#2-configure-with-the-assistant), `planier setup`: first the interface, then each agent.
 
+The interface can also run [in a container](container.md), for those who already use Docker or Podman.
+
 Everything after that is for those who prefer to do it by hand, or who change something later. Commands below are run as root unless stated otherwise.
 
 ## 1. Install the program

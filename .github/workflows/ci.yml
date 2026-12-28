@@ -131,8 +131,19 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/upload-artifact@v7
+        with:
+          name: planier-image
+          path: |
+            dist/*-image-amd64.tar.gz
+            dist/compose.yaml
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
       - name: Complete installation
         run: sh scripts/deploy-test.sh ./planier 1000
+      - name: The interface in a container
+        run: sudo sh scripts/image-test.sh dist/*-image-amd64.tar.gz dist/compose.yaml ./planier
       - name: Browser and accessibility tests
         working-directory: e2e
         run: |

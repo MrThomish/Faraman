@@ -16,6 +16,7 @@ The log of the interface is now kept apart and deleted after 180 days. Read it w
 
 - Packages for Debian and Ubuntu (`.deb`), AlmaLinux and Fedora (`.rpm`). One command installs the program, its user, its folders and its services, and another one updates or removes them. A package starts nothing before you have configured it, and never replaces your configuration.
 - `planier setup` configures a machine with a few questions in the terminal: its role, the services to read, then the options, which are off by default. It creates the certificates, the configuration and the first administrator, prepares one file for each agent, and starts Planier. It never changes a machine that is already configured.
+- A container image of the interface, for those who already use Docker or Podman, with the file `compose.yaml` that starts it. The assistant also runs in it. Agents stay in packages. Read `docs/container.md` first: it says what changes, in particular for the log of sign-ins.
 - Administrators manage accounts in the interface: create, block, reset a password or a second factor, delete. A new person receives a link, valid once for 24 hours, to choose a password and scan a QR code.
 - Groups say which sources their members see. Everything else is hidden from them, in every page and export. Existing accounts keep seeing everything.
 - Administrators see the open sessions, with their address and duration, and can end them.

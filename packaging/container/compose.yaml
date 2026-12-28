@@ -1,0 +1,38 @@
+# The interface of Planier in a container. Put this file in a folder of its
+# own, then follow docs/container.md.
+name: planier
+
+services:
+  planier:
+    image: planier:VERSION
+    pull_policy: never # loaded from the file of the version, not downloaded
+    restart: unless-stopped
+    ports:
+      - "8443:8443" # port of the machine, then port of the container
+    volumes:
+      - ./config:/etc/planier:ro,z # the service cannot change its configuration
+      - ./data:/var/lib/planier:z # the accounts, the only thing that it writes
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    # The log names people. Docker limits its size, not its age: see
+    # docs/container.md.
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
+
+  # For the commands of the guide only: docker compose run --rm console setup
+  console:
+    image: planier:VERSION
+    pull_policy: never
+    profiles: [console]
+    volumes:
+      - ./config:/etc/planier:z
+      - ./data:/var/lib/planier:z
+      - ./authority:/authority:z # out of reach of the service
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

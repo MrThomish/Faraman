@@ -38,6 +38,8 @@ jobs:
           sh scripts/build-release.sh final
       - name: Complete installation, with the program to publish
         run: sh scripts/deploy-test.sh dist/planier-*-linux-amd64 1000
+      - name: The interface in a container, with the image to publish
+        run: sudo sh scripts/image-test.sh dist/*-image-amd64.tar.gz dist/compose.yaml dist/planier-*-linux-amd64
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -69,4 +71,4 @@ jobs:
           fi
           (cd dist && sha256sum --check SHA256SUMS)
           gh release create "v$version" --draft --target "$GITHUB_SHA" --title "Planier $version" \
-            --notes-file dist/notes.md dist/planier* dist/SHA256SUMS
+            --notes-file dist/notes.md dist/planier* dist/compose.yaml dist/SHA256SUMS

@@ -486,3 +486,72 @@ func TestHosts(t *testing.T) {
 		}
 	}
 }
+
+// In its image, the assistant only writes files, for the interface.
+func TestContainer(t *testing.T) {
+	m := newMachine(t)
+	m.Container = true
+	m.Authority = m.at("/authority")
+	folders := []string{m.at("/etc/planier"), m.at("/var/lib/planier"), m.Authority}
+
+	if err := m.run(""); err == nil || !strings.Contains(err.Error(), "compose.yaml") {
+		t.Errorf("a missing folder must be named: %v", err)
+	}
+	for _, f := range folders {
+		if err := os.MkdirAll(f, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if os.Geteuid() != 0 { // root writes everywhere
+		if err := os.Chmod(m.Authority, 0o500); err != nil { // #nosec G302 -- a folder
+			t.Fatal(err)
+		}
+		if err := m.run(""); err == nil || !strings.Contains(err.Error(), "chown") {
+			t.Errorf("a folder that cannot be written must be named: %v", err)
+		}
+		if err := os.Chmod(m.Authority, 0o700); err != nil { // #nosec G302 -- a folder
+			t.Fatal(err)
+		}
+	}
+	if err := m.run("/authority/dhcp.planier"); err == nil || !strings.Contains(err.Error(), "package") {
+		t.Errorf("an agent was accepted: %v", err)
+	}
+	if got := m.files(); len(got) != 0 {
+		t.Fatalf("files were left: %v", got)
+	}
+
+	m.out.Reset()
+	ca, err := pki.NewAuthority(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.put("/authority/pve-root-ca.pem", string(ca.Cert), 0o644)
+	m.passwords = []string{"planier@pve!web=00000000-0000-4000-8000-000000000000"}
+	err = m.run("",
+		"planier.example.org", "0", "443", "Europe/Paris",
+		"1", "localhost", "127.0.0.2", "::1", "192.0.2.10", "", "y", // Kea
+		"3", "192.0.2.30", "missing.pem", "pve-root-ca.pem", "", "", // Proxmox VE
+		"", "", "", // options
+		"") // write
+	if err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	if len(m.commands) != 0 || m.admins != 1 {
+		t.Errorf("unexpected commands: %v, %d administrators", m.commands, m.admins)
+	}
+	if c := m.web(); c.Listen != ":8443" || c.Sources[0].URL != "https://192.0.2.10:9443" {
+		t.Errorf("unexpected configuration: %+v", c)
+	}
+	if m.read("/etc/planier/pve-root-ca.pem") != string(ca.Cert) {
+		t.Error("the authority of Proxmox VE was not copied")
+	}
+	contains(t, m.out.String(), "https://planier.example.org and sign in", `replace "8443:8443" with "443:8443"`, "docker compose up -d",
+		"  config/planier.json\n", "scp authority/dhcp.planier root@192.0.2.10:/root/", "import config/ca.crt")
+	if _, end, _ := strings.Cut(m.out.String(), "== Summary"); strings.Contains(m.out.String(), "systemctl") || strings.Contains(end, m.Root) {
+		t.Errorf("this only makes sense outside a container:\n%s", m.out)
+	}
+
+	if err := m.run(""); err == nil || !strings.Contains(err.Error(), "docker compose run --rm console user init") {
+		t.Errorf("a configured container must be refused: %v", err)
+	}
+}
