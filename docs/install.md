@@ -6,7 +6,7 @@ You need one machine for the interface and an agent on each machine whose servic
 
 ## 1. Get the program
 
-It is one file without dependency, for Linux on a 64-bit Intel or AMD processor.
+It is one file without dependency, for Linux on a 64-bit Intel or AMD processor. The service files need systemd. Debian 13 is the recommended system; the others that were tried are in the [README](../README.md#supported-systems).
 
 ### Download a version
 
@@ -72,7 +72,7 @@ Copy `packaging/agent-dhcp.json` or `packaging/agent-vpn.json` to `/etc/planier/
 
 The agent must be allowed to read the files of the service, and nothing else.
 
-**Kea on Debian.** Its files belong to the group `_kea`. Check with `ls -ld /etc/kea /var/lib/kea`, then run `systemctl edit planier-agent`:
+**Kea.** Its files belong to a group named `_kea` on Debian, and `kea` on AlmaLinux and Fedora. Check with `ls -ld /etc/kea /var/lib/kea`, then run `systemctl edit planier-agent` and write the name you saw:
 
 ```ini
 [Service]
@@ -86,11 +86,11 @@ d /run/openvpn-server 0710 root planier -
 f /run/openvpn-server/status-server.log 0640 root planier -
 ```
 
-Keep the `10-` prefix. The Debian package already sets this folder in `openvpn.conf`, and systemd only keeps the first line for a path, in the order of file names. With a later name, the agent would lose its access at the next restart of the machine.
+Keep the `10-` prefix. The packages of Debian, AlmaLinux and Fedora already set this folder in `openvpn.conf`, and systemd only keeps the first line for a path, in the order of file names. With a later name, the agent would lose its access at the next restart of the machine.
 
 Apply it with `systemd-tmpfiles --create /etc/tmpfiles.d/10-planier-openvpn.conf`. OpenVPN is neither changed nor restarted.
 
-Check, as the user of the agent, then start:
+Check, as the user of the agent, then start. For Kea, replace `_kea` if its group has another name:
 
 ```sh
 runuser -u planier -g planier -G _kea -- planier agent -config /etc/planier/agent.json -check   # Kea

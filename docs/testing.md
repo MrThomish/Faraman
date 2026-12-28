@@ -21,6 +21,17 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 
 To support a new version, produce the same files with it and add its number to the tests.
 
+## Systems
+
+The [list of systems](../README.md#supported-systems) comes from a trial made by hand in December 2026, one container per system, started with systemd. Each one followed [install.md](install.md) with the packages of the system:
+
+1. Start a real Kea and a real OpenVPN server, then `planier-agent` and `planier` with the files of `packaging/`.
+2. Obtain a lease and open a VPN session from two other containers.
+3. Check that the agent returns that lease and that session, and that the sign-in page answers.
+4. Restart the container, and check the same again. The rule for OpenVPN in `/etc/tmpfiles.d` still applies.
+
+This trial does not cover SELinux, a kernel other than that of the test machine, or a real machine that restarts. It is not repeated at each change. GitHub Actions runs `scripts/deploy-test.sh` on Ubuntu, which starts the program directly, without the service files.
+
 ## Targets
 
 | Measure | Target | Prototype, 1,000 leases |
