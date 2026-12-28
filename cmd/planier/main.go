@@ -227,11 +227,13 @@ func runServe(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
-	handler, err := (&web.Server{Collector: col, Auth: auth.New(users), Zone: c.Location,
+	accounts := auth.New(users)
+	handler, err := (&web.Server{Collector: col, Auth: accounts, Zone: c.Location,
 		Refresh: time.Duration(c.Refresh), Version: describe()}).Handler()
 	if err != nil {
 		return err
 	}
+	accounts.Start(ctx)
 	col.Start(ctx)
 	server := agent.Server(handler)
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
@@ -253,7 +255,9 @@ func runDemo(ctx context.Context, args []string) error {
 		return err
 	}
 	defer d.Close()
-	handler, err := (&web.Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.Local,
+	accounts := auth.New(d.Users)
+	accounts.Start(ctx)
+	handler, err := (&web.Server{Collector: d.Collector, Auth: accounts, Zone: time.Local,
 		Refresh: 10 * time.Second, Version: describe(), Insecure: true, Demo: d}).Handler()
 	if err != nil {
 		return err
@@ -416,6 +420,10 @@ func listUsers(users *auth.Users) error {
 		case all.Rescued(u):
 			state = "active, because no other administrator can sign in"
 		}
+		role := string(u.Role)
+		if u.BuiltIn {
+			role = "admin (built-in)"
+		}
 		sources := strings.Join(all.Sources(u), ",")
 		switch sources {
 		case "":
@@ -423,7 +431,7 @@ func listUsers(users *auth.Users) error {
 		case auth.Everything:
 			sources = "all"
 		}
-		fmt.Fprintf(t, "%s\t%s\t%s\t%s\n", u.Name, u.Role, sources, state)
+		fmt.Fprintf(t, "%s\t%s\t%s\t%s\n", u.Name, role, sources, state)
 	}
 	return t.Flush()
 }

@@ -20,21 +20,60 @@ echo "== certificates and account"
 "$planier" pki web -dir pki -name web -hosts localhost,127.0.0.1
 if "$planier" pki init -dir pki 2>/dev/null; then echo "the authority was replaced"; exit 1; fi
 
-# The code depends on the key that the command prints: answer when it asks.
-python3 - "$planier" <<'EOF' > key
-import base64, hashlib, hmac, re, struct, subprocess, sys, time
-p = subprocess.Popen([sys.argv[1], "user", "add", "-file", "users.json", "-name", "alice"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-p.stdin.write("correct horse battery\ncorrect horse battery\n"); p.stdin.flush()
-out = ""
-while "Code it shows now" not in out: out += p.stdout.read(1)
-key = re.search(r"Key: (\w+)", out)[1]
-h = hmac.new(base64.b32decode(key), struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
-o = h[-1] & 15
-code = "%06d" % ((struct.unpack(">I", h[o:o+4])[0] & 0x7fffffff) % 10**6)
-p.stdin.write(code + "\n"); p.stdin.close()
-if p.wait(): sys.exit("the account was not created")
-print(code)
+cat > planier.json <<EOF
+{
+  "listen": "127.0.0.1:18443", "cert": "pki/web.crt", "key": "pki/web.key",
+  "users_file": "accounts/users.json", "users_key": "users.key", "timezone": "Europe/Paris", "refresh": "5s",
+  "agent_tls": { "ca": "pki/ca.crt", "cert": "pki/planier-interface.crt", "key": "pki/planier-interface.key" },
+  "sources": [
+    { "id": "dhcp", "name": "DHCP", "url": "https://127.0.0.1:19443" },
+    { "id": "vpn", "name": "VPN", "url": "https://127.0.0.1:19444" },
+    { "id": "pve", "name": "PVE", "module": "proxmox",
+      "settings": { "url": "https://127.0.0.1:19445", "ca_file": "pve-root-ca.pem", "token_file": "pve-token" } },
+  ]
+}
 EOF
+# totp.py KEY [SECONDS] prints the code of a moment.
+cat > totp.py <<'EOF'
+import base64, hashlib, hmac, struct, sys, time
+def code(key, seconds=0):
+    h = hmac.new(base64.b32decode(key), struct.pack(">Q", (int(time.time()) + seconds) // 30), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return "%06d" % ((struct.unpack(">I", h[o:o+4])[0] & 0x7fffffff) % 10**6)
+if __name__ == "__main__": print(code(sys.argv[1], *map(int, sys.argv[2:])))
+EOF
+# account.py PASSWORD COMMAND... answers the questions of the command, and
+# prints the key of the second factor.
+cat > account.py <<'EOF'
+import re, subprocess, sys, totp
+p = subprocess.Popen(sys.argv[2:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+p.stdin.write((sys.argv[1] + "\n") * 2); p.stdin.flush()
+out = ""
+while "Code it shows now" not in out:
+    c = p.stdout.read(1)
+    if not c: sys.exit("the account was not created: " + out)
+    out += c
+key = re.search(r"Key: (\w+)", out)[1]
+p.stdin.write(totp.code(key) + "\n"); p.stdin.close()
+if p.wait(): sys.exit("the account was not created")
+print(key)
+EOF
+mkdir accounts
+admin=$(python3 account.py "correct horse battery" "$planier" user init -config planier.json)
+[ "$(stat -c %a users.key accounts/users.json | tr '\n' ' ')" = "640 600 " ]
+if grep -q "$admin" accounts/users.json; then echo "the second factor is in clear"; exit 1; fi
+if python3 account.py "correct-horse" "$planier" user init -config planier.json 2>/dev/null; then echo "a weak password was accepted"; exit 1; fi
+
+echo "== accounts of version 0.2.0"
+python3 account.py "correct horse battery" "$planier" user add -file old.json -name alice > /dev/null
+python3 - <<'EOF'
+import json
+u = json.load(open("old.json"))["users"][0]
+json.dump({"users": [{k: u[k] for k in ("name", "password", "totp")}]}, open("old.json", "w"))
+EOF
+"$planier" user list -file old.json | grep -q "^alice  *user  *all  *active"
+python3 account.py "correct horse battery" "$planier" user init -file old.json -key old.key > /dev/null
+"$planier" user list -file old.json -key old.key
 
 echo "== $leases leases"
 awk -v n="$leases" -v now="$(date +%s)" 'BEGIN {
@@ -81,20 +120,6 @@ server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
 EOF
 
-cat > planier.json <<EOF
-{
-  "listen": "127.0.0.1:18443", "cert": "pki/web.crt", "key": "pki/web.key",
-  "users_file": "users.json", "timezone": "Europe/Paris", "refresh": "5s",
-  "agent_tls": { "ca": "pki/ca.crt", "cert": "pki/planier-interface.crt", "key": "pki/planier-interface.key" },
-  "sources": [
-    { "id": "dhcp", "name": "DHCP", "url": "https://127.0.0.1:19443" },
-    { "id": "vpn", "name": "VPN", "url": "https://127.0.0.1:19444" },
-    { "id": "pve", "name": "PVE", "module": "proxmox",
-      "settings": { "url": "https://127.0.0.1:19445", "ca_file": "pve-root-ca.pem", "token_file": "pve-token" } },
-  ]
-}
-EOF
-
 echo "== start"
 "$planier" agent -config dhcp.json -check
 "$planier" agent -config vpn.json -check
@@ -105,14 +130,47 @@ sleep 1
 "$planier" serve -config planier.json 2> web.log & web=$!; pids="$pids $web"
 sleep 1
 
-get() { curl --noproxy localhost,127.0.0.1 -sS --cacert pki/ca.crt -b jar -c jar "$@"; }
+jar=admin
+get() { curl --noproxy localhost,127.0.0.1 -sS --cacert pki/ca.crt -b $jar.jar -c $jar.jar "$@"; }
+# expect CODE ARGUMENT... checks the status of an answer.
+expect() {
+  want=$1; shift
+  got=$(get -o answer.html -w '%{http_code}' "$@")
+  [ "$got" = "$want" ] || { echo "$got instead of $want: $*"; cat answer.html; exit 1; }
+}
 base=https://localhost:18443
-# The code used to create the account is still valid for the first sign-in.
-[ "$(get -o /dev/null -w '%{http_code}' -d "name=alice" --data-urlencode "password=correct horse battery" -d "code=$(cat key)" $base/login)" = 303 ]
+expect 303 -d name=admin --data-urlencode "password=correct horse battery" -d "code=$(python3 totp.py "$admin")" $base/login
 get "$base/s/vpn/vpn/sessions" | grep -q laptop
 get "$base/s/pve/pve/guests" | grep -q '>web<'
 n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
 [ "$n" = "$leases" ] || { echo "$n rows instead of $leases"; exit 1; }
+
+echo "== accounts in the interface"
+# A code works once: the next one confirms the change.
+expect 422 -d name=claire -d role=user $base/admin/new-user
+expect 303 -d name=Network -d source=vpn --data-urlencode "current-password=correct horse battery" \
+  -d "current-code=$(python3 totp.py "$admin" 30)" $base/admin/new-group
+group=$(get $base/admin/groups | sed -n 's|.*/admin/groups/\([a-z0-9-]*\)".*|\1|p' | head -n 1)
+expect 200 -d name=claire -d role=user -d "group=$group" $base/admin/new-user
+link=$(sed -n 's|.*value="\(https://localhost:18443/access?key=[A-Z2-7]*\)".*|\1|p' answer.html)
+jar=claire
+expect 200 "$link"
+field() { sed -n "s|.*name=\"$1\" value=\"\([^\"]*\)\".*|\1|p" answer.html; }
+claire=$(sed -n 's|.*<strong class="key">\([A-Z2-7 ]*\)</strong>.*|\1|p' answer.html | tr -d ' ')
+expect 303 -d "key=${link#*=}" --data-urlencode "sealed=$(field sealed)" --data-urlencode "new-password=Tr0uble in Paris" \
+  --data-urlencode "again=Tr0uble in Paris" -d "code=$(python3 totp.py "$claire")" $base/access
+expect 303 -d name=claire --data-urlencode "password=Tr0uble in Paris" -d "code=$(python3 totp.py "$claire" 30)" $base/login
+expect 200 $base/s/vpn/vpn/sessions
+expect 404 $base/s/dhcp/dhcp/leases
+expect 404 $base/admin/users
+jar=admin
+expect 303 -X POST $base/admin/users/claire/block
+jar=claire
+expect 303 $base/
+jar=admin
+"$planier" user list -config planier.json
+[ "$(stat -c %a accounts/users.json)" = 600 ]
+
 # An agent refuses anyone without the certificate of the interface.
 if get https://127.0.0.1:19443/v1/documents >/dev/null 2>&1; then echo "the agent answers anyone"; exit 1; fi
 

@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,9 @@ import (
 // accountPages adds the pages about accounts to those that need a session.
 func (s *Server) accountPages(mux *http.ServeMux) {
 	mux.HandleFunc("GET /account", s.ownAccount)
+	mux.HandleFunc("GET /account/data", s.ownData)
+	mux.HandleFunc("GET /account/email", s.ownEmail)
+	mux.HandleFunc("POST /account/email", s.ownEmail)
 	mux.HandleFunc("GET /account/password", s.ownPassword)
 	mux.HandleFunc("POST /account/password", s.ownPassword)
 	mux.HandleFunc("GET /account/code", s.ownCode)
@@ -373,10 +377,10 @@ func (s *Server) ownAccount(w http.ResponseWriter, r *http.Request) {
 	v := viewer(r)
 	p := accountPage{Name: v.Name, Own: true, Facts: s.facts(l, all, all.User(v.Name))[1:], Obstacle: s.Auth.Obstacle(),
 		Sessions: s.sessionTable(l, r, v.Name, false)}
-	if done := r.URL.Query().Get("done"); done == "password" || done == "code" {
+	if done := r.URL.Query().Get("done"); slices.Contains([]string{"password", "code", "email"}, done) {
 		p.Done = l.T("done." + done)
 	}
-	for _, one := range []string{"password", "code"} {
+	for _, one := range []string{"password", "code", "email"} {
 		p.Actions = append(p.Actions, menuLink{Title: l.T("own." + one), Link: "/account/" + one})
 	}
 	if v.BuiltIn {
@@ -832,6 +836,76 @@ func (s *Server) useAccess(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- own account ---------------------------------------------------------------------
+
+// ownData gives a person what Planier keeps about them, in a file that another
+// program can read (articles 15 and 20 of the GDPR).
+func (s *Server) ownData(w http.ResponseWriter, r *http.Request) {
+	all, err := s.Auth.Accounts()
+	if err != nil {
+		s.failed(w, r, err)
+		return
+	}
+	type session struct {
+		Address string    `json:"address"`
+		Opened  time.Time `json:"opened"`
+		Last    time.Time `json:"last_activity"`
+		Until   time.Time `json:"ends_without_activity"`
+		Current bool      `json:"current"`
+	}
+	l, v := s.locale(r), viewer(r)
+	u := all.User(v.Name)
+	if u == nil {
+		s.message(w, r, http.StatusNotFound, "notfound")
+		return
+	}
+	data := struct {
+		Made     time.Time `json:"made"`
+		Name     string    `json:"name"`
+		Role     auth.Role `json:"role"`
+		BuiltIn  bool      `json:"built_in"`
+		Email    string    `json:"email"`
+		Groups   []string  `json:"groups"`
+		Sources  string    `json:"visible_sources"`
+		Blocked  bool      `json:"blocked"`
+		Sessions []session `json:"open_sessions"`
+		Notes    []string  `json:"notes"`
+	}{Made: l.now.UTC().Truncate(time.Second), Name: u.Name, Role: u.Role, BuiltIn: u.BuiltIn, Email: u.Email, Groups: []string{},
+		Sources: s.sourceNames(l, all.Sources(u)), Blocked: u.Blocked, Sessions: []session{},
+		Notes: []string{l.T("own.data.secrets"), l.T("own.data.log")}}
+	for _, id := range u.Groups {
+		if g := all.Group(id); g != nil {
+			data.Groups = append(data.Groups, l.groupName(g))
+		}
+	}
+	for _, one := range s.Auth.Sessions() {
+		if one.User == u.Name {
+			data.Sessions = append(data.Sessions, session{one.Address, one.Created.UTC().Truncate(time.Second),
+				one.Last.UTC().Truncate(time.Second), one.Until.UTC().Truncate(time.Second), one.ID == v.Session})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="planier-account-`+u.Name+`.json"`)
+	e := json.NewEncoder(w)
+	e.SetEscapeHTML(false)
+	e.SetIndent("", "  ")
+	if err := e.Encode(data); err != nil {
+		slog.Debug("account data not sent", "error", err)
+	}
+}
+
+func (s *Server) ownEmail(w http.ResponseWriter, r *http.Request) {
+	l := s.locale(r)
+	p := formPage{Name: "own-email", User: viewer(r).Name, Email: viewer(r).Email, Heading: l.T("own.email"), Button: l.T("save"), Cancel: "/account"}
+	if r.Method == http.MethodPost {
+		p.Email = strings.TrimSpace(r.PostFormValue("email"))
+		if p.Problem = s.submit(w, r, func() error { return s.Auth.SetOwnEmail(who(r).token, p.Email) }); p.Problem == "" {
+			record(r, "own email", viewer(r).Name)
+			http.Redirect(w, r, "/account?done=email", http.StatusSeeOther)
+			return
+		}
+	}
+	s.form(w, r, p)
+}
 
 func (s *Server) ownPassword(w http.ResponseWriter, r *http.Request) {
 	l := s.locale(r)

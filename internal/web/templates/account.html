@@ -9,5 +9,11 @@
   <h2>{{$p.T "sessions.title"}}</h2>
   {{if .Sessions.Total}}{{template "table" (dict "page" $p "table" .Sessions)}}{{else}}<p>{{$p.T "sessions.none"}}</p>{{end}}
 </section>
+{{if .Own}}<section>
+  <h2>{{$p.T "own.data"}}</h2>
+  <p>{{$p.T "own.data.text"}}</p>
+  <p>{{$p.T "own.data.secrets"}} {{$p.T "own.data.log"}}</p>
+  <p><a class="button plain" href="/account/data">{{$p.T "own.data.get"}}</a></p>
+</section>{{end}}
 {{with .Back}}<p><a href="{{.}}">{{$.Body.BackText}}</a></p>{{end}}
 {{end}}{{end}}

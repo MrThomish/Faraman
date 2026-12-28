@@ -138,8 +138,9 @@ func (a *Auth) Block(actor, name string, blocked bool) error {
 	})
 }
 
-// Remove deletes an account.
+// Remove deletes an account and all that concerns it.
 func (a *Auth) Remove(actor, name string) error {
+	defer a.forget()
 	return a.manage(actor, func(all *Accounts) error {
 		u, err := other(all, actor, name)
 		if err != nil {
@@ -379,6 +380,28 @@ func (a *Auth) SetOwn(token, password, secret, code string) (renewed string, err
 	delete(a.sessions, key)
 	s.mark = mark
 	return a.open(s), nil
+}
+
+// SetOwnEmail changes the address of the person who has just confirmed their
+// session.
+func (a *Auth) SetOwnEmail(token, email string) error {
+	v, ok := a.Session(token)
+	switch {
+	case !ok || !v.Confirmed:
+		return NotAllowed
+	case !CheckEmail(email):
+		return BadEmail
+	case a.users.Obstacle() != Changeable:
+		return CannotWrite
+	}
+	return a.users.Change(func(all *Accounts) error {
+		u := all.User(v.Name)
+		if u == nil || all.IsBlocked(u) {
+			return NotAllowed
+		}
+		u.Email = email
+		return nil
+	})
 }
 
 var errWrongCode = errors.New("wrong code")

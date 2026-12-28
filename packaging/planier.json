@@ -4,7 +4,10 @@
   "listen": ":8443",
   "cert": "/etc/planier/web.crt",
   "key": "/etc/planier/web.key",
-  "users_file": "/etc/planier/users.json",
+  // Accounts, which the administrators manage in the interface, and the key
+  // that encrypts part of them. Back them up apart from each other.
+  "users_file": "/var/lib/planier/users.json",
+  "users_key": "/etc/planier/users.key",
   "timezone": "Europe/Paris",
   "refresh": "30s", // time between two readings of the agents
 

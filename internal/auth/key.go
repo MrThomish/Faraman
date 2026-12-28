@@ -72,7 +72,7 @@ func CreateKey(path string) error {
 		err = errors.Join(err, setOwner(f, folder))
 	}
 	// The service reads the key through its group and cannot change it.
-	err = errors.Join(err, f.Chmod(0o640), f.Sync(), f.Close())
+	err = errors.Join(err, f.Chmod(0o640) /* #nosec G302 -- see above */, f.Sync(), f.Close())
 	if err != nil {
 		_ = os.Remove(path)
 	}
@@ -89,7 +89,8 @@ func private(path string, info fs.FileInfo) error {
 // seal encrypts a value. The context, for example the account and the field,
 // stops a value from being moved to another place of the file.
 func (k *Key) seal(value, context string) string {
-	return sealed + base64.RawURLEncoding.EncodeToString(k.aead.Seal(nil, nil, []byte(value), []byte(context)))
+	raw := k.aead.Seal(nil, nil, []byte(value), []byte(context)) // #nosec G407 -- NewGCMWithRandomNonce draws the nonce
+	return sealed + base64.RawURLEncoding.EncodeToString(raw)
 }
 
 func (k *Key) open(value, context string) (string, error) {

@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"html"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -272,6 +274,11 @@ func TestOwnAccount(t *testing.T) {
 	_, body = s.send("POST", "/account/password", url.Values{"new-password": {"Tr0uble-in-Paris"}, "again": {"Tr0uble-in-Paris"}})
 	s.has(body, "Votre mot de passe est changé")
 
+	_, body = s.send("POST", "/account/email", url.Values{"email": {"demo"}})
+	s.has(body, "Ce n’est pas une adresse e-mail", `value="demo"`)
+	_, body = s.send("POST", "/account/email", url.Values{"email": {"demo@example.org"}})
+	s.has(body, "Votre adresse e-mail est changée", "demo@example.org")
+
 	page := s.get("/account/code")
 	code := regexp.MustCompile(`nouvelle clé est (\d{6})`).FindStringSubmatch(page)[1]
 	_, body = s.send("POST", "/account/code", url.Values{"sealed": {field(page, "sealed")}, "code": {"000000"}})
@@ -288,6 +295,73 @@ func TestOwnAccount(t *testing.T) {
 	}
 	s.has(s.get("/admin/users/demo/edit"), "reste toujours administrateur")
 }
+
+// A person can read and take away all that is kept about them, and nothing
+// about others.
+func TestOwnData(t *testing.T) {
+	s := open(t).as("guest")
+	if err := s.demo.Users.Change(func(a *auth.Accounts) error {
+		a.User("guest").Email = "guest@example.org"
+		a.User("demo").Email = "demo@example.org"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := s.demo.Users.Read()
+	guest := all.User("guest")
+	page := s.get("/account")
+	s.has(page, "guest@example.org", "127.0.0.1", "Remote access", "/account/data")
+	resp, body := s.send("GET", "/account/data", nil)
+	if !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
+		t.Error("the file is not offered for download")
+	}
+	var data struct {
+		Name     string
+		Email    string
+		Groups   []string
+		Sessions []struct{ Address string } `json:"open_sessions"`
+	}
+	if err := json.Unmarshal([]byte(body), &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.Name != "guest" || data.Email != "guest@example.org" || len(data.Groups) != 1 || len(data.Sessions) != 1 || data.Sessions[0].Address != "127.0.0.1" {
+		t.Errorf("incomplete: %s", body)
+	}
+	for _, text := range []string{page, body} {
+		s.lacks(text, guest.TOTP, guest.Password, "argon2", "demo@example.org")
+	}
+}
+
+// The log says who did what, without what people type nor their address.
+func TestTheLogKeepsNoSecret(t *testing.T) {
+	var log strings.Builder
+	old := slog.Default()
+	defer slog.SetDefault(old)
+	var mu sync.Mutex
+	slog.SetDefault(slog.New(slog.NewTextHandler(writer(func(b []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return log.Write(b)
+	}), nil)))
+	s := admin(t)
+	s.send("POST", "/login", url.Values{"name": {"my-secret-password"}, "password": {"other"}, "code": {"000000"}})
+	_, body := s.send("POST", "/admin/new-user", url.Values{"name": {"claire"}, "email": {"claire@example.org"}, "role": {"user"}})
+	link := s.link(body)
+	s.get(link)
+	s.send("POST", "/admin/users/claire/block", url.Values{})
+	s.send("POST", "/admin/users/claire/reset", url.Values{"what": {"both"}})
+	s.send("POST", "/account/email", url.Values{"email": {"demo@example.org"}})
+	s.send("POST", "/admin/users/claire/delete", url.Values{})
+	mu.Lock()
+	defer mu.Unlock()
+	s.has(log.String(), `action="save group" on=Network by=demo`, "action=create on=claire by=demo", "action=block on=claire by=demo",
+		"action=reset on=claire by=demo", "action=delete on=claire by=demo", `action="own email" on=demo by=demo`, "sign-in refused")
+	s.lacks(log.String(), "my-secret-password", "example.org", strings.TrimPrefix(link, "/access?key="))
+}
+
+type writer func([]byte) (int, error)
+
+func (w writer) Write(b []byte) (int, error) { return w(b) }
 
 // An installation of an earlier version has no key: the pages say why nothing
 // can be changed, and nothing is.

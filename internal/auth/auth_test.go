@@ -162,6 +162,33 @@ func TestSessionsEnd(t *testing.T) {
 	}
 }
 
+// Nothing about a person stays in memory once it is of no use, even if nobody
+// signs in any more.
+func TestWhatIsOverIsForgotten(t *testing.T) {
+	f := setup(t)
+	f.in("alice")
+	bob := f.in("bob")
+	f.SignIn("typed by mistake", "wrong", "", "192.0.2.9", false)
+	f.forget()
+	if len(f.sessions) != 2 || len(f.failures) != 2 || len(f.lastCode) != 2 {
+		t.Fatalf("too early: %d sessions, %d failures, %d codes", len(f.sessions), len(f.failures), len(f.lastCode))
+	}
+	f.must(f.Remove("alice", "bob"))
+	if len(f.sessions) != 1 || len(f.lastCode) != 1 || f.who(bob) != "" {
+		t.Errorf("a deleted account is still in memory: %d sessions, %d codes", len(f.sessions), len(f.lastCode))
+	}
+	f.clock = f.clock.Add(time.Hour + time.Second)
+	f.forget()
+	if len(f.failures) != 0 {
+		t.Errorf("%d old failures", len(f.failures))
+	}
+	f.clock = f.clock.Add(LongSession)
+	f.forget()
+	if len(f.sessions) != 0 {
+		t.Errorf("%d ended sessions", len(f.sessions))
+	}
+}
+
 func TestRepeatedFailuresAreSlowedDown(t *testing.T) {
 	f := setup(t)
 	for range freeTriesPerAddress {
@@ -637,4 +664,24 @@ func TestPasswords(t *testing.T) {
 			t.Errorf("%q, administrator: %v", p, got)
 		}
 	}
+}
+
+func TestOwnEmail(t *testing.T) {
+	f := setup(t)
+	token := f.in("bob")
+	f.refused("not confirmed", f.SetOwnEmail(token, "bob@example.org"), NotAllowed)
+	f.later()
+	token, why := f.Confirm(token, password, f.code("bob"), "a")
+	if why != Accepted {
+		t.Fatal(why)
+	}
+	f.refused("not an address", f.SetOwnEmail(token, "bob"), BadEmail)
+	f.must(f.SetOwnEmail(token, "bob@example.org"))
+	if v, ok := f.Session(token); !ok || v.Email != "bob@example.org" || v.Admin {
+		t.Error("the address is not changed, or something else is")
+	}
+	if raw, _ := os.ReadFile(f.path); strings.Contains(string(raw), "example.org") {
+		t.Error("the address is in clear in the file")
+	}
+	f.must(f.SetOwnEmail(token, ""))
 }

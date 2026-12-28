@@ -2,6 +2,7 @@ package auth
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"log/slog"
@@ -165,7 +166,7 @@ func (a *Auth) SignIn(name, password, code, address string, long bool) (token st
 		slog.Warn("the built-in administrator is let in: no other administrator can sign in", "user", name)
 	}
 	now := a.now()
-	a.clean(now)
+	a.clean(now, all)
 	if len(a.sessions) >= maxSessions {
 		return "", Unavailable
 	}
@@ -236,9 +237,44 @@ func (a *Auth) fail(keys map[string]int, now time.Time) {
 	}
 }
 
-func (a *Auth) clean(now time.Time) {
+// Start forgets in the background what is no longer needed, until ctx ends.
+func (a *Auth) Start(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				a.forget()
+			}
+		}
+	}()
+}
+
+func (a *Auth) forget() {
+	all, err := a.users.Read()
+	if err != nil {
+		all = nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.clean(a.now(), all)
+}
+
+// clean drops ended sessions, old failures and what concerns accounts that no
+// longer exist. a.mu must be held.
+func (a *Auth) clean(now time.Time, all *Accounts) {
+	if all != nil {
+		for name := range a.lastCode {
+			if all.User(name) == nil {
+				delete(a.lastCode, name)
+			}
+		}
+	}
 	for k, s := range a.sessions {
-		if s.over(now) {
+		if s.over(now) || all != nil && !s.valid(all) {
 			delete(a.sessions, k)
 		}
 	}

@@ -55,6 +55,10 @@
   <label for="code">{{$p.T "login.code"}}</label>
   <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
   <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>{{end}}
+{{else if eq .Name "own-email"}}
+  <label for="email">{{$p.T "users.email.optional"}}</label>
+  <p class="hint" id="email-help">{{$p.T "users.email.help"}}</p>
+  <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" maxlength="254" aria-describedby="email-help">
 {{else if eq .Name "own-password"}}
   <input type="hidden" name="user" value="{{.User}}" autocomplete="username">
   {{template "new-password" (dict "page" $p "form" .)}}
