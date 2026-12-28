@@ -4,7 +4,7 @@
 {{template "health" (dict "page" $p "health" .Health)}}
 {{with .Note.Text}}<p class="note"{{with $.Body.Note.Lang}} lang="{{.}}"{{end}}>{{.}}</p>{{end}}
 {{if .Facts}}
-<dl class="facts">{{range $i, $c := .Table.Columns}}<div><dt{{with $c.Lang}} lang="{{.}}"{{end}}>{{$c.Title}}</dt><dd>{{template "cell" (dict "page" $p "cell" (index (index $.Body.Table.Rows 0) $i))}}</dd></div>{{end}}</dl>
+{{template "facts" (dict "page" $p "table" .Table)}}
 {{else}}{{with .Table}}
 {{if .Total}}
 <form class="filters" action="{{.Path}}" aria-label="{{$p.T "table.filter"}}">

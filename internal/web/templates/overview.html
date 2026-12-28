@@ -1,10 +1,13 @@
 {{define "content"}}{{$p := .}}{{with .Body}}
-<div class="heading"><h1>{{$p.T "overview.title"}}</h1><a class="button" href="/">{{$p.T "refresh"}}</a></div>
+<div class="heading"><h1>{{$p.T "overview.title"}}</h1>
+  <p class="actions"><a class="button" href="/customize">{{$p.T "overview.customize"}}</a> <a class="button" href="/">{{$p.T "refresh"}}</a></p></div>
 <p class="summary">{{if .Good}}{{template "tone" "good"}}{{else}}{{template "tone" "warning"}}{{end}} {{.Summary}}</p>
-<div class="sources">
-{{range .Sources}}
-<section class="source" aria-labelledby="s-{{.ID}}">
-  <h2 id="s-{{.ID}}">{{.Name}}</h2>
+{{with .Unseen}}<p class="warn">{{template "tone" "warning"}} <span>{{$p.T "overview.unseen" "list" .}}</span></p>{{end}}
+{{if .Blocks}}<div class="sources">
+{{range $i, $b := .Blocks}}
+{{with $b.Service}}
+<section class="source" aria-labelledby="b-{{$i}}">
+  <h2 id="b-{{$i}}">{{.Name}}</h2>
   {{with .Health}}{{template "health" (dict "page" $p "health" .)}}{{end}}
   {{range .Documents}}
   <h3{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</h3>
@@ -14,7 +17,22 @@
   {{end}}
 </section>
 {{end}}
+{{with $b.Table}}
+<section class="source wide" aria-labelledby="b-{{$i}}">
+  <h2 id="b-{{$i}}"><span{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</span> <span class="of">{{.Source}}</span></h2>
+  {{template "health" (dict "page" $p "health" .Health)}}
+  {{if .Missing}}<p>{{$p.T "overview.missing"}}</p>
+  {{else}}
+  {{if .Facts}}{{template "facts" (dict "page" $p "table" .Table)}}
+  {{else if .Total}}{{template "table" (dict "page" $p "table" .Table)}}
+  {{else}}<p>{{$p.T "table.empty"}}</p>{{end}}
+  <p class="more">{{if gt .Total (len .Table.Rows)}}{{$p.T "overview.first" "k" (len .Table.Rows) "n" .Total}} {{end}}<a href="{{.Link}}">{{$p.T "overview.open"}}<span class="hidden"> – {{.Title}}, {{.Source}}</span></a></p>
+  {{end}}
+</section>
+{{end}}
+{{end}}
 </div>
+{{else}}<p class="nothing">{{$p.T "overview.none"}}</p>{{end}}
 {{if .Demo}}
 <section class="panel" aria-labelledby="demo-title">
   <h2 id="demo-title">{{$p.T "demo.title"}}</h2>

@@ -12,6 +12,7 @@ Planier is named after a French lighthouse.
 - Shows the guests, hosts, storage and network cards of **Proxmox VE**.
 - Finds a device by its name, IP or MAC address across all services.
 - Sorts, filters and exports every table as CSV.
+- Lets each reader choose the blocks of the overview and their order.
 - Says how old each piece of data is, and explains failures in plain words.
 - Speaks English and French, in a light or dark theme, and is designed for WCAG 2.2 AA.
 
