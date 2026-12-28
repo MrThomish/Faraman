@@ -15,6 +15,7 @@ if [ "${TEST_MACHINE-}" != yes ] || { [ "$1" = install ] && [ -e /etc/planier ];
 fi
 src=$(realpath "$(dirname "$0")/..")
 umask 022
+PATH=/usr/local/bin:$PATH # sudo leaves it out on AlmaLinux
 . /etc/os-release
 case "$ID" in
   debian | ubuntu) kea=kea-dhcp4-server group=_kea ;;
