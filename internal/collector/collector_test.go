@@ -121,6 +121,7 @@ func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 	c := New([]Source{{ID: "s", URL: url}}, l.client, time.Hour)
 	c.ReadAll(t.Context())
 	first := c.States()[0].LastSuccess
+	time.Sleep(30 * time.Millisecond) // the clock of Windows moves in steps
 
 	broken = true
 	c.ReadAll(t.Context())
@@ -131,6 +132,7 @@ func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 	}
 
 	down = true
+	time.Sleep(30 * time.Millisecond)
 	c.ReadAll(t.Context())
 	s := c.States()[0]
 	if s.Failure != ReasonInvalid || len(s.Documents) != 1 || !s.LastTry.After(s.LastSuccess) {
