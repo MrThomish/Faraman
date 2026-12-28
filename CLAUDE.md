@@ -16,6 +16,7 @@ A read-only web view of self-hosted services, in one Go program that is both the
 - Add a module for a real use, not in advance. Follow `docs/modules.md`.
 - An interface change must keep WCAG 2.2 AA: keyboard, screen reader, 320 px, both themes, no meaning carried by colour alone, and pages that work without JavaScript.
 - A change of the exchanged document follows the last section of `docs/contract.md`.
+- Add a line under `Unreleased` in `CHANGELOG.md` for each change that a user or an administrator notices, and say what they must do when they update.
 - Update the documentation in the same pull request as the code. Do not claim more than was tested: say what was tried on a real server and what was not.
 
 ## Checks before a pull request
@@ -28,3 +29,5 @@ cd e2e && npm ci && npx playwright test
 ```
 
 The browser tests start the program built just before, so build again after each change. `.github/workflows/ci.yml` also runs the race detector, static and security analysis, random inputs, and the demonstration on Windows. All of them must pass before a merge.
+
+Versions are made as described in `docs/releasing.md`. Publishing one needs the owner's agreement.

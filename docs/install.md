@@ -4,13 +4,37 @@
 
 You need one machine for the interface and an agent on each machine whose service writes to local files. Commands below are run as root unless stated otherwise.
 
-## 1. Build the program
+## 1. Get the program
+
+It is one file without dependency, for Linux on a 64-bit Intel or AMD processor.
+
+### Download a version
+
+1. Open the [releases](https://github.com/MrThomish/Planier/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it.
+2. Download `planier-0.2.0-linux-amd64` and `SHA256SUMS`, with the number of the version you chose.
+3. Copy both to each machine. In the folder where they are, check the file, install it, and ask for its version:
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=0.1.0" -o planier ./cmd/planier
+sha256sum --check SHA256SUMS                                       # must answer: planier-0.2.0-linux-amd64: OK
+install -m 755 planier-0.2.0-linux-amd64 /usr/local/bin/planier    # copies it and makes it executable
+planier version                                                    # must answer: planier 0.2.0
 ```
 
-The result is one file without dependency. Copy it to `/usr/local/bin/planier` on each machine.
+If the first command does not answer `OK`, the file is damaged or is not the published one: do not install it.
+
+The example files named below are in the folder `packaging/`. Take them from the archive "Source code" of the same release.
+
+### Or build it
+
+You need git and [Go](https://go.dev/dl/) 1.27. The first command copies the repository, the second one selects the version, and the last one writes the same two files in `dist/`:
+
+```sh
+git clone https://github.com/MrThomish/Planier.git && cd Planier
+git checkout v0.2.0
+sh scripts/build-release.sh final
+```
+
+With the version of Go given in the notes of the release, the checksum is the same as the published one. To use exactly that one, write for example `GOTOOLCHAIN=go1.27.5` before `sh`.
 
 ## 2. Create the certificates
 
@@ -128,15 +152,28 @@ The interface answers on `https://…:8443`. Do not put it behind a reverse prox
 
 ## Update and go back
 
-Keep the previous program next to the new one:
+Read the [changelog](../CHANGELOG.md) first: each version says what must be done when updating to it. Download and check the new program as in section 1, without installing it. Then keep the previous one next to it:
 
 ```sh
-cp -p /usr/local/bin/planier /usr/local/bin/planier.previous
-install -m 755 planier /usr/local/bin/planier
-systemctl restart planier-agent   # or planier
+planier version                                                    # the version in place
+cp -p /usr/local/bin/planier /usr/local/bin/planier.previous       # keeps it
+install -m 755 planier-0.2.0-linux-amd64 /usr/local/bin/planier    # puts the new one in place
+planier version                                                    # the new version
+systemctl restart planier-agent                                    # on the machine of the interface: planier
 ```
 
-To go back, copy `planier.previous` over `planier` and restart. Planier stores no data, so nothing needs to be converted.
+Restarting the interface signs everyone out. The help page then shows its new version.
+
+To go back, put the previous program in place again and restart:
+
+```sh
+install -m 755 /usr/local/bin/planier.previous /usr/local/bin/planier
+systemctl restart planier-agent                                    # on the machine of the interface: planier
+```
+
+Planier stores no data, so nothing needs to be converted.
+
+To check later that an installed program is still the published one, compare the answer of `sha256sum /usr/local/bin/planier` with the checksum in the notes of the release.
 
 ## Remove
 

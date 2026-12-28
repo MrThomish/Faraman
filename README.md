@@ -45,6 +45,7 @@ One program plays both roles. A service that has its own API needs no agent. The
 - [Adding a module](docs/modules.md)
 - [Tests](docs/testing.md)
 - [Accessibility](docs/accessibility.md)
+- [Changelog](CHANGELOG.md), and [how versions are made](docs/releasing.md)
 - [Roadmap](docs/roadmap.md)
 
 ## Supported versions

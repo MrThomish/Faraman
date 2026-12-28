@@ -1,0 +1,65 @@
+name: Release
+# Started by hand, from the Actions tab. Prepares the first version of
+# CHANGELOG.md as a draft that only the maintainers see. Nothing is published
+# and no tag exists until someone presses "Publish release" on that draft.
+# See docs/releasing.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+      - run: sh scripts/build-release.sh final
+      - name: Complete installation, with the program to publish
+        run: sh scripts/deploy-test.sh dist/planier-*-linux-amd64 1000
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    # The only job that can write. It runs no code of the repository.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(cat dist/version)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::Version $version already has a release or a draft. Delete the draft, or add a new version to CHANGELOG.md."
+            exit 1
+          fi
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "v$version" --draft --target "$GITHUB_SHA" --title "Planier $version" \
+            --notes-file dist/notes.md "dist/planier-$version-linux-amd64" dist/SHA256SUMS
