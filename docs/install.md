@@ -1,0 +1,117 @@
+# Installation
+
+> Prototype: this procedure has been run on a single machine by `scripts/deploy-test.sh`, not yet on a real infrastructure.
+
+You need one machine for the interface and an agent on each machine whose service writes to local files. Commands below are run as root unless stated otherwise.
+
+## 1. Build the program
+
+```sh
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=0.1.0" -o planier ./cmd/planier
+```
+
+The result is one file without dependency. Copy it to `/usr/local/bin/planier` on each machine.
+
+## 2. Create the certificates
+
+Do this on a trusted machine, ideally one that is neither the interface nor an agent. `ca.key` can create access to all agents: keep it there and back it up.
+
+```sh
+planier pki init      -dir pki
+planier pki interface -dir pki
+planier pki web       -dir pki -name web  -hosts planier.example.org
+planier pki agent     -dir pki -name dhcp -hosts 192.0.2.10
+planier pki agent     -dir pki -name vpn  -hosts 192.0.2.20
+```
+
+`-hosts` must hold the name or address that is used to connect. Certificates last 825 days, the authority 10 years. The web certificate can come from another authority that your browsers already trust.
+
+| Machine | Files to copy to `/etc/planier` |
+| --- | --- |
+| Interface | `ca.crt`, `planier-interface.crt`, `planier-interface.key`, `web.crt`, `web.key` |
+| Agent `dhcp` | `ca.crt`, `dhcp.crt`, `dhcp.key` |
+| Agent `vpn` | `ca.crt`, `vpn.crt`, `vpn.key` |
+
+## 3. On every machine
+
+```sh
+useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
+install -d -m 750 -o root -g planier /etc/planier
+# after copying the files:
+chown root:planier /etc/planier/*
+chmod 640 /etc/planier/*
+```
+
+## 4. Agents
+
+Copy `packaging/agent-dhcp.json` or `packaging/agent-vpn.json` to `/etc/planier/agent.json` and adapt it. Copy `packaging/planier-agent.service` to `/etc/systemd/system/`.
+
+The agent must be allowed to read the files of the service, and nothing else.
+
+**Kea on Debian.** Its files belong to the group `_kea`. Check with `ls -ld /etc/kea /var/lib/kea`, then run `systemctl edit planier-agent`:
+
+```ini
+[Service]
+SupplementaryGroups=_kea
+```
+
+**OpenVPN.** The server creates its status file with mode 0600, in a folder that only root can enter. Let systemd create both first, with the right group. OpenVPN then keeps them as they are, because it opens an existing file without changing its mode. In `/etc/tmpfiles.d/planier-openvpn.conf`, for a server named `server`:
+
+```
+d /run/openvpn-server 0710 root planier -
+f /run/openvpn-server/status-server.log 0640 root planier -
+```
+
+Apply it with `systemd-tmpfiles --create /etc/tmpfiles.d/planier-openvpn.conf`. OpenVPN is neither changed nor restarted.
+
+Check, as the user of the agent, then start:
+
+```sh
+runuser -u planier -g planier -G _kea -- planier agent -config /etc/planier/agent.json -check   # Kea
+runuser -u planier -- planier agent -config /etc/planier/agent.json -check           # OpenVPN
+systemctl daemon-reload
+systemctl enable --now planier-agent
+```
+
+Open TCP port 9443 of the agent to the interface only.
+
+## 5. Interface
+
+Create the first account. The command asks for a password, then for a code from an authenticator application.
+
+```sh
+planier user add -file /etc/planier/users.json -name alice
+chown root:planier /etc/planier/users.json
+chmod 640 /etc/planier/users.json
+```
+
+Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Copy `packaging/planier.service` to `/etc/systemd/system/`.
+
+```sh
+runuser -u planier -- planier serve -config /etc/planier/planier.json -check
+systemctl daemon-reload
+systemctl enable --now planier
+```
+
+The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
+
+## Update and go back
+
+Keep the previous program next to the new one:
+
+```sh
+cp -p /usr/local/bin/planier /usr/local/bin/planier.previous
+install -m 755 planier /usr/local/bin/planier
+systemctl restart planier-agent   # or planier
+```
+
+To go back, copy `planier.previous` over `planier` and restart. Planier stores no data, so nothing needs to be converted.
+
+## Remove
+
+```sh
+systemctl disable --now planier-agent   # or planier
+rm -r /etc/planier /usr/local/bin/planier /etc/systemd/system/planier*
+rm -f /etc/tmpfiles.d/planier-openvpn.conf
+userdel planier
+```

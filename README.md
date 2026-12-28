@@ -1,2 +1,54 @@
 # Planier
+
 A lightweight, read-only web view of your self-hosted infrastructure: DHCP leases, VPN sessions and more, in one accessible place.
+
+Planier is named after a French lighthouse.
+
+> **Status: prototype.** It has been tried with made-up data only. No licence has been chosen yet, so no right to reuse the code is granted for now.
+
+## What it does
+
+- Shows subnets, leases, reservations and options of a **Kea** DHCPv4 server, and the sessions of an **OpenVPN** server.
+- Finds a device by its name, IP or MAC address across all services.
+- Sorts, filters and exports every table as CSV.
+- Says how old each piece of data is, and explains failures in plain words.
+- Speaks English and French, in a light or dark theme, and is designed for WCAG 2.2 AA.
+
+It never changes a service. It sends no alerts, keeps no history and contacts no third party.
+
+## Try it
+
+You need [Go](https://go.dev/dl/) 1.27.
+
+```sh
+go run ./cmd/planier demo
+```
+
+Then open <http://localhost:8080>. The sign-in page shows the account to use. The demonstration runs two real agents on your machine, with made-up services, and lets you simulate failures.
+
+## How it works
+
+```
+  browser ──HTTPS──▶ interface ──mutual TLS──▶ agent beside Kea      ──▶ files
+                               ──mutual TLS──▶ agent beside OpenVPN  ──▶ files
+```
+
+One program plays both roles. The interface calls the agents, never the other way round, so a machine in an exposed zone needs no way in to the internal network.
+
+## Documentation
+
+- [Installation](docs/install.md)
+- [Architecture and security](docs/architecture.md)
+- [The contract between modules and interface](docs/contract.md)
+- [Adding a module](docs/modules.md)
+- [Tests](docs/testing.md)
+- [Accessibility](docs/accessibility.md)
+
+## Supported versions
+
+| Service | Tested with files written by |
+| --- | --- |
+| Kea DHCPv4 | 2.6.3 and 3.0.3, leases stored in a file |
+| OpenVPN server | 2.6.14 and 2.7.10, status formats 1, 2 and 3 |
+
+An unknown format is shown as "not supported", never guessed.

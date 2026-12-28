@@ -1,0 +1,324 @@
+package web
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MrThomish/planier/internal/auth"
+	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/planier/internal/demo"
+)
+
+// site is the interface in front of the two agents of the demonstration.
+type site struct {
+	*testing.T
+	url    string
+	demo   *demo.Demo
+	client *http.Client
+}
+
+func open(t *testing.T) *site {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	d, err := demo.Start(ctx, 180)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Collector.ReadAll(ctx)
+	h, err := (&Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: 10 * time.Second,
+		Version: "test", Insecure: true, Demo: d}).Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewServer(h)
+	t.Cleanup(func() { s.Close(); cancel(); d.Close() })
+	jar, _ := cookiejar.New(nil)
+	return &site{t, s.URL, d, &http.Client{Jar: jar}}
+}
+
+func (s *site) send(method, path string, form url.Values, headers ...string) (*http.Response, string) {
+	s.Helper()
+	req, _ := http.NewRequest(method, s.url+path, strings.NewReader(form.Encode()))
+	req.Header.Set("Accept-Language", "fr")
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	for i := 0; i < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		s.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp, string(b)
+}
+
+func (s *site) get(path string) string {
+	s.Helper()
+	resp, body := s.send("GET", path, nil)
+	if resp.StatusCode != http.StatusOK {
+		s.Fatalf("GET %s: %d", path, resp.StatusCode)
+	}
+	return body
+}
+
+func (s *site) signIn() *site {
+	s.Helper()
+	user, password, code := s.demo.Account()
+	_, body := s.send("POST", "/login", url.Values{"name": {user}, "password": {password}, "code": {code}})
+	if !strings.Contains(body, "Vue d’ensemble") {
+		s.Fatal("sign-in failed")
+	}
+	return s
+}
+
+func (s *site) has(body string, texts ...string) {
+	s.Helper()
+	for _, t := range texts {
+		if !strings.Contains(body, t) {
+			s.Errorf("missing: %s", t)
+		}
+	}
+}
+
+func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
+	s := open(t)
+	for _, path := range []string{"/", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything"} {
+		resp, body := s.send("GET", path, nil)
+		if resp.Request.URL.Path != "/login" {
+			t.Errorf("%s leads to %s", path, resp.Request.URL.Path)
+		}
+		if strings.Contains(body, "10.77.") || strings.Contains(body, "DHCP-DEMO") {
+			t.Errorf("%s shows data", path)
+		}
+	}
+	for _, path := range []string{"/help", "/display", "/healthz"} {
+		if body := s.get(path); strings.Contains(body, "DHCP-DEMO") {
+			t.Errorf("%s shows data", path)
+		}
+	}
+}
+
+func TestAcceptance(t *testing.T) {
+	s := open(t).signIn()
+
+	// Find a device by its name, its address and its hardware address.
+	for _, q := range []string{"laptop-alice", "10.77.10.100", "02:00:5e:00:00:00", "02-00-5E-00-00-00", "0200.5e00.0000"} {
+		body := s.get("/search?q=" + url.QueryEscape(q))
+		s.has(body, "laptop-alice", "10.77.10.100", "Baux")
+	}
+	s.has(s.get("/search?q=laptop-alice"), "203.0.113.24", "Sessions") // also in the VPN
+	s.has(s.get("/search?q=nowhere"), "Rien ne correspond")
+
+	// Read every table.
+	s.has(s.get("/s/dhcp/dhcp/subnets"), "10.77.10.0/24", "10.77.10.1", "Occupation")
+	s.has(s.get("/s/dhcp/dhcp/options"), "domain-name-servers", "10.77.10.53", "Tous les réseaux")
+	s.has(s.get("/s/dhcp/dhcp/reservations"), "scanner", "Aucun")
+	s.has(s.get("/s/dhcp/dhcp/leases"), "Conflit d’adresse", "Page 1 sur 2")
+	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Authentification en cours", "Lu il y a")
+
+	// Cut a source: the other one stays readable and the failure is explained.
+	situation := func(source, name string) string {
+		_, body := s.send("POST", "/demo", url.Values{"source": {source}, "situation": {name}})
+		return body
+	}
+	s.has(situation("vpn", "down"), "Injoignable", "l’agent ne fonctionne pas", "1 source sur 2")
+	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Données anciennes")
+	s.has(s.get("/s/dhcp/dhcp/leases"), "À jour", "laptop-alice")
+	s.has(s.get("/search?q=alice"), "La recherche est incomplète", "VPN-DEMO")
+	s.has(situation("vpn", "stopped"), "OpenVPN ne met plus à jour")
+	s.has(situation("vpn", "unknown"), "Non pris en charge")
+	if body := situation("vpn", "ok"); strings.Contains(body, "Non pris en charge") {
+		t.Error("the failure stays after the repair")
+	}
+}
+
+func rowHeaders(body string) []string {
+	var out []string
+	for _, m := range regexp.MustCompile(`(?s)<th scope="row">.*?>([^<>]+)</span></th>`).FindAllStringSubmatch(body, -1) {
+		out = append(out, strings.TrimSpace(m[1]))
+	}
+	return out
+}
+
+func TestSortFilterAndPages(t *testing.T) {
+	s := open(t).signIn()
+	const path = "/s/dhcp/dhcp/leases"
+	if n := len(rowHeaders(s.get(path))); n != 100 {
+		t.Errorf("%d rows on the first page", n)
+	}
+	if n := len(rowHeaders(s.get(path + "?page=2"))); n != 80 {
+		t.Errorf("%d rows on the second page", n)
+	}
+	if n := len(rowHeaders(s.get(path + "?page=all"))); n != 180 {
+		t.Errorf("%d rows in all", n)
+	}
+	// 10.77.10.20 comes before 10.77.10.100: addresses are not sorted as text.
+	up := rowHeaders(s.get(path + "?sort=ip&page=all"))
+	down := rowHeaders(s.get(path + "?sort=ip&dir=desc&page=all"))
+	if up[0] != "10.77.10.20" || up[2] != "10.77.10.100" {
+		t.Errorf("order: %v", up[:3])
+	}
+	slices.Reverse(down)
+	if !slices.Equal(up, down) {
+		t.Error("the two orders do not match")
+	}
+	body := s.get(path + "?is-state=declined")
+	if n := len(rowHeaders(body)); n != 1 {
+		t.Errorf("%d conflicts", n)
+	}
+	s.has(body, "1 ligne sur 180")
+	// Unknown values in an old bookmark are ignored.
+	if n := len(rowHeaders(s.get(path + "?is-state=x&sort=y&page=-4&dir=z"))); n != 100 {
+		t.Errorf("%d rows with an old bookmark", n)
+	}
+}
+
+func TestCSV(t *testing.T) {
+	s := open(t).signIn()
+	resp, body := s.send("GET", "/s/dhcp/dhcp/leases/csv?q=alice", nil)
+	if !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment; filename=\"planier-dhcp-dhcp-leases-") {
+		t.Error(resp.Header.Get("Content-Disposition"))
+	}
+	lines := strings.Split(strings.TrimSpace(body), "\r\n")
+	if len(lines) != 4 || !strings.HasPrefix(lines[0], "\ufeffAdresse;Nom;") || !strings.HasPrefix(lines[1], "10.77.10.100;laptop-alice;") {
+		t.Errorf("%q", lines)
+	}
+	for in, want := range map[string]string{"=1+1": "'=1+1", "@x": "'@x", "-2": "'-2", "laptop": "laptop", "": ""} {
+		if got := harmless(in); got != want {
+			t.Errorf("%q becomes %q", in, got)
+		}
+	}
+}
+
+func TestForeignRequestsAreRefused(t *testing.T) {
+	s := open(t).signIn()
+	for _, path := range []string{"/logout", "/display", "/demo", "/login"} {
+		resp, _ := s.send("POST", path, url.Values{}, "Sec-Fetch-Site", "cross-site")
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %d", path, resp.StatusCode)
+		}
+	}
+	s.get("/") // still signed in
+}
+
+func TestSignOut(t *testing.T) {
+	s := open(t).signIn()
+	s.send("POST", "/logout", url.Values{})
+	if resp, _ := s.send("GET", "/", nil); resp.Request.URL.Path != "/login" {
+		t.Error("still signed in")
+	}
+}
+
+func TestRedirectionStaysInside(t *testing.T) {
+	for next, want := range map[string]string{
+		"/s/a/b/c?q=x": "/s/a/b/c?q=x", "": "/", "//evil.example": "/", "https://evil.example/": "/",
+		`/\evil.example`: "/", "/\t/evil.example": "/", "javascript:alert(1)": "/", "/login?next=/": "/", "x": "/",
+	} {
+		if got := local(next); got != want {
+			t.Errorf("%q leads to %q", next, got)
+		}
+	}
+}
+
+func TestHeaders(t *testing.T) {
+	s := open(t).signIn()
+	resp, body := s.send("GET", "/", nil)
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "unsafe") {
+		t.Errorf("policy: %s", csp)
+	}
+	if resp.Header.Get("Cache-Control") != "no-store" {
+		t.Error("pages can be cached")
+	}
+	if regexp.MustCompile(`(?:src|href|action)="(?:https?:)?//`).MatchString(body) {
+		t.Error("a page loads something from outside")
+	}
+	if strings.Contains(body, " style=") || strings.Contains(body, "onclick") {
+		t.Error("inline style or script")
+	}
+}
+
+func TestHostileNamesAreOnlyText(t *testing.T) {
+	l := locale{Lang: "en", zone: time.UTC, now: time.Now()}
+	evil := `<script>alert(1)</script>`
+	v := contract.View{ID: "v", Kind: contract.KindTable, Title: contract.Text{"en": evil},
+		Columns: []contract.Column{{ID: "a", Title: contract.Text{"en": evil}, Type: contract.TypeText}},
+		Rows:    [][]string{{evil}}}
+	s := &Server{}
+	if _, err := s.Handler(); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err := s.pages["view"].Execute(&out, page{locale: l, Body: viewPage{Title: evil, Source: evil, Table: l.table(&v, "/s/a/b/v", nil)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), evil) || !strings.Contains(out.String(), "&lt;script&gt;") {
+		t.Error("a name is not escaped")
+	}
+}
+
+func TestCatalogsMatch(t *testing.T) {
+	holes := regexp.MustCompile(`\{\w+\}`)
+	for _, l := range Languages[1:] {
+		for key, text := range catalogs["en"] {
+			other, ok := catalogs[l.Code][key]
+			if !ok {
+				t.Errorf("%s: %s is missing", l.Code, key)
+				continue
+			}
+			a, b := holes.FindAllString(text, -1), holes.FindAllString(other, -1)
+			slices.Sort(a)
+			slices.Sort(b)
+			if !slices.Equal(a, b) {
+				t.Errorf("%s: %s has %v instead of %v", l.Code, key, b, a)
+			}
+		}
+		if len(catalogs[l.Code]) != len(catalogs["en"]) {
+			t.Errorf("%s has %d texts instead of %d", l.Code, len(catalogs[l.Code]), len(catalogs["en"]))
+		}
+	}
+}
+
+func TestEveryTextExists(t *testing.T) {
+	files, _ := templateFiles.ReadDir("templates")
+	for _, f := range files {
+		b, _ := templateFiles.ReadFile("templates/" + f.Name())
+		for _, m := range regexp.MustCompile(`\.T "([^"]+)"`).FindAllStringSubmatch(string(b), -1) {
+			if _, ok := catalogs["en"][m[1]]; !ok {
+				t.Errorf("%s: %s does not exist", f.Name(), m[1])
+			}
+		}
+	}
+}
+
+func TestFormats(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	en, fr := locale{"en", time.UTC, now}, locale{"fr", time.UTC, now}
+	for got, want := range map[string]string{
+		en.bytes(1536):                     "1.5\u00a0KiB",
+		fr.bytes(1536):                     "1,5\u00a0Kio",
+		fr.bytes(0):                        "0\u00a0o",
+		en.number(1234567):                 "1,234,567",
+		fr.exactDuration(5400):             "1\u00a0h 30\u00a0min",
+		en.relative(now.Add(-time.Minute)): "60 s ago",
+		fr.relative(now.Add(time.Hour)):    "dans 60\u00a0min",
+		fr.T("overview.rows", "n", 0):      "0 ligne",
+		en.T("overview.rows", "n", 0):      "0 rows",
+	} {
+		if got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

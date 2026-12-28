@@ -1,0 +1,419 @@
+// Package demo runs the interface and two real agents on this machine, with
+// made-up services. Nothing is read outside the temporary folder it creates.
+package demo
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MrThomish/planier/internal/agent"
+	"github.com/MrThomish/planier/internal/auth"
+	"github.com/MrThomish/planier/internal/collector"
+	"github.com/MrThomish/planier/internal/config"
+	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/planier/internal/pki"
+)
+
+const (
+	user     = "demo"
+	password = "planier-demo"
+)
+
+// Situations that can be simulated.
+const (
+	ok      = "ok"
+	down    = "down"
+	stopped = "stopped"
+	unknown = "unknown"
+)
+
+// Demo is a running demonstration. It implements web.Demo.
+type Demo struct {
+	Users     *auth.Users
+	Collector *collector.Collector
+
+	secret  string
+	dir     string
+	sources []*source
+	mu      sync.Mutex // protects the files and the situations
+	world   *world
+}
+
+type source struct {
+	id        string
+	all       []string
+	situation string
+	address   string
+	tls       *tls.Config
+	runners   []*module.Runner
+	server    *http.Server
+}
+
+// Start creates the files, the certificates, the account and the agents.
+func Start(ctx context.Context, leases int) (*Demo, error) {
+	dir, err := os.MkdirTemp("", "planier-demo-")
+	if err != nil {
+		return nil, err
+	}
+	d := &Demo{dir: dir, secret: auth.NewSecret(), world: newWorld(leases, time.Now())}
+	if err := d.start(ctx); err != nil {
+		d.Close()
+		return nil, err
+	}
+	return d, nil
+}
+
+func (d *Demo) start(ctx context.Context) error {
+	usersFile := filepath.Join(d.dir, "users.json")
+	err := auth.SetUser(usersFile, auth.User{Name: user, Password: auth.HashPassword(password), TOTP: d.secret})
+	if err != nil {
+		return err
+	}
+	if d.Users, err = auth.OpenUsers(usersFile); err != nil {
+		return err
+	}
+	if err := d.write("kea-dhcp4.conf", d.world.config()); err != nil {
+		return err
+	}
+	if err := d.write("kea-leases4.csv", d.world.leaseFile()); err != nil {
+		return err
+	}
+	if err := d.write("status.log", d.world.status(time.Now(), time.Now())); err != nil {
+		return err
+	}
+
+	now := time.Now()
+	ca, err := pki.NewAuthority(now)
+	if err != nil {
+		return err
+	}
+	pool, err := pki.Pool(ca.Cert)
+	if err != nil {
+		return err
+	}
+	start := func(id string, all []string, kind string, settings map[string]string) error {
+		raw, err := json.Marshal(settings)
+		if err != nil {
+			return err
+		}
+		runners, err := config.BuildModules([]config.AgentModule{{ID: id, Type: kind, Settings: raw}})
+		if err != nil {
+			return err
+		}
+		pair, err := pki.NewServer(ca, id, []string{"127.0.0.1"}, now)
+		if err != nil {
+			return err
+		}
+		cert, err := tls.X509KeyPair(pair.Cert, pair.Key)
+		if err != nil {
+			return err
+		}
+		s := &source{id: id, all: all, situation: ok, address: "127.0.0.1:0", runners: runners,
+			tls: pki.AgentTLS(pool, cert, "planier-interface")}
+		runners[0].MinInterval = 0
+		d.sources = append(d.sources, s)
+		return s.listen()
+	}
+	if err := start("dhcp", []string{ok, down, unknown}, "kea-dhcp4", map[string]string{
+		"config_file": filepath.Join(d.dir, "kea-dhcp4.conf"), "lease_file": filepath.Join(d.dir, "kea-leases4.csv"),
+	}); err != nil {
+		return err
+	}
+	if err := start("vpn", []string{ok, down, stopped, unknown}, "openvpn", map[string]string{
+		"status_file": filepath.Join(d.dir, "status.log"),
+	}); err != nil {
+		return err
+	}
+
+	pair, err := pki.NewClient(ca, "planier-interface", now)
+	if err != nil {
+		return err
+	}
+	cert, err := tls.X509KeyPair(pair.Cert, pair.Key)
+	if err != nil {
+		return err
+	}
+	d.Collector = collector.New([]collector.Source{
+		{ID: "dhcp", Name: "DHCP-DEMO", URL: "https://" + d.sources[0].address},
+		{ID: "vpn", Name: "VPN-DEMO", URL: "https://" + d.sources[1].address},
+	}, pki.ClientTLS(pool, cert), 10*time.Second)
+	d.Collector.Start(ctx)
+	go d.live(ctx)
+	return nil
+}
+
+func (s *source) listen() error {
+	l, err := net.Listen("tcp", s.address)
+	if err != nil {
+		return err
+	}
+	s.address = l.Addr().String() // the same port is used again after a cut
+	s.server = agent.Server(agent.Handler(s.id, s.runners))
+	s.server.TLSConfig = s.tls
+	go func(server *http.Server) { _ = server.ServeTLS(l, "", "") }(s.server)
+	return nil
+}
+
+// Close stops the agents and removes the files.
+func (d *Demo) Close() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, s := range d.sources {
+		if s.server != nil {
+			_ = s.server.Close()
+		}
+	}
+	_ = os.RemoveAll(d.dir)
+}
+
+func (d *Demo) write(name, content string) error {
+	return os.WriteFile(filepath.Join(d.dir, name), []byte(content), 0o600)
+}
+
+// live makes the made-up services move, as real ones do.
+func (d *Demo) live(ctx context.Context) {
+	tick := time.NewTicker(10 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		d.mu.Lock()
+		now := time.Now()
+		if d.sources[0].situation == ok {
+			if f, err := os.OpenFile(filepath.Join(d.dir, "kea-leases4.csv"), os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				_, _ = f.WriteString(d.world.renew(now))
+				_ = f.Close()
+			}
+		}
+		d.world.transfer()
+		if d.sources[1].situation == ok {
+			_ = d.write("status.log", d.world.status(now, now))
+		}
+		d.mu.Unlock()
+	}
+}
+
+// Account implements web.Demo.
+func (d *Demo) Account() (string, string, string) {
+	code, _ := auth.Code(d.secret, time.Now())
+	return user, password, code
+}
+
+// Situations implements web.Demo.
+func (d *Demo) Situations(id string) ([]string, string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, s := range d.sources {
+		if s.id == id {
+			return s.all, s.situation
+		}
+	}
+	return nil, ""
+}
+
+// Apply implements web.Demo.
+func (d *Demo) Apply(id, situation string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	i := slices.IndexFunc(d.sources, func(s *source) bool { return s.id == id && slices.Contains(s.all, situation) })
+	if i < 0 {
+		return errors.New("unknown situation")
+	}
+	s := d.sources[i]
+	if s.situation == situation {
+		return nil
+	}
+	if situation == down {
+		s.situation = situation
+		return s.server.Close()
+	}
+	if s.situation == down {
+		if err := s.listen(); err != nil {
+			return err
+		}
+	}
+	s.situation = situation
+	now := time.Now()
+	if id == "dhcp" {
+		content := d.world.leaseFile()
+		if situation == unknown {
+			content = strings.Replace(content, "address,hwaddr", "ip,hardware", 1)
+		}
+		return d.write("kea-leases4.csv", content)
+	}
+	switch situation {
+	case unknown:
+		return d.write("status.log", "OPENVPN STATUS 9\n")
+	case stopped:
+		return d.write("status.log", d.world.status(now.Add(-12*time.Minute), now))
+	}
+	return d.write("status.log", d.world.status(now, now))
+}
+
+// --- made-up services --------------------------------------------------------
+
+type device struct {
+	ip, mac, name string
+	subnet        int
+	life          int64
+	expire        int64
+	state         int
+}
+
+type vpnClient struct {
+	name, real, virtual string
+	since               int64
+	received, sent      uint64
+}
+
+type world struct {
+	random  *rand.Rand
+	devices []device
+	clients []vpnClient
+}
+
+func newWorld(leases int, now time.Time) *world {
+	w := &world{random: rand.New(rand.NewPCG(1748, 1881))} // #nosec G404 -- made-up data
+	add := func(subnet, host int, name string, life int64) *device {
+		n := len(w.devices)
+		w.devices = append(w.devices, device{
+			ip: fmt.Sprintf("10.77.%d.%d", subnet, host), name: name, subnet: subnet, life: life,
+			mac:    fmt.Sprintf("02:00:5e:%02x:%02x:%02x", n>>16&255, n>>8&255, n&255),
+			expire: now.Unix() + life/2 + w.random.Int64N(life/2),
+		})
+		return &w.devices[n]
+	}
+	for i, name := range []string{"laptop-alice", "laptop-bob", "phone-alice", "phone-bob", "tablet-kitchen",
+		"tv-living-room", "console", "speaker-bedroom", "e-reader", "watch-alice", "", "desktop-office"} {
+		add(10, 100+i, name, 86400)
+	}
+	add(10, 20, "printer", 86400)
+	add(10, 21, "nas", 86400)
+	for i, name := range []string{"thermostat", "camera-door", "plug-01", "plug-02", "bulb-hall", "bulb-office", "vacuum", "weather-station"} {
+		add(30, 50+i, name, 43200)
+	}
+	w.devices[7].expire = now.Unix() - 5400                                      // expired
+	add(30, 58, "", 86400).state = 1                                             // address conflict
+	w.devices[len(w.devices)-1].mac = ""                                         //
+	w.devices[1].name, w.devices[2].life = "laptop-bob.home.example", 0xffffffff // never expires
+	w.devices[2].expire = now.Unix() - 3600 + 0xffffffff
+	for i := 0; len(w.devices) < leases; i++ {
+		// Guests fill a /22, so that large tables can be tried out.
+		d := add(40+i/250, 2+i%250, fmt.Sprintf("guest-%03d", i+1), 3600)
+		d.subnet = 40
+	}
+	h := now.Unix()
+	w.clients = []vpnClient{
+		{"laptop-alice", "203.0.113.24:51820", "10.77.200.2", h - 7260, 48_300_211, 512_003_120},
+		{"phone-bob", "198.51.100.77:40112", "10.77.200.3", h - 540, 1_204_551, 9_882_004},
+		{"tablet-kitchen", "203.0.113.180:61022", "10.77.200.4", h - 266_400, 890_114_332, 3_812_774_905},
+		{"UNDEF", "198.51.100.9:33711", "", h - 6, 3_120, 2_870},
+	}
+	return w
+}
+
+func (d *device) line() string {
+	return fmt.Sprintf("%s,%s,,%d,%d,%d,0,0,%s,%d,,0\n", d.ip, d.mac, d.life, d.expire, d.subnet, d.name, d.state)
+}
+
+func (w *world) leaseFile() string {
+	var b strings.Builder
+	b.WriteString("address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,fqdn_rev,hostname,state,user_context,pool_id\n")
+	for i := range w.devices {
+		b.WriteString(w.devices[i].line())
+	}
+	return b.String()
+}
+
+func (w *world) renew(now time.Time) string {
+	for range 100 {
+		d := &w.devices[w.random.IntN(len(w.devices))]
+		if d.state == 0 && d.life != 0xffffffff && d.expire > now.Unix() {
+			d.expire = now.Unix() + d.life
+			return d.line()
+		}
+	}
+	return ""
+}
+
+func (w *world) transfer() {
+	for i := range w.clients {
+		if c := &w.clients[i]; c.virtual != "" {
+			c.received += uint64(w.random.Int64N(200_000)) // #nosec G115 -- not negative
+			c.sent += uint64(w.random.Int64N(2_000_000))   // #nosec G115 -- not negative
+		}
+	}
+}
+
+func (w *world) status(written, now time.Time) string {
+	const layout = "2006-01-02 15:04:05"
+	var b strings.Builder
+	b.WriteString("TITLE,OpenVPN 2.6.14 x86_64-pc-linux-gnu [SSL (OpenSSL)] [LZO] [LZ4] [EPOLL] [PKCS11] [MH/PKTINFO] [AEAD] [DCO]\n")
+	fmt.Fprintf(&b, "TIME,%s,%d\n", written.Format(layout), written.Unix())
+	b.WriteString("HEADER,CLIENT_LIST,Common Name,Real Address,Virtual Address,Virtual IPv6 Address,Bytes Received,Bytes Sent,Connected Since,Connected Since (time_t),Username,Client ID,Peer ID,Data Channel Cipher\n")
+	for i, c := range w.clients {
+		if c.name == "UNDEF" {
+			c.since = now.Unix() - 6
+		}
+		fmt.Fprintf(&b, "CLIENT_LIST,%s,%s,%s,,%d,%d,%s,%d,UNDEF,%d,%d,AES-256-GCM\n",
+			c.name, c.real, c.virtual, c.received, c.sent, time.Unix(c.since, 0).Format(layout), c.since, i, i)
+	}
+	b.WriteString("HEADER,ROUTING_TABLE,Virtual Address,Common Name,Real Address,Last Ref,Last Ref (time_t)\nGLOBAL_STATS,Max bcast/mcast queue length,0\nGLOBAL_STATS,dco_enabled,0\nEND\n")
+	return b.String()
+}
+
+func (w *world) config() string {
+	return `{
+  // Made-up network of the Planier demonstration.
+  "Dhcp4": {
+    "lease-database": { "type": "memfile", "name": "kea-leases4.csv" },
+    "valid-lifetime": 86400,
+    "option-data": [
+      { "name": "domain-name-servers", "data": "10.77.10.53" },
+      { "name": "ntp-servers", "data": "10.77.10.123" },
+      { "name": "domain-name", "data": "home.example" }
+    ],
+    "subnet4": [
+      {
+        "id": 10, "subnet": "10.77.10.0/24",
+        "pools": [ { "pool": "10.77.10.100 - 10.77.10.199" } ],
+        "option-data": [ { "name": "routers", "data": "10.77.10.1" } ],
+        "reservations": [
+          { "hw-address": "02:00:5e:00:00:0c", "ip-address": "10.77.10.20", "hostname": "printer" },
+          { "hw-address": "02:00:5e:00:00:0d", "ip-address": "10.77.10.21", "hostname": "nas" },
+          { "hw-address": "02:00:5e:00:ff:01", "ip-address": "10.77.10.22", "hostname": "scanner" }
+        ]
+      },
+      {
+        "id": 30, "subnet": "10.77.30.0/24", "valid-lifetime": 43200,
+        "pools": [ { "pool": "10.77.30.50 - 10.77.30.59" } ],
+        "option-data": [ { "name": "routers", "data": "10.77.30.1" } ]
+      },
+      {
+        "id": 40, "subnet": "10.77.40.0/22", "valid-lifetime": 3600,
+        "pools": [ { "pool": "10.77.40.2 - 10.77.43.254" } ],
+        "option-data": [
+          { "name": "routers", "data": "10.77.40.1" },
+          { "name": "domain-name-servers", "data": "10.77.40.1" }
+        ]
+      }
+    ]
+  }
+}
+`
+}

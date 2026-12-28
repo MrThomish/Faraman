@@ -1,0 +1,25 @@
+# Adding a module
+
+A module reads one type of service. The interface does not change.
+
+1. Create `internal/module/<name>/`, with a factory and a reader:
+
+   ```go
+   // New builds the module from its settings.
+   func New(raw json.RawMessage) (module.Module, error)
+
+   // Read never fails: problems go into Status and Messages.
+   func (r *reader) Read(ctx context.Context) contract.Document
+   ```
+
+2. Add one line to `internal/modules/modules.go`.
+3. Add tests, with files or answers from **each version** of the service that the module supports, plus cut, damaged and unknown ones.
+4. Add the versions to the table of the README.
+
+## Rules
+
+- Only read. If a service offers a way to read that can also write, look for another one, or use an account that cannot write.
+- Never guess. Return `unsupported` for an unknown format, `partial` for incomplete data, an empty cell for an unknown value.
+- Send only what is displayed. Decode only the fields you need, and do not quote the source in messages.
+- Use no real name, address or domain in examples: `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32` and `example.org` exist for this.
+- Add a module for a real use, not in advance.

@@ -1,0 +1,17 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<h1>{{$p.T "search.title"}}</h1>
+{{if .TooShort}}<p>{{$p.T "search.empty"}}</p>
+{{else}}
+<p class="total">{{if .Total}}{{$p.T "search.results" "n" .Total "q" .Text}}{{else}}{{$p.T "search.none" "q" .Text}}{{end}}</p>
+{{with .Incomplete}}<p class="warn">{{template "tone" "warning"}} <span>{{$p.T "search.incomplete" "list" .}}</span></p>{{end}}
+{{if not .Total}}<p>{{$p.T "search.none.help"}}</p>{{end}}
+{{range .Groups}}
+<section>
+  <h2>{{.Title}} <span class="of">{{.Source}}</span></h2>
+  {{with .Kept}}<p class="kept">{{.}}</p>{{end}}
+  {{template "table" (dict "page" $p "table" .Table)}}
+  <p>{{if gt .Total (len .Table.Rows)}}{{$p.T "search.first" "k" (len .Table.Rows) "n" .Total}} {{end}}<a href="{{.Link}}">{{$p.T "search.more"}}<span class="hidden"> – {{.Title}}, {{.Source}}</span></a></p>
+</section>
+{{end}}
+{{end}}
+{{end}}{{end}}

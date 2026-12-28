@@ -1,0 +1,22 @@
+// Configuration of the interface: /etc/planier/planier.json
+// Addresses below are examples (RFC 5737).
+{
+  "listen": ":8443",
+  "cert": "/etc/planier/web.crt",
+  "key": "/etc/planier/web.key",
+  "users_file": "/etc/planier/users.json",
+  "timezone": "Europe/Paris",
+  "refresh": "30s", // time between two readings of the agents
+
+  // How the interface identifies itself to the agents.
+  "agent_tls": {
+    "ca": "/etc/planier/ca.crt",
+    "cert": "/etc/planier/planier-interface.crt",
+    "key": "/etc/planier/planier-interface.key"
+  },
+
+  "sources": [
+    { "id": "dhcp", "name": "DHCP server", "url": "https://192.0.2.10:9443" },
+    { "id": "vpn", "name": "VPN gateway", "url": "https://192.0.2.20:9443" }
+  ]
+}

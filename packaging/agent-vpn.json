@@ -1,0 +1,20 @@
+// Configuration of an agent beside OpenVPN: /etc/planier/agent.json
+{
+  "name": "vpn",
+  "listen": "192.0.2.20:9443",
+  "tls": {
+    "ca": "/etc/planier/ca.crt",
+    "cert": "/etc/planier/vpn.crt",
+    "key": "/etc/planier/vpn.key"
+  },
+  "modules": [
+    {
+      "id": "vpn",
+      "type": "openvpn",
+      "settings": {
+        "status_file": "/run/openvpn-server/status-server.log",
+        "stale_after": "3m" // OpenVPN writes the file every minute
+      }
+    }
+  ]
+}

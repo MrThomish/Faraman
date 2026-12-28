@@ -1,0 +1,22 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="card">
+<h1>{{$p.T "login.title"}}</h1>
+<p class="lead">{{$p.T "tagline"}}</p>
+{{with .Problem}}<p class="warn bad" role="alert" id="problem">{{template "tone" "bad"}} <span>{{$p.T .}}</span></p>{{end}}
+{{if .SignedOut}}<p role="status">{{$p.T "login.signed-out"}}</p>{{end}}
+<form method="post" action="/login" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
+  <input type="hidden" name="next" value="{{.Next}}">
+  <label for="name">{{$p.T "login.user"}}</label>
+  <input id="name" name="name" value="{{.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+  <label for="password">{{$p.T "login.password"}}</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <label for="code">{{$p.T "login.code"}}</label>
+  <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
+  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>
+  <label for="duration">{{$p.T "login.duration"}}</label>
+  <select id="duration" name="duration"><option value="short">{{$p.T "login.short"}}</option><option value="long">{{$p.T "login.long"}}</option></select>
+  <button>{{$p.T "login.button"}}</button>
+</form>
+{{if .DemoUser}}<section class="panel"><h2>{{$p.T "demo.login"}}</h2><p>{{$p.T "demo.login.text" "user" .DemoUser "password" .DemoPassword "code" .DemoCode}}</p></section>{{end}}
+</div>
+{{end}}{{end}}

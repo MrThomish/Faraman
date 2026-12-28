@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("TITLE\t\nTIME\t\t0\nHEADER\tCLIENT_LIST\tCommon Name\tReal Address\tVirtual Address\t\tBytes Received\tBytes Sent\t0\tConnected Since (time_t)\t1\t2\t7\tData Channel Cipher\nCLIENT_LIST\t\t\t\t\t0\t0\t\t0\t\t\t\t\xff\nEND")

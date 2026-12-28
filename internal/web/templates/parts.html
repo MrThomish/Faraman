@@ -1,0 +1,37 @@
+{{define "tone"}}<svg class="tone {{.}}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+{{- if eq . "good"}}<circle cx="8" cy="8" r="8"/><path class="mark" d="m4.5 8.3 2.3 2.3 4.7-5"/>
+{{- else if eq . "warning"}}<path d="M8 0 16 15H0z"/><path class="mark" d="M8 5.5v4.2M8 11.7v1.4"/>
+{{- else if eq . "bad"}}<path d="M4.7 0h6.6L16 4.7v6.6L11.3 16H4.7L0 11.3V4.7z"/><path class="mark" d="m5.2 5.2 5.6 5.6m0-5.6-5.6 5.6"/>
+{{- else}}<path d="M8 0.8 15.2 8 8 15.2.8 8z" class="hollow"/>{{end}}</svg>{{end}}
+
+{{define "health"}}{{$p := .page}}{{with .health}}
+<div class="health {{.Tone}}">
+  <p class="badge"><span class="hidden">{{$p.T "status.label"}}</span> {{template "tone" .Tone}} {{$p.T (print "status." .Status)}}</p>
+  {{range .Problems}}<p class="problem"{{with .Lang}} lang="{{.}}"{{end}}>{{.Text}}</p>{{end}}
+  {{with .Kept}}<p class="kept">{{.}}</p>{{end}}
+  {{if or .Read .Data}}<p class="fresh">{{with .Read}}<span>{{.}}.</span> {{end}}{{with .Data}}<span>{{.}}.</span>{{end}}</p>{{end}}
+</div>
+{{end}}{{end}}
+
+{{define "cell"}}{{$p := .page}}{{with .cell -}}
+{{if .Empty}}<span class="empty" aria-hidden="true">–</span><span class="hidden">{{$p.T "table.unknown"}}</span>
+{{- else if eq .Type "state"}}<span class="state"{{with .Lang}} lang="{{.}}"{{end}}>{{template "tone" .Tone}} {{.Text}}</span>
+{{- else if eq .Type "time"}}<time datetime="{{.DateTime}}">{{.Text}}</time> <span class="detail">({{.Detail}})</span>
+{{- else if eq .Type "percent"}}<span class="percent">{{.Text}} <svg viewBox="0 0 100 10" width="60" height="8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="100" height="10"/><rect class="level" width="{{.Percent}}" height="10"/></svg></span>
+{{- else if or (eq .Type "ip") (eq .Type "mac")}}<span class="address">{{.Text}}</span>
+{{- else if .Short}}<span class="short">{{.Text}}</span>
+{{- else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{define "table"}}{{$p := .page}}{{with .table}}
+<div class="scroll" role="region" aria-label="{{.Caption}}" tabindex="0">
+<table>
+<caption class="hidden">{{.Caption}}</caption>
+<thead><tr>{{range .Columns}}
+<th scope="col"{{if .Numeric}} class="number"{{end}}{{with .Sort}} aria-sort="{{.}}"{{end}}{{with .Lang}} lang="{{.}}"{{end}}>
+{{- if .Link}}<a href="{{.Link}}">{{.Title}}<svg class="arrow {{.Sort}}" viewBox="0 0 10 14" width="10" height="14" aria-hidden="true" focusable="false"><path class="up" d="m5 0 4 5H1z"/><path class="down" d="m5 14 4-5H1z"/></svg><span class="hidden">, {{.LinkHint}}</span></a>{{else}}{{.Title}}{{end}}</th>{{end}}
+</tr></thead>
+<tbody>{{range .Rows}}
+<tr>{{range $i, $c := .}}{{if eq $i 0}}<th scope="row">{{template "cell" (dict "page" $p "cell" $c)}}</th>{{else}}<td{{if $c.Numeric}} class="number"{{end}}>{{template "cell" (dict "page" $p "cell" $c)}}</td>{{end}}{{end}}</tr>{{end}}
+</tbody></table>
+</div>
+{{end}}{{end}}
