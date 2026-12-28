@@ -27,6 +27,7 @@ import (
 
 const (
 	user     = "demo"
+	guest    = "guest"
 	password = "planier-demo"
 )
 
@@ -45,7 +46,7 @@ type Demo struct {
 	Users     *auth.Users
 	Collector *collector.Collector
 
-	secret  string
+	hash    string // of the password written on the sign-in page
 	dir     string
 	sources []*source
 	mu      sync.Mutex // protects the files and the situations
@@ -68,7 +69,7 @@ func Start(ctx context.Context, leases int) (*Demo, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Demo{dir: dir, secret: auth.NewSecret(), world: newWorld(leases, time.Now())}
+	d := &Demo{dir: dir, world: newWorld(leases, time.Now())}
 	if err := d.start(ctx); err != nil {
 		d.Close()
 		return nil, err
@@ -77,12 +78,7 @@ func Start(ctx context.Context, leases int) (*Demo, error) {
 }
 
 func (d *Demo) start(ctx context.Context) error {
-	usersFile := filepath.Join(d.dir, "users.json")
-	err := auth.SetUser(usersFile, auth.User{Name: user, Password: auth.HashPassword(password), TOTP: d.secret})
-	if err != nil {
-		return err
-	}
-	if d.Users, err = auth.OpenUsers(usersFile); err != nil {
+	if err := d.accounts(); err != nil {
 		return err
 	}
 	if err := d.write("kea-dhcp4.conf", d.world.config()); err != nil {
@@ -215,10 +211,48 @@ func (d *Demo) live(ctx context.Context) {
 	}
 }
 
-// Account implements web.Demo.
-func (d *Demo) Account() (string, string, string) {
-	code, _ := auth.Code(d.secret, time.Now())
-	return user, password, code
+// accounts makes the built-in administrator, and a guest who sees the VPN only.
+func (d *Demo) accounts() error {
+	keyFile := filepath.Join(d.dir, "users.key")
+	if err := auth.CreateKey(keyFile); err != nil {
+		return err
+	}
+	key, err := auth.ReadKey(keyFile)
+	if err != nil {
+		return err
+	}
+	d.Users = auth.UsersAt(filepath.Join(d.dir, "users.json"), key)
+	d.hash = auth.HashPassword(password)
+	if err := d.Users.Install(user, d.hash, auth.NewSecret()); err != nil {
+		return err
+	}
+	return d.Users.Change(func(a *auth.Accounts) error {
+		a.Groups = []auth.Group{{ID: "remote", Name: "Remote access", Sources: []string{"vpn"}}}
+		a.Users = append(a.Users, auth.User{Name: guest, Role: auth.RoleUser, Groups: []string{"remote"}, Password: d.hash, TOTP: auth.NewSecret()})
+		return nil
+	})
+}
+
+// Accounts implements web.Demo.
+func (d *Demo) Accounts() [][3]string {
+	all, err := d.Users.Read()
+	if err != nil {
+		return nil
+	}
+	var out [][3]string
+	for i := range all.Users {
+		u := &all.Users[i]
+		if !u.Ready() || all.IsBlocked(u) {
+			continue
+		}
+		one := [3]string{u.Name}
+		if u.Password == d.hash {
+			one[1] = password
+		}
+		one[2], _ = auth.Code(u.TOTP, time.Now())
+		out = append(out, one)
+	}
+	return out
 }
 
 // Situations implements web.Demo.

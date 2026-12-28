@@ -1,5 +1,6 @@
 {{define "content"}}{{$p := .}}{{with .Body}}
 <div class="heading"><h1>{{$p.T "overview.title"}}</h1><a class="button" href="/">{{$p.T "refresh"}}</a></div>
+{{if .Nothing}}<p class="nothing">{{$p.T "overview.none"}}</p>{{else}}
 <p class="summary">{{if .Good}}{{template "tone" "good"}}{{else}}{{template "tone" "warning"}}{{end}} {{.Summary}}</p>
 <div class="sources">
 {{range .Sources}}
@@ -15,6 +16,7 @@
 </section>
 {{end}}
 </div>
+{{end}}
 {{if .Demo}}
 <section class="panel" aria-labelledby="demo-title">
   <h2 id="demo-title">{{$p.T "demo.title"}}</h2>

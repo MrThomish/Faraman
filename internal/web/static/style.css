@@ -53,7 +53,7 @@ main:focus { outline: none; }
 
 /* Controls */
 input, select, button, .button { font: inherit; min-height: 2.75rem; border-radius: 6px; }
-input:not([type="radio"]), select { width: 100%; padding: 0.35rem 0.7rem; background: var(--ground); color: var(--ink); border: 1px solid var(--edge); }
+input:not([type="radio"], [type="checkbox"]), select { width: 100%; padding: 0.35rem 0.7rem; background: var(--ground); color: var(--ink); border: 1px solid var(--edge); }
 button, .button { display: inline-flex; align-items: center; justify-content: center; padding: 0.35rem 1.1rem; border: 1px solid var(--action); background: var(--action); color: var(--on-action); font-weight: 600; text-decoration: none; cursor: pointer; }
 button:hover, .button:hover { text-decoration: underline; }
 .button.plain, .heading .button { background: transparent; color: var(--link); }
@@ -176,13 +176,28 @@ section > p { margin-top: 0.6rem; }
 .card > * + * { margin-top: 1rem; }
 .lead { color: var(--quiet); }
 .stacked { display: grid; gap: 0.35rem; }
-.stacked label:not(:first-of-type) { margin-top: 0.75rem; }
+.stacked > label:not(:first-of-type) { margin-top: 0.75rem; }
 .stacked button { margin-top: 1.25rem; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1.25rem; max-width: 62rem; }
 fieldset { margin: 0; padding: 0.75rem 1.25rem 1rem; border: 1px solid var(--line); border-radius: 10px; }
 legend { padding: 0 0.4rem; font-weight: 700; }
 fieldset label { display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; font-weight: 400; }
-input[type="radio"] { width: 1.25rem; min-height: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--action); }
+input[type="radio"], input[type="checkbox"] { flex: none; width: 1.25rem; min-height: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--action); }
+.card.wide { max-width: 40rem; margin: 0; }
+.alone .card.wide { margin: 2rem auto; }
+.stacked fieldset, .stacked h2, .stacked svg { margin-top: 0.9rem; }
+.stacked .ask { display: grid; gap: 0.35rem; }
+.stacked .ask label { display: block; min-height: 0; font-weight: 600; }
+.stacked .ask label:last-of-type { margin-top: 0.75rem; }
+.end { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1.25rem; }
+.stacked .end button { margin-top: 0; }
+button.danger { border-color: var(--bad); background: var(--bad); color: var(--mark); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.act { display: inline-flex; align-items: center; min-height: 1.75rem; white-space: nowrap; }
+.qr { width: min(100%, 16rem); height: auto; fill: #000000; forced-color-adjust: none; }
+.qr .ground { fill: #ffffff; }
+.key { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.facts dd { overflow-wrap: anywhere; }
 .choices button { grid-column: 1 / -1; justify-self: start; }
 .prose { max-width: 46rem; }
 .prose h2 { margin-top: 1.75rem; }

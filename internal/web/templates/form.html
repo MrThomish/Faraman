@@ -1,0 +1,77 @@
+{{define "new-password"}}{{$p := .page}}{{with .form}}
+  <label for="new-password">{{$p.T "password.new"}}</label>
+  <p class="hint" id="rule">{{.Rule}}</p>
+  <input id="new-password" name="new-password" type="password" autocomplete="new-password" aria-describedby="rule" required>
+  <label for="again">{{$p.T "password.again"}}</label>
+  <input id="again" name="again" type="password" autocomplete="new-password" required>
+{{end}}{{end}}
+
+{{define "new-code"}}{{$p := .page}}{{with .form}}
+  <input type="hidden" name="sealed" value="{{.Sealed}}">
+  <h2>{{$p.T "code.new"}}</h2>
+  <p>{{$p.T "code.scan"}}</p>
+  {{if .Path}}<svg class="qr" viewBox="0 0 {{.Side}} {{.Side}}" role="img" aria-label="{{$p.T "code.qr"}}" shape-rendering="crispEdges"><path class="ground" d="M0 0h{{.Side}}v{{.Side}}H0z"/><path d="{{.Path}}"/></svg>{{end}}
+  <p>{{$p.T "code.key"}} <strong class="key">{{.Secret}}</strong></p>
+  <label for="code">{{$p.T "code.shown"}}</label>
+  <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
+  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>
+{{end}}{{end}}
+
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="card wide">
+<h1>{{.Heading}}</h1>
+{{with .Problem}}<p class="warn bad" role="alert" id="problem">{{template "tone" "bad"}} <span>{{.}}</span></p>{{end}}
+{{with .Text}}<p>{{.}}</p>{{end}}
+<form method="post" action="{{.Action}}" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
+{{if eq .Name "user"}}
+  {{if .NewUser}}<label for="name">{{$p.T "users.name"}}</label>
+  <p class="hint" id="name-help">{{$p.T "users.name.help"}}</p>
+  <input id="name" name="name" value="{{.User}}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" aria-describedby="name-help" required>{{end}}
+  <label for="email">{{$p.T "users.email.optional"}}</label>
+  <p class="hint" id="email-help">{{$p.T "users.email.help"}}</p>
+  <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="off" maxlength="254" aria-describedby="email-help">
+  {{if .RoleFixed}}<p class="note">{{.RoleFixed}}</p>{{else}}<fieldset><legend>{{$p.T "users.role"}}</legend>{{range .Roles}}
+  <label><input type="radio" name="role" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}</fieldset>{{end}}
+  <fieldset><legend>{{$p.T "groups.title"}}</legend><p class="hint">{{$p.T "users.groups.help"}}</p>{{range .Boxes}}
+  <label><input type="checkbox" name="group" value="{{.Value}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{else}}<p>{{$p.T "groups.none"}}</p>{{end}}</fieldset>
+{{else if eq .Name "group"}}
+  <label for="name">{{$p.T "groups.name"}}</label>
+  <input id="name" name="name" value="{{.User}}" autocomplete="off" maxlength="40" required>
+  <fieldset><legend>{{$p.T "groups.sources"}}</legend>
+  <label><input type="checkbox" name="all" value="yes"{{if .All}} checked{{end}}> <span>{{$p.T "sources.all"}}</span></label>{{range .Boxes}}
+  <label><input type="checkbox" name="source" value="{{.Value}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}</fieldset>
+  {{with .Members}}<p>{{$p.T "groups.members.are" "list" .}}</p>{{end}}
+{{else if eq .Name "reset"}}
+  {{if .Roles}}<fieldset><legend>{{$p.T "reset.what"}}</legend>{{range .Roles}}
+  <label><input type="radio" name="what" value="{{.Value}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}</fieldset>{{end}}
+{{else if eq .Name "access"}}
+  <input type="hidden" name="key" value="{{.Key}}">
+  <label for="user">{{$p.T "users.name"}}</label>
+  <input id="user" name="user" value="{{.User}}" autocomplete="username" readonly>
+  {{if .NeedPassword}}{{template "new-password" (dict "page" $p "form" .)}}{{else}}
+  <label for="current-password">{{$p.T "password.current"}}</label>
+  <input id="current-password" name="current-password" type="password" autocomplete="current-password" required>{{end}}
+  {{if .NeedCode}}{{template "new-code" (dict "page" $p "form" .)}}{{else}}
+  <label for="code">{{$p.T "login.code"}}</label>
+  <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
+  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>{{end}}
+{{else if eq .Name "own-password"}}
+  <input type="hidden" name="user" value="{{.User}}" autocomplete="username">
+  {{template "new-password" (dict "page" $p "form" .)}}
+{{else if eq .Name "own-code"}}
+  {{template "new-code" (dict "page" $p "form" .)}}
+{{end}}
+{{if .Ask}}<fieldset class="ask"><legend>{{$p.T "confirm.title"}}</legend>
+  <p class="hint">{{$p.T "confirm.text"}}</p>
+  <label for="current-password">{{$p.T "password.current"}}</label>
+  <input id="current-password" name="current-password" type="password" autocomplete="current-password" required>
+  <label for="current-code">{{if .NeedCode}}{{$p.T "confirm.code.old"}}{{else}}{{$p.T "login.code"}}{{end}}</label>
+  <input id="current-code" name="current-code" inputmode="numeric" autocomplete="one-time-code" required>
+</fieldset>{{end}}
+<div class="end"><button{{if .Danger}} class="danger"{{end}}>{{.Button}}</button>{{with .Cancel}} <a class="button plain" href="{{.}}">{{$p.T "cancel"}}</a>{{end}}</div>
+</form>
+{{with .Delete}}<p><a href="{{.}}">{{$p.T "groups.delete"}}</a></p>{{end}}
+{{if $p.Demo}}{{$known := and (index .Demo 0) (or .Ask (and .Key (not .NeedCode)))}}{{if or $known .DemoCode}}<section class="panel"><h2>{{$p.T "demo.login"}}</h2>
+{{if $known}}<p>{{template "demo-account" (dict "page" $p "account" .Demo)}}</p>{{end}}{{with .DemoCode}}<p>{{$p.T "demo.new-code" "code" .}}</p>{{end}}<p>{{$p.T "demo.reload"}}</p></section>{{end}}{{end}}
+</div>
+{{end}}{{end}}

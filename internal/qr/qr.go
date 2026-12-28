@@ -1,4 +1,5 @@
-// Package qr draws a short text as a QR code (ISO/IEC 18004) in a terminal.
+// Package qr draws a short text as a QR code (ISO/IEC 18004), in a terminal or
+// in a page.
 //
 // It covers what an account link needs: bytes, error correction level L and
 // versions 1 to 9, where every block of a version has the same size.
@@ -6,6 +7,7 @@ package qr
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -64,6 +66,28 @@ func Terminal(text string) (string, error) {
 		b.WriteString("\x1b[0m\n")
 	}
 	return b.String(), nil
+}
+
+// Path returns the dark modules as the data of an SVG path, and the side of the
+// drawing with its light border.
+func Path(text string) (side int, path string, err error) {
+	g, err := encode(text)
+	if err != nil {
+		return 0, "", err
+	}
+	var b strings.Builder
+	for y, row := range g.dark {
+		for x := 0; x < g.size; x++ {
+			from := x
+			for x < g.size && row[x] {
+				x++
+			}
+			if x > from {
+				fmt.Fprintf(&b, "M%d %dh%dv1h-%dz", from+quiet, y+quiet, x-from, x-from)
+			}
+		}
+	}
+	return g.size + 2*quiet, b.String(), nil
 }
 
 // encode keeps the mask that is the easiest to read.

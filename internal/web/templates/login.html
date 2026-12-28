@@ -3,6 +3,7 @@
 <h1>{{$p.T "login.title"}}</h1>
 <p class="lead">{{$p.T "tagline"}}</p>
 {{with .Problem}}<p class="warn bad" role="alert" id="problem">{{template "tone" "bad"}} <span>{{$p.T .}}</span></p>{{end}}
+{{if .Ready}}<p class="saved" role="status">{{template "tone" "good"}} {{$p.T "login.ready"}}</p>{{end}}
 {{if .SignedOut}}<p role="status">{{$p.T "login.signed-out"}}</p>{{end}}
 <form method="post" action="/login" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
   <input type="hidden" name="next" value="{{.Next}}">
@@ -17,6 +18,6 @@
   <select id="duration" name="duration"><option value="short">{{$p.T "login.short"}}</option><option value="long">{{$p.T "login.long"}}</option></select>
   <button>{{$p.T "login.button"}}</button>
 </form>
-{{if .DemoUser}}<section class="panel"><h2>{{$p.T "demo.login"}}</h2><p>{{$p.T "demo.login.text" "user" .DemoUser "password" .DemoPassword "code" .DemoCode}}</p></section>{{end}}
+{{if .Demo}}<section class="panel"><h2>{{$p.T "demo.login"}}</h2>{{range .Demo}}<p>{{template "demo-account" (dict "page" $p "account" .)}}</p>{{end}}<p>{{$p.T "demo.reload"}}</p></section>{{end}}
 </div>
 {{end}}{{end}}

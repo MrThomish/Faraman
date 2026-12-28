@@ -1,0 +1,13 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<h1>{{.Name}}{{if .Own}} <span class="of">{{$p.T "own.title"}}</span>{{end}}</h1>
+{{template "done" (dict "text" .Done)}}
+{{template "obstacle" (dict "page" $p "why" .Obstacle)}}
+{{range .Notes}}<p class="note">{{.}}</p>{{end}}
+<dl class="facts">{{range .Facts}}<div><dt>{{.Title}}</dt><dd>{{with .Tone}}{{template "tone" .}} {{end}}{{.Text}}</dd></div>{{end}}</dl>
+{{if and .Actions (not .Obstacle)}}<ul class="actions">{{range .Actions}}<li><a class="button plain" href="{{.Link}}">{{.Title}}</a></li>{{end}}</ul>{{end}}
+<section>
+  <h2>{{$p.T "sessions.title"}}</h2>
+  {{if .Sessions.Total}}{{template "table" (dict "page" $p "table" .Sessions)}}{{else}}<p>{{$p.T "sessions.none"}}</p>{{end}}
+</section>
+{{with .Back}}<p><a href="{{.}}">{{$.Body.BackText}}</a></p>{{end}}
+{{end}}{{end}}

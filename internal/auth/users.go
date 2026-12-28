@@ -7,22 +7,76 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
+
+// Role is what an account may do.
+type Role string
+
+const (
+	// RoleAdmin sees every source and manages the accounts.
+	RoleAdmin Role = "admin"
+	// RoleUser sees the sources of its groups.
+	RoleUser Role = "user"
+)
+
+// Everything stands for all the sources, also those added later.
+const Everything = "*"
+
+// EveryoneGroup is the group of the accounts that saw everything before
+// groups existed. Its name is translated as long as nobody changes it.
+const EveryoneGroup = "all-agents"
 
 // User is one account.
 type User struct {
-	Name     string `json:"name"`
-	Password string `json:"password"`
-	TOTP     string `json:"totp"`
+	Name string `json:"name"`
+	Role Role   `json:"role,omitempty"`
+	// BuiltIn is the administrator created at installation. It is meant to be
+	// blocked in daily use, and comes back when no other one can sign in.
+	BuiltIn bool     `json:"built_in,omitempty"`
+	Groups  []string `json:"groups,omitempty"`
+	Email   string   `json:"email,omitempty"`
+	// Password and TOTP are empty until the person has chosen them.
+	Password string `json:"password,omitempty"`
+	TOTP     string `json:"totp,omitempty"`
+	Blocked  bool   `json:"blocked,omitempty"`
+	Link     *Link  `json:"link,omitempty"`
 }
 
-var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+// Link lets a person choose what is missing in the account, once.
+type Link struct {
+	Hash  string    `json:"hash"`
+	Until time.Time `json:"until"`
+}
+
+// Group gives sources to the accounts it holds.
+type Group struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name,omitempty"`
+	Sources []string `json:"sources,omitempty"`
+}
+
+// Accounts is the content of the accounts file.
+type Accounts struct {
+	Groups []Group `json:"groups,omitempty"`
+	Users  []User  `json:"users"`
+}
+
+var (
+	namePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+	groupPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+	sourcePattern = regexp.MustCompile(`^(\*|[a-z0-9][a-z0-9-]*)$`)
+	hashPattern   = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
 
 // CheckName refuses names that would be ambiguous.
 func CheckName(n string) error {
@@ -32,154 +86,323 @@ func CheckName(n string) error {
 	return nil
 }
 
-// mark changes when anything in the account changes, which ends its sessions.
-func (u User) mark() [32]byte {
-	return sha256.Sum256([]byte(u.Name + "\x00" + u.Password + "\x00" + u.TOTP))
-}
-
-// Users is the accounts file. Changes are taken into account without restart.
-type Users struct {
-	path string
-	mu   sync.Mutex
-	info fs.FileInfo
-	list map[string]User
-}
-
-// OpenUsers reads the accounts file.
-func OpenUsers(path string) (*Users, error) {
-	u := &Users{path: path}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u, u.reload()
-}
-
-func (u *Users) reload() error {
-	info, err := os.Stat(u.path)
-	if err != nil {
-		return err
+// CheckEmail accepts an empty address: it is optional.
+func CheckEmail(address string) bool {
+	if address == "" {
+		return true
 	}
-	if u.info != nil && os.SameFile(info, u.info) && info.ModTime().Equal(u.info.ModTime()) && info.Size() == u.info.Size() {
+	a, err := mail.ParseAddress(address)
+	return err == nil && a.Address == address && a.Name == "" && len(address) <= 254 && !strings.HasPrefix(address, sealed)
+}
+
+// CheckGroupName accepts what fits on one line.
+func CheckGroupName(n string) bool {
+	return n != "" && n == strings.TrimSpace(n) && utf8.RuneCountInString(n) <= 40 &&
+		!strings.ContainsFunc(n, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
+// Ready tells whether the person has chosen a password and a second factor.
+func (u *User) Ready() bool { return u.Password != "" && u.TOTP != "" }
+
+// mark changes when the credentials or the role change, which ends the
+// sessions of the account.
+func (u *User) mark() [32]byte {
+	return sha256.Sum256([]byte(u.Name + "\x00" + u.Password + "\x00" + u.TOTP + "\x00" + string(u.Role)))
+}
+
+// User returns an account, or nil.
+func (a *Accounts) User(name string) *User {
+	i := slices.IndexFunc(a.Users, func(u User) bool { return u.Name == name })
+	if i < 0 {
 		return nil
 	}
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0o007 != 0 {
-		return fmt.Errorf("%s holds secrets and must not be accessible to everyone (chmod 640)", u.path)
+	return &a.Users[i]
+}
+
+// Group returns a group, or nil.
+func (a *Accounts) Group(id string) *Group {
+	i := slices.IndexFunc(a.Groups, func(g Group) bool { return g.ID == id })
+	if i < 0 {
+		return nil
 	}
-	list, err := readUsers(u.path)
-	if err != nil {
-		return err
+	return &a.Groups[i]
+}
+
+// BuiltIn returns the administrator created at installation, or nil.
+func (a *Accounts) BuiltIn() *User {
+	i := slices.IndexFunc(a.Users, func(u User) bool { return u.BuiltIn })
+	if i < 0 {
+		return nil
 	}
-	u.list = map[string]User{}
-	for _, one := range list {
-		u.list[one.Name] = one
+	return &a.Users[i]
+}
+
+// Rescued tells whether the built-in administrator is allowed in although it
+// is blocked, because no other administrator can sign in. Nothing is written:
+// the block applies again as soon as another one can.
+func (a *Accounts) Rescued(u *User) bool {
+	return u.BuiltIn && u.Blocked && !slices.ContainsFunc(a.Users, func(o User) bool {
+		return !o.BuiltIn && o.Role == RoleAdmin && !o.Blocked && o.Ready()
+	})
+}
+
+// IsBlocked tells whether an account is kept out.
+func (a *Accounts) IsBlocked(u *User) bool { return u.Blocked && !a.Rescued(u) }
+
+// Sources returns the sources that an account sees.
+func (a *Accounts) Sources(u *User) []string {
+	if u.Role == RoleAdmin {
+		return []string{Everything}
 	}
-	u.info = info
+	var out []string
+	for _, id := range u.Groups {
+		if g := a.Group(id); g != nil {
+			out = append(out, g.Sources...)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// check refuses a file that does not make sense, rather than guess rights.
+func (a *Accounts) check() error {
+	groups, names := map[string]bool{}, map[string]bool{}
+	for _, g := range a.Groups {
+		if !groupPattern.MatchString(g.ID) || groups[g.ID] || g.Name != "" && !CheckGroupName(g.Name) || g.Name == "" && g.ID != EveryoneGroup {
+			return fmt.Errorf("invalid or duplicate group %q", g.ID)
+		}
+		groups[g.ID] = true
+		for _, s := range g.Sources {
+			if !sourcePattern.MatchString(s) {
+				return fmt.Errorf("group %s: invalid source %q", g.ID, s)
+			}
+		}
+	}
+	builtIn := 0
+	for i := range a.Users {
+		u := &a.Users[i]
+		if CheckName(u.Name) != nil || names[u.Name] {
+			return fmt.Errorf("invalid or duplicate account %q", u.Name)
+		}
+		names[u.Name] = true
+		bad := func(what string) error { return fmt.Errorf("account %s: %s", u.Name, what) }
+		if u.Role != RoleAdmin && u.Role != RoleUser {
+			return bad("unknown role")
+		}
+		if u.BuiltIn {
+			builtIn++
+			if u.Role != RoleAdmin || builtIn > 1 {
+				return bad("there can be only one built-in account, and it must be an administrator")
+			}
+		}
+		for _, id := range u.Groups {
+			if !groups[id] {
+				return bad("unknown group " + fmt.Sprintf("%q", id))
+			}
+		}
+		if u.Password != "" {
+			if _, err := parseHash(u.Password); err != nil {
+				return bad(err.Error())
+			}
+		}
+		if u.TOTP != "" {
+			if _, err := Code(u.TOTP, time.Unix(0, 0)); err != nil {
+				return bad(err.Error())
+			}
+		}
+		if !CheckEmail(u.Email) {
+			return bad("invalid e-mail address")
+		}
+		if u.Link != nil && !hashPattern.MatchString(u.Link.Hash) {
+			return bad("invalid link")
+		}
+	}
 	return nil
 }
 
-func (u *Users) find(name string) (User, bool, error) {
+// adopt gives a role to accounts written before roles existed. They keep
+// seeing everything, and none becomes an administrator by itself.
+func (a *Accounts) adopt() {
+	for i := range a.Users {
+		if a.Users[i].Role != "" {
+			continue
+		}
+		a.Users[i].Role = RoleUser
+		a.Users[i].Groups = []string{EveryoneGroup}
+		if a.Group(EveryoneGroup) == nil {
+			a.Groups = append(a.Groups, Group{ID: EveryoneGroup, Sources: []string{Everything}})
+		}
+	}
+}
+
+// Users is the accounts file. Changes made by another program are taken into
+// account without restart.
+type Users struct {
+	path string
+	key  *Key
+
+	mu   sync.Mutex
+	info fs.FileInfo
+	last *Accounts
+}
+
+// OpenUsers reads the accounts file. The key can be nil: secrets are then in
+// clear in the file, and the interface does not change it.
+func OpenUsers(path string, key *Key) (*Users, error) {
+	u := UsersAt(path, key)
+	_, err := u.Read()
+	return u, err
+}
+
+// UsersAt is OpenUsers for a file that may not exist yet.
+func UsersAt(path string, key *Key) *Users { return &Users{path: path, key: key} }
+
+// Read returns the accounts. The result must not be modified.
+func (u *Users) Read() (*Accounts, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if err := u.reload(); err != nil {
-		return User{}, false, err
-	}
-	one, ok := u.list[name]
-	return one, ok, nil
-}
-
-type usersFile struct {
-	Users []User `json:"users"`
-}
-
-func readUsers(path string) ([]User, error) {
-	raw, err := os.ReadFile(path) // #nosec G304 -- path given by the administrator
+	info, err := os.Stat(u.path)
 	if err != nil {
 		return nil, err
 	}
-	var f usersFile
+	if u.info != nil && os.SameFile(info, u.info) && info.ModTime().Equal(u.info.ModTime()) && info.Size() == u.info.Size() {
+		return u.last, nil
+	}
+	if err := private(u.path, info); err != nil {
+		return nil, err
+	}
+	a, err := u.load()
+	if err != nil {
+		return nil, err
+	}
+	u.last, u.info = a, info
+	return a, nil
+}
+
+func (u *Users) load() (*Accounts, error) {
+	raw, err := os.ReadFile(u.path)
+	if err != nil {
+		return nil, err
+	}
+	a := &Accounts{}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if err := d.Decode(&f); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	if err := d.Decode(a); err != nil {
+		return nil, fmt.Errorf("%s: %w", u.path, err)
 	}
-	seen := map[string]bool{}
-	for _, one := range f.Users {
-		if err := CheckName(one.Name); err != nil || seen[one.Name] {
-			return nil, fmt.Errorf("%s: invalid or duplicate account %q", path, one.Name)
-		}
-		seen[one.Name] = true
-		if _, err := parseHash(one.Password); err != nil {
-			return nil, fmt.Errorf("%s: account %s: %w", path, one.Name, err)
-		}
-		if _, err := Code(one.TOTP, time.Unix(0, 0)); err != nil {
-			return nil, fmt.Errorf("%s: account %s: %w", path, one.Name, err)
-		}
-	}
-	return f.Users, nil
-}
-
-// SetUser adds an account, or replaces the one with the same name.
-func SetUser(path string, user User) error {
-	return edit(path, func(list []User) ([]User, error) {
-		for i := range list {
-			if list[i].Name == user.Name {
-				list[i] = user
-				return list, nil
+	for i := range a.Users {
+		one := &a.Users[i]
+		for field, value := range one.secrets() {
+			if !strings.HasPrefix(*value, sealed) {
+				continue
+			}
+			if u.key == nil {
+				return nil, fmt.Errorf("%s is encrypted: users_key must name its key", u.path)
+			}
+			if *value, err = u.key.open(*value, one.Name+"\x00"+field); err != nil {
+				return nil, fmt.Errorf("%s: account %q, %s: %w", u.path, one.Name, field, err)
 			}
 		}
-		return append(list, user), nil
-	})
+	}
+	a.adopt()
+	if err := a.check(); err != nil {
+		return nil, fmt.Errorf("%s: %w", u.path, err)
+	}
+	return a, nil
 }
 
-// RemoveUser deletes an account.
-func RemoveUser(path, name string) error {
-	return edit(path, func(list []User) ([]User, error) {
-		for i := range list {
-			if list[i].Name == name {
-				return append(list[:i], list[i+1:]...), nil
-			}
-		}
-		return nil, fmt.Errorf("there is no account named %q", name)
-	})
+// secrets are the fields to encrypt. The password is a hash already.
+func (u *User) secrets() map[string]*string {
+	return map[string]*string{"totp": &u.TOTP, "email": &u.Email}
 }
 
-// ListUsers returns the names of the accounts.
-func ListUsers(path string) ([]string, error) {
-	list, err := readUsers(path)
-	var names []string
-	for _, one := range list {
-		names = append(names, one.Name)
+// Obstacle says why the interface cannot change the accounts.
+type Obstacle string
+
+const (
+	Changeable Obstacle = ""
+	// NoKey means that secrets would be written in clear.
+	NoKey Obstacle = "no-key"
+	// ReadOnly means that this program may not write the file.
+	ReadOnly Obstacle = "read-only"
+)
+
+// Obstacle tells whether this program can change the accounts.
+func (u *Users) Obstacle() Obstacle {
+	if u.key == nil {
+		return NoKey
 	}
-	return names, err
+	if info, err := os.Stat(u.path); err != nil || !writable(filepath.Dir(u.path), info) {
+		return ReadOnly
+	}
+	return Changeable
 }
 
-// edit replaces the file at once, so that a power cut cannot damage it. The
-// owner and permissions of an existing file are kept.
-func edit(path string, change func([]User) ([]User, error)) error {
-	list, err := readUsers(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if list, err = change(list); err != nil {
-		return err
-	}
-	raw, err := json.MarshalIndent(usersFile{list}, "", "  ")
+// Change applies a change to the accounts as they are in the file now, and
+// writes them if it returns no error. The file is replaced at once, so that a
+// power cut cannot damage it.
+func (u *Users) Change(change func(*Accounts) error) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	folder := filepath.Dir(u.path)
+	unlock, err := lockFolder(folder)
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".users-*") // created with mode 0600
+	defer unlock()
+	like, err := os.Stat(u.path)
+	a := &Accounts{}
+	mode := fs.FileMode(0o600)
+	switch {
+	case err == nil:
+		mode = like.Mode().Perm()
+		if a, err = u.load(); err != nil {
+			return err
+		}
+	case errors.Is(err, fs.ErrNotExist):
+		// A new file gets the owner of its folder: the service can then read it.
+		if like, err = os.Stat(folder); err != nil {
+			return err
+		}
+		if os.Geteuid() != 0 {
+			like = nil
+		}
+	default:
+		return err
+	}
+	if err := change(a); err != nil {
+		return err
+	}
+	if err := a.check(); err != nil {
+		return err
+	}
+	if u.key != nil {
+		for i := range a.Users {
+			one := &a.Users[i]
+			for field, value := range one.secrets() {
+				if *value != "" {
+					*value = u.key.seal(*value, one.Name+"\x00"+field)
+				}
+			}
+		}
+	}
+	raw, err := json.MarshalIndent(a, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(folder, ".users-*") // created with mode 0600
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if info, err := os.Stat(path); err == nil {
-		if err := keepOwner(tmp, info); err != nil {
-			_ = tmp.Close()
-			return err
-		}
+	if like != nil {
+		err = setOwner(tmp, like)
 	}
-	_, err = tmp.Write(append(raw, '\n'))
-	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
+	if err == nil {
+		_, err = tmp.Write(append(raw, '\n'))
+	}
+	if err = errors.Join(err, tmp.Chmod(mode), tmp.Sync(), tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	return os.Rename(tmp.Name(), u.path)
 }

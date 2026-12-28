@@ -6,6 +6,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/csv"
@@ -34,8 +35,9 @@ var staticFiles embed.FS
 
 // Demo adds the controls of the demonstration.
 type Demo interface {
-	// Account returns the made-up account, with its current code.
-	Account() (user, password, code string)
+	// Accounts returns the made-up accounts that can sign in: the name, the
+	// password when it is known, and the current code.
+	Accounts() [][3]string
 	// Situations returns the possible situations of a source and the current one.
 	Situations(source string) (all []string, current string)
 	// Apply changes the situation of a source.
@@ -61,7 +63,8 @@ type Server struct {
 // Handler builds the HTTP handler.
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
-	for _, name := range []string{"overview", "view", "search", "login", "display", "help", "message"} {
+	for _, name := range []string{"overview", "view", "search", "login", "display", "help", "message",
+		"accounts", "account", "form", "link"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
 		if err != nil {
@@ -89,6 +92,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("GET /s/{source}/{doc}/{view}/csv", s.csv)
 	private.HandleFunc("GET /search", s.search)
 	private.HandleFunc("POST /logout", s.logout)
+	s.accountPages(private)
 	if s.Demo != nil {
 		private.HandleFunc("POST /demo", s.demo)
 	}
@@ -107,13 +111,15 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /login", s.login)
 	mux.HandleFunc("POST /login", s.signIn)
+	mux.HandleFunc("GET /access", s.access)
+	mux.HandleFunc("POST /access", s.useAccess)
 	mux.HandleFunc("GET /display", s.display)
 	mux.HandleFunc("POST /display", s.saveDisplay)
 	mux.HandleFunc("GET /help", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusOK, "help", "help.title", nil)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if s.user(r) == "" {
+		if viewer(r) == nil {
 			next := "/login"
 			if r.Method == http.MethodGet && r.URL.Path != "/" {
 				next += "?" + url.Values{"next": {r.URL.RequestURI()}}.Encode()
@@ -129,7 +135,49 @@ func (s *Server) Handler() (http.Handler, error) {
 	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.message(w, r, http.StatusForbidden, "forbidden")
 	}))
-	return s.protect(guard.Handler(mux)), nil
+	return s.protect(guard.Handler(s.identify(mux))), nil
+}
+
+type identityKey struct{}
+
+// identity is who is asking. The token changes when the person confirms.
+type identity struct {
+	viewer *auth.Viewer
+	token  string
+}
+
+// identify finds once, for the whole request, who is asking.
+func (s *Server) identify(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/static/") {
+			if c, err := r.Cookie(s.cookieName()); err == nil {
+				if v, ok := s.Auth.Session(c.Value); ok {
+					r = r.WithContext(context.WithValue(r.Context(), identityKey{}, &identity{v, c.Value}))
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// viewer returns the person who is signed in, or nil.
+func viewer(r *http.Request) *auth.Viewer { return who(r).viewer }
+
+func who(r *http.Request) *identity {
+	if i, ok := r.Context().Value(identityKey{}).(*identity); ok {
+		return i
+	}
+	return &identity{}
+}
+
+// states returns what the person may see. Pages must not read the collector
+// directly: a source that is left out here appears nowhere.
+func (s *Server) states(r *http.Request) []collector.State {
+	v := viewer(r)
+	if v == nil {
+		return nil
+	}
+	return slices.DeleteFunc(s.Collector.States(), func(st collector.State) bool { return !v.Sees(st.ID) })
 }
 
 func (s *Server) protect(next http.Handler) http.Handler {
@@ -159,6 +207,8 @@ type page struct {
 	locale
 	Title   string
 	User    string
+	Admin   bool
+	Section string // part of the site named in the header
 	Version string
 	Assets  string
 	Theme   string
@@ -210,7 +260,7 @@ func (s *Server) locale(r *http.Request) locale {
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, body any) {
 	l := s.locale(r)
 	p := page{
-		locale: l, Title: l.T(title), User: s.user(r), Version: s.Version, Assets: s.assets,
+		locale: l, Title: l.T(title), Version: s.Version, Assets: s.assets,
 		Theme: oneOf(pref(r, "theme"), themes), Size: oneOf(pref(r, "size"), sizes), Spacing: oneOf(pref(r, "spacing"), spacings),
 		Path: r.URL.RequestURI(), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
 	}
@@ -219,14 +269,18 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	}
 	stale := max(2*time.Minute, 2*s.Refresh).Round(time.Minute)
 	p.StaleMS, p.Stale = stale.Milliseconds(), int(stale/time.Minute)
-	if p.User != "" {
-		p.Menu = menu(l, s.Collector.States(), r.URL.Path)
+	if v := viewer(r); v != nil {
+		p.User, p.Admin = v.Name, v.Admin
+		p.Menu = menu(l, s.states(r), r.URL.Path)
 	}
+	_, p.Section, _ = strings.Cut(r.URL.Path, "/")
+	p.Section, _, _ = strings.Cut(p.Section, "/")
 	if t, ok := body.(interface{ title() string }); ok {
 		p.Title = t.title()
 	}
-	if b, ok := body.(loginPage); ok {
-		p.Error = b.Problem != ""
+	if b, ok := body.(interface{ failed() bool }); ok {
+		// Nothing gets old in a form, and refreshing would empty it.
+		p.Error, p.StaleMS = b.failed(), 0
 	}
 	if name == "search" {
 		p.Query = r.URL.Query().Get("q")
@@ -275,9 +329,11 @@ type loginPage struct {
 	SignedOut bool
 	Name      string
 	Next      string
-	// Account of the demonstration.
-	DemoUser, DemoPassword, DemoCode string
+	Ready     bool
+	Demo      [][3]string
 }
+
+func (p loginPage) failed() bool { return p.Problem != "" }
 
 func (s *Server) cookieName() string {
 	if s.Insecure {
@@ -286,38 +342,37 @@ func (s *Server) cookieName() string {
 	return "__Host-planier"
 }
 
-func (s *Server) user(r *http.Request) string {
-	c, err := r.Cookie(s.cookieName())
-	if err != nil {
-		return ""
+func (s *Server) setToken(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: token, Path: "/", HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure except in the local demonstration
+}
+
+func address(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
 	}
-	return s.Auth.User(c.Value)
+	return r.RemoteAddr
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if s.user(r) != "" {
+	if viewer(r) != nil {
 		http.Redirect(w, r, local(r.URL.Query().Get("next")), http.StatusSeeOther) // #nosec G710 -- see local
 		return
 	}
-	s.showLogin(w, r, http.StatusOK, loginPage{Next: r.URL.Query().Get("next"), SignedOut: r.URL.Query().Has("signed-out")})
+	s.showLogin(w, r, http.StatusOK, loginPage{Next: r.URL.Query().Get("next"), SignedOut: r.URL.Query().Has("signed-out"), Ready: r.URL.Query().Has("ready")})
 }
 
 func (s *Server) showLogin(w http.ResponseWriter, r *http.Request, status int, p loginPage) {
 	if s.Demo != nil {
-		p.DemoUser, p.DemoPassword, p.DemoCode = s.Demo.Account()
+		p.Demo = s.Demo.Accounts()
 	}
 	s.render(w, r, status, "login", "login.title", p)
 }
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
-	address, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		address = r.RemoteAddr
-	}
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
-	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address, r.PostFormValue("duration") == "long")
+	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address(r), r.PostFormValue("duration") == "long")
 	if why != auth.Accepted {
-		slog.Warn("sign-in refused", "address", address, "reason", string(why))
+		slog.Warn("sign-in refused", "address", address(r), "reason", string(why))
 		status := http.StatusUnauthorized
 		switch why {
 		case auth.TooMany:
@@ -328,15 +383,13 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		s.showLogin(w, r, status, loginPage{Problem: "login." + string(why), Name: name, Next: r.PostFormValue("next")})
 		return
 	}
-	slog.Info("signed in", "address", address, "user", name)
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: token, Path: "/", HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure except in the local demonstration
-	http.Redirect(w, r, local(r.PostFormValue("next")), http.StatusSeeOther)                                                                               // #nosec G710 -- see local
+	slog.Info("signed in", "address", address(r), "user", name)
+	s.setToken(w, token)
+	http.Redirect(w, r, local(r.PostFormValue("next")), http.StatusSeeOther) // #nosec G710 -- see local
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(s.cookieName()); err == nil {
-		s.Auth.SignOut(c.Value)
-	}
+	s.Auth.SignOut(who(r).token)
 	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Path: "/", MaxAge: -1, HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure except in the local demonstration
 	http.Redirect(w, r, "/login?signed-out", http.StatusSeeOther)
 }
@@ -469,6 +522,7 @@ func (l locale) health(st *collector.State, d *collector.Document) health {
 type overviewPage struct {
 	Summary string
 	Good    bool
+	Nothing bool // no source is visible to this person
 	Sources []overviewSource
 	Demo    []demoSource
 }
@@ -493,8 +547,8 @@ type demoSource struct {
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	l := s.locale(r)
-	states := s.Collector.States()
-	p := overviewPage{}
+	states := s.states(r)
+	p := overviewPage{Nothing: len(states) == 0}
 	bad := 0
 	for i := range states {
 		st := &states[i]
@@ -551,7 +605,7 @@ type viewPage struct {
 func (p viewPage) title() string { return p.Title + " – " + p.Source }
 
 func (s *Server) find(r *http.Request) (*collector.State, *collector.Document, *contract.View) {
-	states := s.Collector.States()
+	states := s.states(r)
 	for i := range states {
 		if states[i].ID != r.PathValue("source") {
 			continue

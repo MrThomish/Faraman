@@ -71,7 +71,10 @@ type Interface struct {
 	Cert      string `json:"cert"`
 	Key       string `json:"key"`
 	UsersFile string `json:"users_file"`
-	Timezone  string `json:"timezone"`
+	// UsersKey is the file of the key that encrypts part of UsersFile. The
+	// interface can only change accounts when it is given.
+	UsersKey string `json:"users_key"`
+	Timezone string `json:"timezone"`
 	// Refresh is the time between two readings of the agents.
 	Refresh  Duration `json:"refresh"`
 	AgentTLS TLS      `json:"agent_tls"`
@@ -158,6 +161,20 @@ func BuildModules(list []AgentModule) ([]*module.Runner, error) {
 		})
 	}
 	return runners, nil
+}
+
+// LoadAccounts returns where the accounts are kept. The rest of the
+// configuration is not checked, so that access can be given back while
+// something else is broken.
+func LoadAccounts(path string) (file, key string, err error) {
+	c := &Interface{}
+	if err := read(path, c); err != nil {
+		return "", "", err
+	}
+	if c.UsersFile == "" {
+		return "", "", errors.New("users_file is required")
+	}
+	return c.UsersFile, c.UsersKey, nil
 }
 
 // LoadInterface reads and checks the configuration of the interface.

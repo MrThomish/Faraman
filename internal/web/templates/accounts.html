@@ -1,0 +1,9 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="heading"><h1>{{$p.Title}}</h1>{{if and .Add (not .Obstacle)}}<a class="button" href="{{.Add}}">{{.AddText}}</a>{{end}}</div>
+<nav class="tabs" aria-label="{{$p.T "nav.admin"}}"><ul>{{range .Tabs}}<li><a href="{{.Link}}"{{if .Current}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}</ul></nav>
+{{template "done" (dict "text" .Done)}}
+{{template "obstacle" (dict "page" $p "why" .Obstacle)}}
+{{with .BuiltIn}}<p class="warn">{{template "tone" "warning"}} <span>{{.}}</span></p>{{end}}
+<p class="note">{{.Hint}}</p>
+{{template "browse" (dict "page" $p "table" .Table)}}
+{{end}}{{end}}

@@ -75,7 +75,7 @@ func (s *site) get(path string) string {
 
 func (s *site) signIn() *site {
 	s.Helper()
-	user, password, code := s.demo.Account()
+	user, password, code := s.demo.Accounts()[0][0], s.demo.Accounts()[0][1], s.demo.Accounts()[0][2]
 	_, body := s.send("POST", "/login", url.Values{"name": {user}, "password": {password}, "code": {code}})
 	if !strings.Contains(body, "Vue d’ensemble") {
 		s.Fatal("sign-in failed")
