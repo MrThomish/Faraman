@@ -132,15 +132,21 @@ To remove this access: `pveum user delete planier@pve`, which also deletes the t
 
 ## 6. Interface
 
-Create the first account. The command asks for a password, then shows a QR code and the same key in letters: add one of them to an authenticator application, then type the code it shows. With a screen reader, add `-qr=false` to show the key only.
+Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Copy `packaging/planier.service` to `/etc/systemd/system/`.
+
+### The first administrator
 
 ```sh
-planier user add -file /etc/planier/users.json -name alice
-chown root:planier /etc/planier/users.json
-chmod 640 /etc/planier/users.json
+chown root:planier /etc/planier/planier.json && chmod 640 /etc/planier/planier.json
+install -d -m 700 -o planier -g planier /var/lib/planier       # the only folder that the interface writes to
+planier user init -config /etc/planier/planier.json            # creates the key and the account "admin"
 ```
 
-Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Copy `packaging/planier.service` to `/etc/systemd/system/`.
+The last command asks for a password of at least 15 characters, then shows a QR code and the same key in letters: add one of them to an authenticator application, then type the code it shows. With a screen reader, add `-qr=false` to show the key only. Another name than `admin` can be given with `-name`.
+
+It also creates `/etc/planier/users.key`, which encrypts the e-mail addresses and the second factors in `/var/lib/planier/users.json`. Back up both files, **in two different places**: together they give access, and the accounts cannot be read without the key.
+
+### Start
 
 ```sh
 runuser -u planier -- planier serve -config /etc/planier/planier.json -check
@@ -149,6 +155,19 @@ systemctl enable --now planier
 ```
 
 The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
+
+### Accounts, in the browser
+
+1. Sign in with `admin` and open **Administration**. Create an account for yourself, with the role of administrator. The page shows an access link, once: it works for 24 hours, and lets its reader choose a password and scan a QR code.
+2. Open this link in a private window, choose, and sign in with your own account.
+3. In **Administration**, block `admin`. It is meant for emergencies only, and is let in again by itself as long as no other administrator can sign in.
+4. Create groups, which say what their members see, then an account for each person. Send the link of an account by a means that only this person reads.
+
+An account that belongs to no group sees nothing. A source added to the configuration is seen by the administrators and by the groups that see everything; give it to the others in **Groups**.
+
+**If no administrator can sign in**, for example after the loss of a phone, run the `planier user init` command above again. It gives the first account a new password and a new second factor, unblocks it, and changes nothing else. Planier cannot know that a phone was lost: `admin` stays blocked until this command, as long as another administrator exists.
+
+`planier user list -config /etc/planier/planier.json` shows the accounts in a terminal, with their rights and their state.
 
 ## Update and go back
 
@@ -171,15 +190,57 @@ install -m 755 /usr/local/bin/planier.previous /usr/local/bin/planier
 systemctl restart planier-agent                                    # on the machine of the interface: planier
 ```
 
-Planier stores no data, so nothing needs to be converted.
+Planier keeps no data but the accounts. When a version changes their file, its section below says how to go back.
 
 To check later that an installed program is still the published one, compare the answer of `sha256sum /usr/local/bin/planier` with the checksum in the notes of the release.
+
+### From 0.2.0 to the next version: accounts
+
+The new program reads the files of version 0.2.0 as they are. Everyone keeps their password, their second factor and what they see. Until the steps below are done, accounts can be seen in the interface but not changed, and nobody is an administrator.
+
+Put the new program in place as above, on the machine of the interface. Then, before restarting:
+
+```sh
+cp -p /etc/planier/planier.json /etc/planier/planier.json.previous                               # to go back
+install -d -m 700 -o planier -g planier /var/lib/planier                                         # new folder for the accounts
+install -m 600 -o planier -g planier /etc/planier/users.json /var/lib/planier/users.json         # copies them there
+nano /etc/planier/planier.json                                                                   # see below
+```
+
+In the editor, replace the line `"users_file"` with these two:
+
+```
+  "users_file": "/var/lib/planier/users.json",
+  "users_key": "/etc/planier/users.key",
+```
+
+Replace `/etc/systemd/system/planier.service` with the one in `packaging/`, which lets the interface write to this folder. If you had changed it, add the lines `StateDirectory=planier` and `StateDirectoryMode=0700` to yours instead. Then:
+
+```sh
+planier user init -config /etc/planier/planier.json                              # creates the key and the account "admin"
+runuser -u planier -- planier serve -config /etc/planier/planier.json -check     # must say that 1 account can manage the others
+systemctl daemon-reload
+systemctl restart planier
+```
+
+Sign in with `admin` and give your usual account the role of administrator in **Administration**. Sign in with it, then block `admin`.
+
+Version 0.2.0 refuses the new files. To go back to it, put its configuration in place again with the previous program. Changes of accounts made since the update are then lost:
+
+```sh
+cp -p /etc/planier/planier.json.previous /etc/planier/planier.json
+install -m 755 /usr/local/bin/planier.previous /usr/local/bin/planier
+systemctl restart planier
+```
+
+Once you are sure to stay, delete the old accounts file. It holds the second factors in clear: `rm /etc/planier/users.json`
 
 ## Remove
 
 ```sh
 systemctl disable --now planier-agent   # or planier
 rm -r /etc/planier /usr/local/bin/planier /etc/systemd/system/planier*
+rm -rf /var/lib/planier                 # the accounts, on the machine of the interface
 rm -f /etc/tmpfiles.d/10-planier-openvpn.conf
 userdel planier
 ```

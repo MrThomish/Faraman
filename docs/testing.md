@@ -4,7 +4,7 @@
 go vet ./...
 go test -race ./...                              # modules, agents, accounts, pages
 go build -o planier ./cmd/planier
-sh scripts/deploy-test.sh ./planier 1000         # complete installation and measures
+sh scripts/deploy-test.sh ./planier 1000         # complete installation, accounts and measures
 cd e2e && npm ci && npx playwright test          # browser and accessibility
 ```
 
@@ -25,7 +25,7 @@ To support a new version, produce the same files with it and add its number to t
 
 | Measure | Target | Prototype, 1,000 leases |
 | --- | --- | --- |
-| Memory of the interface | under 100 MiB | 25 MiB, peak 56 MiB |
+| Memory of the interface | under 100 MiB | 26 MiB, peak 76 MiB |
 | Memory of an agent | under 30 MiB | 18 MiB (DHCP), 13 MiB (VPN) |
 | Table of 1,000 leases | under 1 s | 0.1 s |
 

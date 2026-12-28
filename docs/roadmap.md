@@ -8,12 +8,13 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | --- | --- |
 | Kea DHCPv4 and OpenVPN modules | Tried on one real installation, with version 0.1.0 |
 | Proxmox VE module | Written from the official source code, tested with made-up answers, not yet tried on a real server |
+| Accounts, groups and sessions in the interface | Tested with made-up accounts, with and without a browser, not yet on a real installation |
 | QR code at account creation | Read back by a program, not yet tried with a phone |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
 
 ## Next
 
-- [ ] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. Everything is ready, see [releasing.md](releasing.md).
+- [x] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. See [releasing.md](releasing.md).
 - [ ] Try the Proxmox VE module on a real server, then replace the written test answer with a recorded one, without real names.
 - [ ] Confirm that the agent still reads OpenVPN sessions after a restart of the machine.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
@@ -23,7 +24,8 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   - The code already compiles for ARM without any change, but it has never been run there.
   - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for this, free of charge for public repositories.
   - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o planier ./cmd/planier`
-- [ ] Keep the layout of the overview with the account rather than in the browser, once accounts are managed from the web, so that it follows the reader from one device to another.
+- [ ] Let people reset a forgotten password or a lost second factor by themselves, by e-mail, when the administrator has given a mail server. Without one, the page tells them to ask an administrator.
+- [ ] Keep the layout of the overview with the account rather than in the browser, so that it follows the reader from one device to another.
 
 ## Before the repository becomes public
 
