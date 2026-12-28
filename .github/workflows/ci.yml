@@ -85,7 +85,9 @@ jobs:
           go-version: "1.27.x"
       - run: CGO_ENABLED=0 go build -trimpath -o planier ./cmd/planier
       - name: Installation with real Kea and OpenVPN servers
-        run: sudo TEST_MACHINE=yes sh scripts/systemd-test.sh ./planier
+        run: |
+          sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install ./planier
+          sudo TEST_MACHINE=yes sh scripts/systemd-test.sh folder
 
   browser:
     runs-on: ubuntu-latest
