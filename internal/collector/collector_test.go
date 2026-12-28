@@ -80,7 +80,7 @@ func one(t *testing.T, conf *tls.Config, url string) State {
 
 func TestOneFailingModuleDoesNotStopTheOthers(t *testing.T) {
 	l := newLab(t)
-	url := l.serve(t, agent.Handler("a", []*module.Runner{
+	url := l.serve(t, agent.Handler("a", "test", []*module.Runner{
 		runner("good", fake{good}),
 		runner("crash", fake{func() contract.Document { panic("boom") }}),
 		runner("hang", fake{func() contract.Document { time.Sleep(time.Second); return good() }}),
@@ -123,7 +123,7 @@ func TestModulesRunWithoutAgent(t *testing.T) {
 func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 	l := newLab(t)
 	broken := false
-	h := agent.Handler("a", []*module.Runner{runner("m", fake{func() contract.Document {
+	h := agent.Handler("a", "test", []*module.Runner{runner("m", fake{func() contract.Document {
 		if broken {
 			return contract.Document{Title: contract.Text{"en": "Test"}, Status: contract.StatusUnavailable, ReadAt: time.Now()}
 		}
@@ -161,7 +161,7 @@ func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 
 func TestOnlyTheInterfaceCanReadAnAgent(t *testing.T) {
 	l := newLab(t)
-	url := l.serve(t, agent.Handler("a", []*module.Runner{runner("m", fake{good})}))
+	url := l.serve(t, agent.Handler("a", "test", []*module.Runner{runner("m", fake{good})}))
 	pool, _ := pki.Pool(l.ca.Cert)
 
 	server, err := pki.NewServer(l.ca, "agent", []string{"planier-interface"}, time.Now())
@@ -186,7 +186,7 @@ func TestOnlyTheInterfaceCanReadAnAgent(t *testing.T) {
 }
 
 func TestAgentAcceptsNoCommand(t *testing.T) {
-	h := agent.Handler("a", []*module.Runner{runner("m", fake{good})})
+	h := agent.Handler("a", "test", []*module.Runner{runner("m", fake{good})})
 	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(method, agent.Path, nil))
@@ -216,6 +216,8 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 		"invalid document": {envelope(func(e *contract.Envelope) { e.Documents[0].Title = nil }), ReasonInvalid},
 		"duplicate":        {envelope(func(e *contract.Envelope) { e.Documents = append(e.Documents, e.Documents[0]) }), ReasonInvalid},
 		"path in an id":    {envelope(func(e *contract.Envelope) { e.Documents[0].ID = "../x" }), ReasonInvalid},
+		"text as version":  {envelope(func(e *contract.Envelope) { e.Version = "1.0 <b>" }), ReasonInvalid},
+		"long version":     {envelope(func(e *contract.Envelope) { e.Version = strings.Repeat("1", 64) }), ReasonInvalid},
 	} {
 		url := l.serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(c.body)) }))
 		if s := one(t, l.client, url); s.Failure != c.want {
@@ -227,9 +229,20 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 	}
 }
 
+// The agent and the interface are updated one after the other.
+func TestVersionOfTheAgent(t *testing.T) {
+	l := newLab(t)
+	runners := []*module.Runner{runner("m", fake{good})}
+	for _, version := range []string{"0.3.0", "0.4.0-rc.1+dev", "dev-0a1b2c3", "dev", ""} { // agents up to 0.2.0 give none
+		if s := one(t, l.client, l.serve(t, agent.Handler("a", version, runners))); s.Failure != ReasonNone || s.Version != version {
+			t.Errorf("%q becomes %q, failure %q", version, s.Version, s.Failure)
+		}
+	}
+}
+
 func TestClockSkewIsNoticed(t *testing.T) {
 	l := newLab(t)
-	url := l.serve(t, agent.Handler("a", []*module.Runner{runner("m", fake{func() contract.Document {
+	url := l.serve(t, agent.Handler("a", "test", []*module.Runner{runner("m", fake{func() contract.Document {
 		d := good()
 		d.ReadAt = time.Now().Add(-10 * time.Minute)
 		return d

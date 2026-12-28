@@ -27,6 +27,8 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
    A service that is read over the network has no agent: the collector runs its module itself, with the same limits and checks.
 4. Pages are built from memory. If a reading fails, the last data stays visible and is marked as old.
 
+The agent also gives the version of its program. The overview shows it apart from the state of the data, because they are two different things: an agent of another version can give data that is complete and up to date. A difference is said in words, and is not counted among the sources that need attention. The interface and the agents can be updated in any order as long as they speak the same version of the [contract](contract.md).
+
 ## Choices
 
 - **Go, one file.** The interface, its texts and styles are inside the program. The only dependencies are `golang.org/x/crypto` and `golang.org/x/term`, maintained by the Go team, and `golang.org/x/sys` that they use.
@@ -78,6 +80,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 - **Only reading.** The API can also change everything. The module sends `GET` requests only, and refuses a token that holds any right other than the `.Audit` ones, which is what the role `PVEAuditor` gives.
 - **No silent gap.** Proxmox VE leaves out what a token may not see, without an error. The module compares the rights of the token with those it needs, and says what is missing.
 - **No guest agent.** It would give the IP addresses, but its requests are run inside the guests. The MAC address links a guest to its DHCP lease instead.
+- **Running time.** For a virtual machine, Proxmox VE gives the [age of the QEMU process](https://github.com/proxmox/qemu-server/blob/master/src/PVE/QemuServer.pm), in `vmstatus`. A restart from inside the machine, or the button "Reset", keeps this process. A stop and start, the button "Reboot" and a live migration make a new one. A container has no such gap: Proxmox VE starts it again even when the restart was asked from inside. The real age of the system of a virtual machine is known to that system only.
 - **Measures.** They come from `pvestatd`, about every 10 seconds. When it stops, Proxmox VE gives the state "unknown", and the document says so.
 
 ## Security

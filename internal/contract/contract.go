@@ -80,8 +80,11 @@ type Document struct {
 
 // Envelope is the answer of an agent.
 type Envelope struct {
-	Contract  string     `json:"contract"`
-	Agent     string     `json:"agent"`
+	Contract string `json:"contract"`
+	Agent    string `json:"agent"`
+	// Version is that of the program of the agent. Agents up to 0.2.0 do not
+	// give it.
+	Version   string     `json:"version,omitempty"`
 	Documents []Document `json:"documents"`
 }
 
@@ -149,12 +152,17 @@ const (
 )
 
 var (
-	idPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-	macPattern = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){0,19}$`)
+	idPattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	macPattern     = regexp.MustCompile(`^[0-9a-f]{2}(:[0-9a-f]{2}){0,19}$`)
+	versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,62}$`)
 )
 
 // ValidID reports whether s can be used as an identifier in a URL.
 func ValidID(s string) bool { return idPattern.MatchString(s) }
+
+// ValidVersion reports whether s can be the version of an agent: a number like
+// 1.2.3, or the name of a build between two versions, like dev-0a1b2c3.
+func ValidVersion(s string) bool { return versionPattern.MatchString(s) }
 
 // Validate checks a document completely. The interface refuses to display a
 // document that does not pass, rather than showing doubtful data.

@@ -551,6 +551,27 @@ func (l locale) health(st *collector.State, d *collector.Document) health {
 	return h
 }
 
+// agentVersion tells which version of Planier an agent runs. It says nothing
+// about the data, whose state is in health.
+type agentVersion struct {
+	Text    string
+	Differs bool // from the version of the interface
+}
+
+// agentVersion returns nil for a source without agent, and for an agent that
+// did not answer: it may be another one when it comes back.
+func (l locale) agentVersion(st *collector.State, own string) *agentVersion {
+	switch {
+	case len(st.Runners) > 0, st.LastTry.IsZero(), st.Failure != collector.ReasonNone:
+		return nil
+	case st.Version == own:
+		return &agentVersion{Text: l.T("agent.same", "v", own)}
+	case st.Version == "":
+		return &agentVersion{Text: l.T("agent.old", "own", own), Differs: true}
+	}
+	return &agentVersion{Text: l.T("agent.other", "v", st.Version, "own", own), Differs: true}
+}
+
 type overviewPage struct {
 	Summary string
 	Good    bool
@@ -569,7 +590,8 @@ type overviewBlock struct {
 
 type overviewSource struct {
 	ID, Name  string
-	Health    *health // set when there is no document to show
+	Agent     *agentVersion // nil when there is nothing to say
+	Health    *health       // set when there is no document to show
 	Documents []overviewDocument
 }
 
@@ -618,6 +640,7 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	for i := range states {
 		st := &states[i]
 		o, good := l.overviewSource(st)
+		o.Agent = l.agentVersion(st, s.Version)
 		services[st.ID] = &o
 		if !good {
 			bad++

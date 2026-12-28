@@ -53,7 +53,10 @@ type State struct {
 	// LastTry and LastSuccess use the clock of the interface.
 	LastTry, LastSuccess time.Time
 	// Skew is how far the clock of the agent is ahead of the interface.
-	Skew      time.Duration
+	Skew time.Duration
+	// Version is that of the agent in its last answer. It is empty when the
+	// agent does not give it, or when there is no agent.
+	Version   string
 	Documents []Document
 }
 
@@ -151,6 +154,7 @@ func (c *Collector) read(ctx context.Context, i int) {
 	}
 	s.Documents = merge(s.Documents, envelope.Documents, s.LastSuccess)
 	s.LastSuccess = now
+	s.Version = envelope.Version
 	s.Skew = 0
 	for _, d := range envelope.Documents {
 		if skew := d.ReadAt.Sub(now); skew > time.Minute || skew < -time.Minute {
@@ -223,7 +227,7 @@ func (c *Collector) fetch(ctx context.Context, s Source) (*contract.Envelope, er
 	if err := json.Unmarshal(body, e); err != nil {
 		return nil, errors.Join(errInvalid, err)
 	}
-	if len(e.Documents) > contract.MaxDocuments {
+	if len(e.Documents) > contract.MaxDocuments || e.Version != "" && !contract.ValidVersion(e.Version) {
 		return nil, errInvalid
 	}
 	seen := map[string]bool{}
