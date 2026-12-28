@@ -36,7 +36,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; overflow-wrap: break-word; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
 h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
@@ -215,6 +215,10 @@ section > form { margin-top: 1rem; }
   main { padding: 1.25rem 1rem 3rem; }
   .bar { padding: 0.75rem 1rem; }
   .links { margin-left: 0; }
+}
+/* A long word of a title must fit a phone, in large text and with any font. */
+@media (max-width: 30rem) {
+  h1 { font-size: 1.5rem; }
 }
 @media (forced-colors: active) {
   .tone, .brand svg, .brand .beam { fill: CanvasText; }
