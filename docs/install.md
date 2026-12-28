@@ -20,6 +20,8 @@ install -m 755 planier-0.2.0-linux-amd64 /usr/local/bin/planier    # copies it a
 planier version                                                    # must answer: planier 0.2.0
 ```
 
+On AlmaLinux, `sudo planier` answers "command not found", because `sudo` leaves this folder out: write `/usr/local/bin/planier` in full.
+
 If the first command does not answer `OK`, the file is damaged or is not the published one: do not install it.
 
 The example files named below are in the folder `packaging/`. Take them from the archive "Source code" of the same release.
