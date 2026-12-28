@@ -75,6 +75,7 @@ func start(t *testing.T) *server {
 			w.WriteHeader(a)
 		case silence:
 			<-r.Context().Done()
+			panic(http.ErrAbortHandler) // returning would send an empty answer
 		case cut:
 			panic(http.ErrAbortHandler)
 		default:
