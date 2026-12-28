@@ -4,7 +4,7 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Planier is named after a French lighthouse.
 
-> **Status: prototype.** The DHCP and VPN modules have been tried on one real installation, the Proxmox VE module with made-up data only. No licence has been chosen yet, so no right to reuse the code is granted for now.
+> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). No licence has been chosen yet, so no right to reuse the code is granted for now.
 
 ## What it does
 
@@ -88,8 +88,8 @@ Hosting Planier on macOS or Windows is not planned: create a Linux virtual machi
 | Kea DHCPv4 | 2.6.3 and 3.0.3, leases stored in a file |
 | OpenVPN server | 2.6.14 and 2.7.10, status formats 1, 2 and 3 |
 
-| Service | Written from | Not yet tried on a real server |
+| Service | Tried on a real server | Tested with made-up answers only |
 | --- | --- | --- |
-| Proxmox VE | Official source code of 9.0 to 9.3 | Yes, this is the next step |
+| Proxmox VE | 9.3.1, one host with virtual machines | 9.0 to 9.2, containers, and clusters of several hosts, written from the official source code |
 
 An unknown format is shown as "not supported", never guessed.

@@ -6,10 +6,11 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 | Part | State |
 | --- | --- |
-| Kea DHCPv4 and OpenVPN modules | Tried on one real installation, with version 0.1.0 |
-| Proxmox VE module | Written from the official source code, tested with made-up answers, not yet tried on a real server |
+| Kea DHCPv4 and OpenVPN modules | Tried on one real installation, with version 0.1.0 then with the package |
+| Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
 | Accounts, groups and sessions in the interface | Tested with made-up accounts, with and without a browser, not yet on a real installation |
-| Packages and assistant, `planier setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
+| Packages | Tested on the supported systems with made-up clients. The change from 0.1.0 to the Debian package was done on one real installation, for the interface and both agents |
+| Assistant, `planier setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program, not yet tried with a phone |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
@@ -17,7 +18,8 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 ## Next
 
 - [x] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. See [releasing.md](releasing.md).
-- [ ] Try the Proxmox VE module on a real server, then replace the written test answer with a recorded one, without real names.
+- [x] Try the Proxmox VE module on a real server.
+- [ ] Replace the written test answer of Proxmox VE with a recorded one, without real names. Try containers and a cluster on a real server if someone uses them.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [ ] Add a module for the state of an administration machine: file integrity reports, Ansible runs, backups. Its content is still to be defined.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
