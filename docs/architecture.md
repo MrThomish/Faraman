@@ -35,6 +35,13 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 - **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out.
 - **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service.
 
+## Personal data
+
+What is held about people, for how long, and where the law comes in is in [privacy.md](privacy.md). Two choices follow from it:
+
+- **The log is kept apart.** It is the only place where Planier leaves a trace of people over time. The systemd unit gives it a [journal namespace](https://manpages.debian.org/trixie/systemd/systemd-journald.service.8.en.html), so that it has its own time limit without changing the log of the machine.
+- **Nothing is guessed about the installation.** The page "Your data" states what the program does. Who is responsible comes from the configuration, and the page says so when it was not given.
+
 ## Reading Kea
 
 Kea appends a line to its lease file at each change, and the last line about an address wins. A cleanup, hourly by default, spreads leases over several files for a moment. The module reads them in the order Kea itself uses when it starts, and starts again if a file moved in the meantime.
@@ -66,6 +73,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. |
 | A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
+| Someone takes data away as a file | Each table saved as CSV is written in the log, with the account and the IP address. |
 | A device gives itself a hostile name | Names are escaped in pages. In CSV files, formulas are neutralised. |
 
 Known limits:

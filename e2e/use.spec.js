@@ -156,7 +156,7 @@ test("nothing is loaded from another site and nothing is blocked", async ({ brow
   const errors = [];
   page.on("request", (r) => r.url().startsWith(site) || foreign.push(r.url()));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  for (const path of ["/", "/s/dhcp/dhcp/subnets", "/display", "/help"]) await page.goto(site + path);
+  for (const path of ["/", "/s/dhcp/dhcp/subnets", "/display", "/help", "/privacy"]) await page.goto(site + path);
   expect(foreign).toEqual([]);
   expect(errors).toEqual([]);
   await context.close();

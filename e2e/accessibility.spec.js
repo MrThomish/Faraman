@@ -8,7 +8,7 @@ const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
   "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network", "/search?q=nas", "/search?q=alice", "/search?q=x",
-  "/customize?saved", "/customize?full", "/customize?down=dhcp", "/display?saved", "/help", "/missing",
+  "/customize?saved", "/customize?full", "/customize?down=dhcp", "/display?saved", "/help", "/privacy", "/missing",
 ];
 
 // An overview with a service, long and short tables, one that cannot be read,

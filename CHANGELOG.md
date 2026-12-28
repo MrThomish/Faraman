@@ -4,9 +4,17 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
+**To do when updating:** nothing is required, and an unchanged configuration still works. Unless you use Planier privately at home, do two things on the machine of the interface, described in `docs/privacy.md`:
+
+1. Add the section `privacy` to `/etc/planier/planier.json`, as in `packaging/planier.json`.
+2. Limit how long the log is kept: copy the new `packaging/planier.service` to `/etc/systemd/system/` and `packaging/journald@planier.conf` to `/etc/systemd/`, then run `systemctl daemon-reload` and `systemctl restart planier`. The log is then read with `journalctl --namespace=planier`. Lines written before stay in the log of the machine.
+
 ### Added
 
 - The overview can be customised: which services it shows, in which order, and the first 10 rows of any table as a block of its own. The browser keeps the choice, as it does for the theme. A service in trouble is still announced when its block was removed, and a service added to the configuration appears by itself.
+- A page "Your data", open without an account and linked from every page. It says what Planier holds about people, for how long, which cookies it uses, and who is responsible if the configuration gives it.
+- The log says who saved which table as CSV, and from which IP address. The filter in use is not written.
+- `docs/privacy.md`: what the law asks of the person who installs Planier, with a ready entry for the record of processing activities.
 
 ### Changed
 

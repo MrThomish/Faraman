@@ -199,6 +199,9 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	col := collector.New(sources, agents, time.Duration(c.Refresh))
 	if check {
+		if c.Privacy == nil {
+			fmt.Println("privacy: not given, so the page \"Your data\" names nobody. Except for private use at home, see docs/privacy.md")
+		}
 		col.ReadAll(ctx)
 		problems := 0
 		for _, s := range col.States() {
@@ -223,7 +226,7 @@ func runServe(ctx context.Context, args []string) error {
 		return nil
 	}
 	handler, err := (&web.Server{Collector: col, Auth: auth.New(users), Zone: c.Location,
-		Refresh: time.Duration(c.Refresh), Version: describe()}).Handler()
+		Refresh: time.Duration(c.Refresh), Version: describe(), Privacy: (*web.Privacy)(c.Privacy)}).Handler()
 	if err != nil {
 		return err
 	}
@@ -249,7 +252,9 @@ func runDemo(ctx context.Context, args []string) error {
 	}
 	defer d.Close()
 	handler, err := (&web.Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.Local,
-		Refresh: 10 * time.Second, Version: describe(), Insecure: true, Demo: d}).Handler()
+		Refresh: 10 * time.Second, Version: describe(), Insecure: true, Demo: d,
+		Privacy: &web.Privacy{Controller: "Example Company", Contact: "privacy@example.org", DPO: "dpo@example.org",
+			LegalBasis: "legitimate-interests", LogDays: 180, Authority: "Example Authority", NoticeURL: "https://example.org/privacy"}}).Handler()
 	if err != nil {
 		return err
 	}
