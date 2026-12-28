@@ -70,8 +70,9 @@ jobs:
           retention-days: 30
 
   systems:
-    # The installation guide, with the service files, on the Ubuntu versions
-    # listed in README.md. Each run gets a new machine, so it can be changed.
+    # The installation guide on the Ubuntu versions listed in README.md: with
+    # the package on one, by hand and then with the package on the other. Each
+    # run gets a new machine, so it can be changed.
     strategy:
       fail-fast: false
       matrix:
@@ -83,11 +84,26 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.x"
-      - run: CGO_ENABLED=0 go build -trimpath -o planier ./cmd/planier
+      - name: Build the packages, and those of a later version to try an update
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends rpm
+          sh scripts/build-release.sh
+          install -D dist/planier-dev-*-linux-amd64 next/planier
+          sh scripts/build-packages.sh next/planier 9.0.0 2026-12-28
       - name: Installation with real Kea and OpenVPN servers
         run: |
-          sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install ./planier
-          sudo TEST_MACHINE=yes sh scripts/systemd-test.sh folder
+          try() { sudo TEST_MACHINE=yes sh scripts/systemd-test.sh "$@"; }
+          if [ ${{ matrix.system }} = ubuntu-24.04 ]; then
+            try install dist/planier-dev-*-linux-amd64
+            try folder
+            try switch dist/*.deb
+          else
+            try install dist/*.deb
+            try folder
+          fi
+          try update next/*.deb dist/*.deb
+          try remove
 
   browser:
     runs-on: ubuntu-latest
@@ -102,8 +118,19 @@ jobs:
           node-version: 24
       - name: Build, the way a version is built
         run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends rpm
           sh scripts/build-release.sh
           cp dist/planier-dev-*-linux-amd64 planier
+      - uses: actions/upload-artifact@v7
+        with:
+          name: planier-packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
       - name: Complete installation
         run: sh scripts/deploy-test.sh ./planier 1000
       - name: Browser and accessibility tests

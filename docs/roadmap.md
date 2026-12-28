@@ -15,6 +15,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 ## Next
 
 - [x] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. See [releasing.md](releasing.md).
+- [ ] Configure a machine with a few questions in the terminal, `planier setup`: its role, then its module, then the options, which are off by default.
 - [ ] Try the Proxmox VE module on a real server, then replace the written test answer with a recorded one, without real names.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [ ] Add a module for the state of an administration machine: file integrity reports, Ansible runs, backups. Its content is still to be defined.
@@ -27,7 +28,8 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 ## Before the repository becomes public
 
-- [ ] Choose a licence and add `LICENSE`. Without one, nobody has the right to reuse the code.
+- [ ] Choose a licence and add `LICENSE`. Without one, nobody has the right to reuse the code. Write it in `packaging/deb/copyright` and `packaging/planier.spec` too.
+- [ ] Sign the packages, and offer them in a repository, so that `apt upgrade` and `dnf upgrade` also update Planier. Give a contact address in `packaging/deb/control`, where it is a GitHub address that receives nothing.
 - [ ] Check that the name is free: similar projects, trademarks, package names.
 - [ ] Read again everything that becomes visible: code, whole history, branches, pull requests, issues, and logs of GitHub Actions.
 - [ ] Add `SECURITY.md`, with a private way to report a flaw, and decide who answers.

@@ -4,10 +4,13 @@
 # OpenVPN server, both installed from the packages of the system, and that the
 # interface manages its accounts within the limits of its service.
 # It changes the system and cleans nothing: only for a machine made for tests.
-# For Debian, Ubuntu and AlmaLinux, as root, with TEST_MACHINE=yes:
-#   scripts/systemd-test.sh install PATH_TO_PLANIER
-#   scripts/systemd-test.sh folder      creates the folder of OpenVPN again
-#   scripts/systemd-test.sh restarted   after a restart of the machine
+# For Debian, Ubuntu, AlmaLinux and Fedora, as root, with TEST_MACHINE=yes:
+#   scripts/systemd-test.sh install FILE       a package, or the program alone
+#   scripts/systemd-test.sh folder             creates the folder of OpenVPN again
+#   scripts/systemd-test.sh restarted          after a restart of the machine
+#   scripts/systemd-test.sh switch PACKAGE     from the program alone to a package
+#   scripts/systemd-test.sh update NEW OLD     to another package, and back
+#   scripts/systemd-test.sh remove             removes a package, then the rest
 set -eu
 work=/root/planier-test
 if [ "${TEST_MACHINE-}" != yes ] || { [ "$1" = install ] && [ -e /etc/planier ]; }; then
@@ -20,7 +23,7 @@ PATH=/usr/local/bin:$PATH # sudo leaves it out on AlmaLinux
 . /etc/os-release
 case "$ID" in
   debian | ubuntu) kea=kea-dhcp4-server group=_kea ;;
-  almalinux) kea=kea-dhcp4 group=kea ;;
+  almalinux | fedora) kea=kea-dhcp4 group=kea ;;
   *) echo "unknown system: $ID" >&2; exit 1 ;;
 esac
 
@@ -36,8 +39,8 @@ trap show EXIT
 
 packages() {
   case "$ID" in
-    almalinux)
-      dnf -yq install epel-release
+    almalinux | fedora)
+      [ "$ID" = fedora ] || dnf -yq install epel-release
       dnf -yq install iproute kea openvpn
       ;;
     *)
@@ -71,6 +74,33 @@ vpn() {
   (cd /etc/openvpn/client && ip netns exec device openvpn --daemon --writepid /run/vpn-client.pid --client --dev tun --proto udp4 \
     --remote 192.0.2.1 1194 --nobind --ca ca.crt --cert planier-interface.crt --key planier-interface.key)
 }
+
+# Installs a package, updates to it, or goes back to it, as in the guide.
+add() {
+  case "$1" in
+    *.deb) DEBIAN_FRONTEND=noninteractive apt-get install -qy "$1" ;;
+    *.rpm) dnf -y install "$1" ;;
+  esac > add.log 2>&1 || { cat add.log; exit 1; }
+}
+add_older() {
+  case "$1" in
+    *.deb) DEBIAN_FRONTEND=noninteractive apt-get install -qy --allow-downgrades "$1" ;;
+    *.rpm) dnf -y downgrade "$1" ;;
+  esac > add.log 2>&1 || { cat add.log; exit 1; }
+}
+
+package_version() {
+  if command -v dpkg-query > /dev/null; then dpkg-query -W -f '${Version}' planier; else rpm -q --qf '%{VERSION}' planier; fi
+}
+
+# What a package creates. It must not start anything before the configuration.
+packaged() {
+  [ "$(realpath "$(command -v planier)")" = /usr/bin/planier ] # Fedora also finds it in /usr/sbin
+  [ "$(stat -c '%U %G %a' /etc/planier /var/lib/planier | tr '\n' ' ')" = "root planier 750 planier planier 700 " ]
+  [ -f /etc/systemd/journald@planier.conf ]
+}
+
+started() { systemctl show -p MainPID --value planier planier-agent | grep . | tr '\n' ' '; }
 
 # The answer of the agent must hold the lease and the session. OpenVPN writes
 # its sessions once a minute.
@@ -166,8 +196,17 @@ END
   systemctl enable --now openvpn-server@server
 
   echo "== Planier, as in the guide"
-  useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
-  install -d -m 750 -o root -g planier /etc/planier
+  if [ "$by_hand" = yes ]; then
+    useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
+    install -d -m 750 -o root -g planier /etc/planier
+    install -d -m 700 -o planier -g planier /var/lib/planier
+    cp "$src"/packaging/*.service /etc/systemd/system/
+    cp "$src/packaging/journald@planier.conf" /etc/systemd/
+  else
+    packaged
+    [ "$(systemctl is-enabled planier planier-agent | sort -u)" = disabled ]
+    [ "$(started)" = "0 0 " ]
+  fi
   cp pki/ca.crt pki/both.* pki/planier-interface.* pki/web.* /etc/planier/
   cat > /etc/planier/agent.json <<'END'
 {
@@ -189,15 +228,12 @@ END
 END
   chown root:planier /etc/planier/*
   chmod 640 /etc/planier/*
-  install -d -m 700 -o planier -g planier /var/lib/planier
   account create "$password" planier user init -config /etc/planier/planier.json > admin.key
   cat > /etc/tmpfiles.d/10-planier-openvpn.conf <<'END'
 d /run/openvpn-server 0710 root planier -
 f /run/openvpn-server/status-server.log 0640 root planier -
 END
   systemd-tmpfiles --create /etc/tmpfiles.d/10-planier-openvpn.conf
-  cp "$src"/packaging/*.service /etc/systemd/system/
-  cp "$src/packaging/journald@planier.conf" /etc/systemd/
   mkdir /etc/systemd/system/planier-agent.service.d
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/planier-agent.service.d/override.conf
   systemctl daemon-reload
@@ -206,11 +242,15 @@ END
 
 case "$1" in
   install)
-    install -m 755 "$2" /usr/local/bin/planier
+    file=$(realpath "$2")
     install -d -m 700 $work
     cd $work
     echo "== packages"
     packages > packages.log 2>&1 || { tail -n 20 packages.log; exit 1; }
+    case "$file" in
+      *.deb | *.rpm) by_hand=no; add "$file" ;;
+      *) by_hand=yes; install -m 755 "$file" /usr/local/bin/planier ;;
+    esac
     echo "$PRETTY_NAME, Kea $(kea-dhcp4 -v), $(openvpn --version | head -n 1 | cut -d ' ' -f 1-2)"
     network
     guide
@@ -234,12 +274,70 @@ case "$1" in
     echo "== everything started by itself with the machine"
     network
     ;;
+  switch)
+    echo "== from a manual installation to the package, as in the guide"
+    file=$(realpath "$2")
+    cd $work
+    before=$(started)
+    add "$file"
+    grep 'installed by hand is still the one in use' add.log
+    [ "$(started)" = "$before" ]
+    install -d -m 700 /root/planier-manual
+    mv /usr/local/bin/planier /etc/systemd/system/planier*.service /root/planier-manual/
+    hash -r
+    systemctl daemon-reload
+    systemctl reenable planier-agent planier
+    systemctl restart planier-agent planier
+    packaged
+    ;;
+  update)
+    new=$(realpath "$2") old=$(realpath "$3")
+    cd $work
+    echo "== a setting of the administrator, then an update and the way back"
+    sed -i 's/^MaxRetentionSec=.*/MaxRetentionSec=90day/' /etc/systemd/journald@planier.conf
+    first=$(package_version)
+    for file in "$new" "$old"; do
+      before=$(started)
+      if [ "$file" = "$old" ]; then add_older "$file"; else add "$file"; fi
+      echo "$(package_version), $before-> $(started)"
+      packaged
+      grep -q '^MaxRetentionSec=90day' /etc/systemd/journald@planier.conf
+      for pid in $before; do
+        case " $(started)" in *" $pid "*) echo "a service was not restarted"; exit 1 ;; esac
+      done
+      [ "$file" = "$old" ] || [ "$(package_version)" != "$first" ]
+    done
+    [ "$(package_version)" = "$first" ]
+    ;;
+  remove)
+    cd $work
+    echo "== removal"
+    if command -v apt-get > /dev/null; then apt-get remove -qy planier; else dnf -y remove planier; fi > remove.log 2>&1
+    [ ! -e /usr/bin/planier ]
+    [ "$(systemctl is-active planier planier-agent | sort -u)" = inactive ]
+    if ls /etc/systemd/system/multi-user.target.wants | grep planier; then echo "a service is still enabled"; exit 1; fi
+    ls /etc/planier/planier.json /etc/planier/users.key /var/lib/planier/users.json
+    if command -v apt-get > /dev/null; then
+      apt-get purge -qy planier > purge.log 2>&1
+      grep 'still holds your configuration' purge.log
+      [ -f /etc/planier/ca.crt ]
+      [ ! -e /etc/planier/users.key ]
+      [ ! -e /var/lib/planier ]
+      [ ! -e /etc/systemd/journald@planier.conf ]
+      if ls /var/log/journal | grep '\.planier$'; then echo "the log of sign-ins is still there"; exit 1; fi
+    fi
+    rm -rf /etc/planier /etc/systemd/system/planier*.d /var/lib/planier /var/log/journal/*.planier
+    userdel planier
+    echo "all good"
+    exit
+    ;;
+  *) echo "unknown action: $1" >&2; exit 1 ;;
 esac
-vpn
+case "$1" in install | folder | restarted) vpn ;; esac
 check
 services
 case "$1" in
   install) echo "== accounts"; accounts; accounts_kept ;;
-  restarted) echo "== accounts"; sign_in; accounts_kept ;;
+  restarted | switch | update) echo "== accounts"; sign_in; accounts_kept ;;
 esac
 echo "all good"

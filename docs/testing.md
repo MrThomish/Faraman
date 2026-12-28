@@ -23,23 +23,28 @@ To support a new version, produce the same files with it and add its number to t
 
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with the service files of `packaging/`, a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
+The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
 
 | | Ubuntu 24.04 and 26.04 | Debian 13, AlmaLinux 10 | Debian 12, AlmaLinux 9, Fedora 45 |
 | --- | --- | --- | --- |
 | When | At each change | When the guide, the service files or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
 | Where | The machine that GitHub Actions provides | A virtual machine made from the official image of the system | A container started with systemd |
+| Installation | 26.04: with the package. 24.04: by hand, then the change to the package | With the package | Fedora: with the package. The others: by hand, then the change to the package |
+| Update, return, removal | Yes | Yes | Yes |
 | SELinux | Not used by this system | Enabled on AlmaLinux | Not covered |
 | Restart | Only the folder of OpenVPN is created again | The whole machine | The container |
-| Accounts | Yes | Yes, also after the restart | In a second test of the interface alone, with the update from 0.2.0 and the return |
+| Accounts | Yes | Yes, also after the restart | Yes |
 
 `scripts/systemd-test.sh` does the installation and the checks. It installs services and replaces the configuration of Kea, so run it only on a machine made for tests:
 
 ```sh
-sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install ./planier
+sh scripts/build-release.sh
+sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
 ```
 
-`scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it and checks again. Nothing is left afterwards.
+`scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it, checks again, then updates and removes the package. Nothing is left afterwards.
+
+The change from the published version 0.2.0, installed by hand, to the package and to the new accounts, then the return to 0.2.0, was tried once in December 2026, in containers, on Debian 12 and 13 and AlmaLinux 9 and 10. It was not tried on a real installation.
 
 With SELinux enabled, Planier works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Planier: the limits come from the service files.
 

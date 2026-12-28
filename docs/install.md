@@ -4,39 +4,84 @@
 
 You need one machine for the interface and an agent on each machine whose service writes to local files. Commands below are run as root unless stated otherwise.
 
-## 1. Get the program
+## 1. Install the program
 
-It is one file without dependency, for Linux on a 64-bit Intel or AMD processor. The service files need systemd. Debian 13 is the recommended system; the others that were tried are in the [README](../README.md#supported-systems).
+It is the same on every machine, for Linux on a 64-bit Intel or AMD processor. Debian 13 is the recommended system; the others that were tried are in the [README](../README.md#supported-systems).
 
-### Download a version
+Open the [releases](https://github.com/MrThomish/Planier/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it. Packages exist from version 0.3.0.
 
-1. Open the [releases](https://github.com/MrThomish/Planier/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it.
-2. Download `planier-0.2.0-linux-amd64` and `SHA256SUMS`, with the number of the version you chose.
-3. Copy both to each machine. In the folder where they are, check the file, install it, and ask for its version:
+### With a package
+
+For Debian, Ubuntu, AlmaLinux and Fedora. Download `SHA256SUMS` and the package of your system, and copy both to `/tmp` on each machine. The number of the version may differ from the one written here.
+
+On Debian and Ubuntu:
 
 ```sh
-sha256sum --check SHA256SUMS                                       # must answer: planier-0.2.0-linux-amd64: OK
-install -m 755 planier-0.2.0-linux-amd64 /usr/local/bin/planier    # copies it and makes it executable
-planier version                                                    # must answer: planier 0.2.0
+cd /tmp
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: planier_0.3.0_amd64.deb: OK
+apt install ./planier_0.3.0_amd64.deb             # the ./ matters: it says that this is a file
+planier version                                   # must answer: planier 0.3.0
 ```
 
-On AlmaLinux, `sudo planier` answers "command not found", because `sudo` leaves this folder out: write `/usr/local/bin/planier` in full.
+On AlmaLinux and Fedora:
 
-If the first command does not answer `OK`, the file is damaged or is not the published one: do not install it.
+```sh
+cd /tmp
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: planier-0.3.0-1.x86_64.rpm: OK
+dnf install ./planier-0.3.0-1.x86_64.rpm          # the ./ matters: it says that this is a file
+planier version                                   # must answer: planier 0.3.0
+```
 
-The example files named below are in the folder `packaging/`. Take them from the archive "Source code" of the same release.
+If the first answer is not `OK`, the file is damaged or is not the published one: do not install it. The packages are not signed yet: this check shows that the download is complete, not who made it. This is why `dnf` may say that it skipped the "OpenPGP checks".
+
+The package starts nothing. It creates:
+
+| What | Where |
+| --- | --- |
+| The program | `/usr/bin/planier` |
+| The user that runs it, without a password | `planier` |
+| The folder of the configuration, still empty | `/etc/planier` |
+| The folder of the accounts, used by the interface only | `/var/lib/planier` |
+| Two services, disabled: the interface and the agent | `planier` and `planier-agent` |
+| How long the log of sign-ins is kept: 180 days | `/etc/systemd/journald@planier.conf` |
+| Examples of configuration | `/usr/share/planier` |
+
+### Without a package
+
+For another Linux system with systemd. Download `planier-0.3.0-linux-amd64` and `SHA256SUMS`, and the archive "Source code", which holds the folder `packaging/`. In the folder where they are:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS                      # must answer: planier-0.3.0-linux-amd64: OK
+install -m 755 planier-0.3.0-linux-amd64 /usr/local/bin/planier    # copies it and makes it executable
+planier version                                                    # must answer: planier 0.3.0
+```
+
+Then create what the package would have created, from the folder of the source code:
+
+```sh
+useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
+install -d -m 750 -o root -g planier /etc/planier
+install -d -m 700 -o planier -g planier /var/lib/planier
+install -m 644 packaging/planier.service packaging/planier-agent.service /etc/systemd/system/
+install -m 644 packaging/journald@planier.conf /etc/systemd/
+install -d /usr/share/planier
+install -m 644 packaging/*.json /usr/share/planier/
+systemctl daemon-reload
+```
+
+If `sudo planier` answers "command not found", `sudo` leaves this folder out: write `/usr/local/bin/planier` in full.
 
 ### Or build it
 
-You need git and [Go](https://go.dev/dl/) 1.27. The first command copies the repository, the second one selects the version, and the last one writes the same two files in `dist/`:
+You need git, [Go](https://go.dev/dl/) 1.27, and the tools `dpkg-deb` and `rpmbuild`, which come with `apt install dpkg rpm` on Debian and Ubuntu. The first command copies the repository, the second one selects the version, and the last one writes the same files in `dist/`:
 
 ```sh
 git clone https://github.com/MrThomish/Planier.git && cd Planier
-git checkout v0.2.0
+git checkout v0.3.0
 sh scripts/build-release.sh final
 ```
 
-With the version of Go given in the notes of the release, the checksum is the same as the published one. To use exactly that one, write for example `GOTOOLCHAIN=go1.27.5` before `sh`.
+With the version of Go given in the notes of the release, the program has the same checksum as the published one. To use exactly that one, write for example `GOTOOLCHAIN=go1.27.5` before `sh`. The packages hold this very program. Their own checksum also depends on the version of `dpkg-deb` or `rpmbuild`.
 
 ## 2. Create the certificates
 
@@ -60,17 +105,22 @@ planier pki agent     -dir pki -name vpn  -hosts 192.0.2.20
 
 ## 3. On every machine
 
+After copying the files, let Planier read them, and nobody else:
+
 ```sh
-useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
-install -d -m 750 -o root -g planier /etc/planier
-# after copying the files:
 chown root:planier /etc/planier/*
 chmod 640 /etc/planier/*
 ```
 
 ## 4. Agents
 
-Copy `packaging/agent-dhcp.json` or `packaging/agent-vpn.json` to `/etc/planier/agent.json` and adapt it. Copy `packaging/planier-agent.service` to `/etc/systemd/system/`.
+Copy one of the two examples, then replace its addresses with yours:
+
+```sh
+cp /usr/share/planier/agent-dhcp.json /etc/planier/agent.json     # beside Kea
+cp /usr/share/planier/agent-vpn.json /etc/planier/agent.json      # beside OpenVPN
+nano /etc/planier/agent.json
+```
 
 The agent must be allowed to read the files of the service, and nothing else.
 
@@ -134,21 +184,20 @@ To remove this access: `pveum user delete planier@pve`, which also deletes the t
 
 ## 6. Interface
 
-Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Its section `privacy` fills in the page "Your data", which tells people who is responsible for their data. Except for private use at home, read [Personal data](privacy.md) before you open Planier to others.
+Copy `/usr/share/planier/planier.json` to `/etc/planier/planier.json` and adapt it. Its section `privacy` fills in the page "Your data", which tells people who is responsible for their data. Except for private use at home, read [Personal data](privacy.md) before you open Planier to others.
 
-Copy `packaging/planier.service` to `/etc/systemd/system/`, and `packaging/journald@planier.conf` to `/etc/systemd/`. The second file deletes the log of sign-ins after 180 days.
+The log of sign-ins is deleted after 180 days. To change this time, edit `/etc/systemd/journald@planier.conf`.
 
 ### The first administrator
 
 ```sh
 chown root:planier /etc/planier/planier.json && chmod 640 /etc/planier/planier.json
-install -d -m 700 -o planier -g planier /var/lib/planier       # the only folder that the interface writes to
 planier user init -config /etc/planier/planier.json            # creates the key and the account "admin"
 ```
 
-The last command asks for a password of at least 15 characters, then shows a QR code and the same key in letters: add one of them to an authenticator application, then type the code it shows. With a screen reader, add `-qr=false` to show the key only. Another name than `admin` can be given with `-name`.
+The second command asks for a password of at least 15 characters, then shows a QR code and the same key in letters: add one of them to an authenticator application, then type the code it shows. With a screen reader, add `-qr=false` to show the key only. Another name than `admin` can be given with `-name`.
 
-It also creates `/etc/planier/users.key`, which encrypts the e-mail addresses and the second factors in `/var/lib/planier/users.json`. Back up both files, **in two different places**: together they give access, and the accounts cannot be read without the key.
+It also creates `/etc/planier/users.key`, which encrypts the e-mail addresses and the second factors in `/var/lib/planier/users.json`, the only file that the interface writes. Back up both files, **in two different places**: together they give access, and the accounts cannot be read without the key.
 
 ### Start
 
@@ -212,19 +261,41 @@ Planier signs in to the mail server with a password, not with OAuth. Google only
 
 ## Update and go back
 
-Read the [changelog](../CHANGELOG.md) first: each version says what must be done when updating to it. Download and check the new program as in section 1, without installing it. Then keep the previous one next to it:
+Read the [changelog](../CHANGELOG.md) first: each version says what must be done when updating to it.
+
+### With a package
+
+Download and check the new package as in section 1, then install it over the previous one. Planier restarts if it was running. Your configuration, your accounts and the time you chose for the log do not change.
 
 ```sh
-planier version                                                    # the version in place
-cp -p /usr/local/bin/planier /usr/local/bin/planier.previous       # keeps it
-install -m 755 planier-0.2.0-linux-amd64 /usr/local/bin/planier    # puts the new one in place
-planier version                                                    # the new version
-systemctl restart planier-agent                                    # on the machine of the interface: planier
+planier version                              # the version in place
+apt install ./planier_0.3.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./planier-0.3.1-1.x86_64.rpm
+planier version                              # the new version
 ```
 
 Restarting the interface signs everyone out. The help page then shows its new version.
 
-To go back, put the previous program in place again and restart:
+To go back, install the previous package again. Keep its file for this:
+
+```sh
+apt install --allow-downgrades ./planier_0.3.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./planier-0.3.0-1.x86_64.rpm
+```
+
+To check later that the installed program is still the published one, compare the answer of `sha256sum /usr/bin/planier` with the checksum in the notes of the release.
+
+### Without a package
+
+Download and check the new program as in section 1, without installing it. Then keep the previous one next to it:
+
+```sh
+planier version                                                    # the version in place
+cp -p /usr/local/bin/planier /usr/local/bin/planier.previous       # keeps it
+install -m 755 planier-0.3.0-linux-amd64 /usr/local/bin/planier    # puts the new one in place
+planier version                                                    # the new version
+systemctl restart planier-agent                                    # on the machine of the interface: planier
+```
+
+The changelog says when the files of `packaging/` must be copied again. To go back:
 
 ```sh
 install -m 755 /usr/local/bin/planier.previous /usr/local/bin/planier
@@ -233,17 +304,57 @@ systemctl restart planier-agent                                    # on the mach
 
 Planier keeps no data but the accounts. When a version changes their file, its section below says how to go back.
 
-To check later that an installed program is still the published one, compare the answer of `sha256sum /usr/local/bin/planier` with the checksum in the notes of the release.
+### From a manual installation to the package
+
+For versions 0.1.0 and 0.2.0, or later ones installed without a package. Do this on each machine, in any order. Your configuration, your certificates, your accounts and the access you gave to the files of Kea or OpenVPN stay as they are.
+
+First install the package as in section 1. It says that the program installed by hand is still the one in use, and changes nothing. Then put that one aside, and use the package:
+
+```sh
+install -d -m 700 /root/planier-manual                                                     # to go back
+mv /usr/local/bin/planier* /etc/systemd/system/planier*.service /root/planier-manual/      # puts the manual files aside
+hash -r                                                                                    # makes this terminal forget where the old program was
+systemctl daemon-reload
+systemctl reenable planier-agent                                                           # on the machine of the interface: planier
+systemctl restart planier-agent                                                            # on the machine of the interface: planier
+planier version                                                                            # the version of the package
+systemctl status planier-agent --no-pager                                                  # must say "active (running)"
+```
+
+If you had changed a service file in `/etc/systemd/system/` itself, write your change again with `systemctl edit planier-agent`. What was already written with `systemctl edit` still applies.
+
+On the machine of the interface, coming from 0.1.0 or 0.2.0, go on with the next section.
+
+To go back, remove the package, then put the manual files in place again. The folder `/etc/planier` stays:
+
+```sh
+apt remove planier                                                                         # AlmaLinux, Fedora: dnf remove planier
+mv /root/planier-manual/planier*.service /etc/systemd/system/
+mv /root/planier-manual/planier* /usr/local/bin/
+hash -r
+systemctl daemon-reload
+systemctl enable --now planier-agent                                                       # on the machine of the interface: planier
+```
+
+Once you are sure to stay: `rm -r /root/planier-manual`
 
 ### From 0.2.0 to the next version: accounts
 
 The new program reads the files of version 0.2.0 as they are. Everyone keeps their password, their second factor and what they see. Until the steps below are done, accounts can be seen in the interface but not changed, and nobody is an administrator.
 
-Put the new program in place as above, on the machine of the interface. Then, before restarting:
+First put the new program in place on the machine of the interface, preferably [with the package](#from-a-manual-installation-to-the-package). **Without the package**, also replace the files of the service, which let the interface write its accounts and keep its log apart. If you had changed `planier.service`, add the lines `StateDirectory=planier` and `StateDirectoryMode=0700` to yours instead.
+
+```sh
+# only without the package, from the folder of the source code:
+install -d -m 700 -o planier -g planier /var/lib/planier
+install -m 644 packaging/planier.service /etc/systemd/system/
+install -m 644 packaging/journald@planier.conf /etc/systemd/
+```
+
+Then, with or without the package:
 
 ```sh
 cp -p /etc/planier/planier.json /etc/planier/planier.json.previous                               # to go back
-install -d -m 700 -o planier -g planier /var/lib/planier                                         # new folder for the accounts
 install -m 600 -o planier -g planier /etc/planier/users.json /var/lib/planier/users.json         # copies them there
 nano /etc/planier/planier.json                                                                   # see below
 ```
@@ -255,7 +366,7 @@ In the editor, replace the line `"users_file"` with these two:
   "users_key": "/etc/planier/users.key",
 ```
 
-Replace `/etc/systemd/system/planier.service` with the one in `packaging/`, which lets the interface write to this folder. If you had changed it, add the lines `StateDirectory=planier` and `StateDirectoryMode=0700` to yours instead. The new file also keeps the log apart: copy `packaging/journald@planier.conf` to `/etc/systemd/` with it, see [Personal data](privacy.md). Then:
+Save, then:
 
 ```sh
 planier user init -config /etc/planier/planier.json                              # creates the key and the account "admin"
@@ -266,23 +377,38 @@ systemctl restart planier
 
 Sign in with `admin` and give your usual account the role of administrator in **Administration**. Sign in with it, then block `admin`.
 
-Version 0.2.0 refuses the new files. To go back to it, put its configuration in place again with the previous program. Changes of accounts made since the update are then lost:
+Version 0.2.0 refuses the new files. To go back to it, first put its configuration in place again, then the previous program, as described above for the package or without it. Changes of accounts made since the update are then lost:
 
 ```sh
 cp -p /etc/planier/planier.json.previous /etc/planier/planier.json
-install -m 755 /usr/local/bin/planier.previous /usr/local/bin/planier
-systemctl restart planier
 ```
 
 Once you are sure to stay, delete the old accounts file. It holds the second factors in clear: `rm /etc/planier/users.json`
 
 ## Remove
 
+With the package, this stops the services and deletes the program. The configuration and the accounts stay:
+
+```sh
+apt remove planier          # AlmaLinux, Fedora: dnf remove planier
+```
+
+Without the package:
+
 ```sh
 systemctl disable --now planier-agent   # or planier
-rm -r /etc/planier /usr/local/bin/planier /etc/systemd/system/planier*
-rm -rf /var/lib/planier                 # the accounts, on the machine of the interface
-rm -f /etc/tmpfiles.d/10-planier-openvpn.conf /etc/systemd/journald@planier.conf
-rm -rf /var/log/journal/*.planier       # the log of sign-ins
+rm /usr/local/bin/planier* /etc/systemd/system/planier*.service
+rm -r /usr/share/planier
+```
+
+Then, in both cases, to delete the rest as well. This cannot be undone. If you created the authority on this machine, copy its folder elsewhere first:
+
+```sh
+rm -rf /etc/planier /etc/systemd/system/planier*.d     # configuration, certificates, access to the files of Kea
+rm -rf /var/lib/planier                                # the accounts, on the machine of the interface
+rm -rf /var/log/journal/*.planier                      # the log of sign-ins
+rm -f /etc/tmpfiles.d/10-planier-openvpn.conf /etc/systemd/journald@planier.conf*
 userdel planier
 ```
+
+On Debian and Ubuntu, `apt purge planier` deletes the accounts, their key and the log of sign-ins by itself, but leaves your configuration and your certificates.

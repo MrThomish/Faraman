@@ -1,12 +1,15 @@
 #!/bin/sh
 # Runs systemd-test.sh in a real virtual machine, made from the official image
-# of a system, then restarts that machine and checks again. Unlike a container,
+# of a system, then restarts that machine, checks again, updates to a later
+# package, goes back and removes everything. Unlike a container,
 # it has its own kernel, and SELinux where the system enables it.
 # Needs KVM, qemu-system-x86, qemu-utils, cloud-image-utils and an SSH client.
-# Usage: scripts/vm-test.sh debian-13|almalinux-10 PATH_TO_PLANIER
+# Usage: scripts/vm-test.sh debian-13|almalinux-10 PACKAGE LATER_PACKAGE
 set -eu
 repository=$(realpath "$(dirname "$0")/..")
-planier=$(realpath "$2")
+package=$(realpath "$2")
+later=$(realpath "$3")
+type=${package##*.}
 case "$1" in
   debian-13)
     url=https://cloud.debian.org/images/cloud/trixie/latest
@@ -63,10 +66,13 @@ started() {
 started none
 vm sudo cloud-init status --wait > /dev/null || true
 tar -C "$repository" -cf - packaging scripts | vm tar -xf -
-vm "cat > planier" < "$planier"
-vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install planier
+vm "cat > first.$type" < "$package"
+vm "cat > later.$type" < "$later"
+vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install "first.$type"
 
 echo "== restart"
 vm sudo systemctl reboot || true
 started "$boot"
 vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh restarted
+vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh update "later.$type" "first.$type"
+vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh remove
