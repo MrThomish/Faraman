@@ -1,14 +1,39 @@
+{{define "trash"}}<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2 4h12M6 4V2h4v2M3.5 4l.8 10h7.4l.8-10M6.5 7v4.5M9.5 7v4.5"/></svg>{{end}}
+
+{{define "handle"}}{{$p := .page}}{{with .block}}<details class="handle"{{if or (eq .Focus "before") (eq .Focus "after")}} open{{end}}>
+    <summary title="{{$p.T "arrange.handle" "name" .Label}}"{{if eq .Focus "handle"}} autofocus aria-describedby="notice"{{end}}><svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true" focusable="false"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="9" r="1.7"/><circle cx="9" cy="9" r="1.7"/><circle cx="3" cy="15" r="1.7"/><circle cx="9" cy="15" r="1.7"/></svg><span class="hidden">{{$p.T "arrange.handle" "name" .Label}}</span></summary>
+    <form method="post" action="/layout" class="menu-panel"><input type="hidden" name="block" value="{{.ID}}">
+      <button name="do" value="before"{{if .First}} disabled{{end}}{{if eq .Focus "before"}} autofocus aria-describedby="notice"{{end}}>{{$p.T "arrange.before"}}</button>
+      <button name="do" value="after"{{if .Last}} disabled{{end}}{{if eq .Focus "after"}} autofocus aria-describedby="notice"{{end}}>{{$p.T "arrange.after"}}</button>
+      <button name="do" value="remove">{{template "trash"}} {{$p.T "arrange.remove"}}</button></form></details>{{end}}{{end}}
+
 {{define "content"}}{{$p := .}}{{with .Body}}
 <div class="heading"><h1>{{$p.T "overview.title"}}</h1>
-  <p class="actions">{{if not .Nothing}}<a class="button" href="/customize">{{$p.T "overview.customize"}}</a> {{end}}<a class="button" href="/">{{$p.T "refresh"}}</a></p></div>
+  <div class="actions">{{if not .Nothing}}<details class="add">
+    <summary class="button">{{$p.T "arrange.add"}}</summary>
+    <div class="menu-panel">
+      {{if .Add}}<p>{{$p.T "arrange.add.text" "n" .Rows}}</p>
+      <form method="post" action="/layout"><input type="hidden" name="do" value="add">
+      {{range .Add}}{{$g := .}}<h2>{{.Name}}</h2>
+      <ul>{{range .Blocks}}<li><button name="block" value="{{.ID}}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 2v12M2 8h12"/></svg>
+        <span><span{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</span>{{with .Document}} <span class="of">{{.}}</span>{{end}}<span class="hidden"> – {{$g.Name}}</span></span></button></li>{{end}}</ul>
+      {{end}}</form>
+      {{else}}<p>{{$p.T "arrange.add.none"}}</p>{{end}}
+      {{if .Moved}}<form method="post" action="/layout" class="reset"><button class="button plain" name="do" value="reset">{{$p.T "arrange.reset"}}</button></form>{{end}}
+    </div></details>{{end}}
+    <a class="button" href="/">{{$p.T "refresh"}}</a></div></div>
+{{with .Notice}}<div class="notice{{if .Bad}} bad{{end}}"><p role="{{if .Bad}}alert{{else}}status{{end}}" id="notice">{{if .Bad}}{{template "tone" "bad"}}{{else}}{{template "tone" "good"}}{{end}} {{.Text}}</p>
+  {{with .Undo}}<form method="post" action="/layout"><input type="hidden" name="block" value="{{.}}"><input type="hidden" name="to" value="{{$.Body.Notice.UndoAt}}">
+  <button class="button plain" name="do" value="add" autofocus aria-describedby="notice">{{$p.T "arrange.undo"}}</button></form>{{end}}</div>{{end}}
 {{if .Nothing}}<p class="nothing">{{$p.T "overview.no-source"}}</p>{{else}}
 <p class="summary">{{if .Good}}{{template "tone" "good"}}{{else}}{{template "tone" "warning"}}{{end}} {{.Summary}}</p>
 {{with .Unseen}}<p class="warn">{{template "tone" "warning"}} <span>{{$p.T "overview.unseen" "list" .}}</span></p>{{end}}
 {{if .Blocks}}<div class="sources">
 {{range $i, $b := .Blocks}}
 {{with $b.Service}}
-<section class="source" aria-labelledby="b-{{$i}}">
+<section class="source" aria-labelledby="b-{{$i}}" data-block="{{$b.ID}}">
   <h2 id="b-{{$i}}">{{.Name}}</h2>
+  {{template "handle" (dict "page" $p "block" $b)}}
   {{with .Agent}}{{if .Differs}}<p class="agent">{{template "tone" "warning"}} <span>{{.Text}}</span></p>{{else}}<p class="service">{{.Text}}</p>{{end}}{{end}}
   {{with .Health}}{{template "health" (dict "page" $p "health" .)}}{{end}}
   {{range .Documents}}
@@ -20,8 +45,9 @@
 </section>
 {{end}}
 {{with $b.Table}}
-<section class="source wide" aria-labelledby="b-{{$i}}">
+<section class="source wide" aria-labelledby="b-{{$i}}" data-block="{{$b.ID}}">
   <h2 id="b-{{$i}}"><span{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</span> <span class="of">{{.Source}}</span></h2>
+  {{template "handle" (dict "page" $p "block" $b)}}
   {{template "health" (dict "page" $p "health" .Health)}}
   {{if .Missing}}<p>{{$p.T "overview.missing"}}</p>
   {{else}}
@@ -34,6 +60,7 @@
 {{end}}
 {{end}}
 </div>
+<p class="bin" id="bin" aria-hidden="true" hidden>{{template "trash"}} {{$p.T "arrange.remove"}}</p>
 {{else}}<p class="nothing">{{$p.T "overview.none"}}</p>{{end}}
 {{end}}
 {{if .Demo}}

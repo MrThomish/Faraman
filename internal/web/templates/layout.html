@@ -7,6 +7,8 @@
 <link rel="icon" href="/static/icon.svg?v={{.Assets}}" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css?v={{.Assets}}">
 <script src="/static/app.js?v={{.Assets}}" defer></script>
+{{- if and .Home .User}}
+<script src="/static/overview.js?v={{.Assets}}" defer></script>{{end}}
 </head>
 <body{{if .User}} data-stale="{{.StaleMS}}"{{end}}>
 <a class="skip" href="#content">{{.T "skip"}}</a>
