@@ -99,7 +99,7 @@ func (s *site) has(body string, texts ...string) {
 
 func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
 	s := open(t)
-	for _, path := range []string{"/", "/customize", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything", "/account", "/account/password", "/admin/users", "/admin/sessions", "/admin/new-user"} {
+	for _, path := range []string{"/", "/layout", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything", "/account", "/account/password", "/admin/users", "/admin/sessions", "/admin/new-user"} {
 		resp, body := s.send("GET", path, nil)
 		if resp.Request.URL.Path != "/login" {
 			t.Errorf("%s leads to %s", path, resp.Request.URL.Path)
@@ -298,7 +298,7 @@ func TestExportIsWrittenInTheLog(t *testing.T) {
 
 func TestForeignRequestsAreRefused(t *testing.T) {
 	s := open(t).signIn()
-	for _, path := range []string{"/logout", "/display", "/customize", "/demo", "/login"} {
+	for _, path := range []string{"/logout", "/display", "/layout", "/demo", "/login"} {
 		resp, _ := s.send("POST", path, url.Values{}, "Sec-Fetch-Site", "cross-site")
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s: %d", path, resp.StatusCode)

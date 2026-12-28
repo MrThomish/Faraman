@@ -1,8 +1,8 @@
 // Package web serves the interface.
 //
 // Pages are plain HTML made by the server. Everything works without
-// JavaScript: the only script tells the reader that a page is getting old, and
-// remembers which lists of the menu are unfolded.
+// JavaScript: scripts only tell the reader that a page is getting old, remember
+// which lists of the menu are unfolded, and drag the blocks of the overview.
 package web
 
 import (
@@ -75,7 +75,7 @@ type Server struct {
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
 	s.jobs = make(chan func(context.Context), maxWaiting)
-	for _, name := range []string{"overview", "customize", "view", "search", "login", "display", "help", "privacy", "message",
+	for _, name := range []string{"overview", "view", "search", "login", "display", "help", "privacy", "message",
 		"accounts", "account", "form", "link", "forgot"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
@@ -89,7 +89,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		return nil, err
 	}
 	sum := sha256.New()
-	for _, name := range []string{"style.css", "app.js", "icon.svg"} {
+	for _, name := range []string{"style.css", "app.js", "overview.js", "icon.svg"} {
 		b, err := fs.ReadFile(static, name)
 		if err != nil {
 			return nil, err
@@ -100,8 +100,7 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	private := http.NewServeMux()
 	private.HandleFunc("GET /{$}", s.overview)
-	private.HandleFunc("GET /customize", s.customize)
-	private.HandleFunc("POST /customize", s.saveCustomize)
+	private.HandleFunc("POST /layout", s.arrange)
 	private.HandleFunc("GET /s/{source}/{doc}/{view}", s.view)
 	private.HandleFunc("GET /s/{source}/{doc}/{view}/csv", s.csv)
 	private.HandleFunc("GET /search", s.search)
@@ -282,7 +281,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 		Theme: oneOf(pref(r, "theme"), themes), Size: oneOf(pref(r, "size"), sizes), Spacing: oneOf(pref(r, "spacing"), spacings),
 		Path: r.URL.RequestURI(), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
 	}
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet || p.Home {
 		p.Path = "/"
 	}
 	stale := max(2*time.Minute, 2*s.Refresh).Round(time.Minute)
@@ -558,13 +557,20 @@ type overviewPage struct {
 	Blocks  []overviewBlock
 	// Unseen names the services in trouble that the reader removed.
 	Unseen string
+	Notice *notice
+	Add    []addGroup
+	Rows   int  // of a table that would be added
+	Moved  bool // the reader changed the original view
 	Demo   []demoSource
 }
 
 // overviewBlock is a service or the beginning of a table.
 type overviewBlock struct {
-	Service *overviewSource
-	Table   *overviewTable
+	ID, Label   string
+	First, Last bool
+	Focus       string // "handle", "before", "after" or nothing
+	Service     *overviewSource
+	Table       *overviewTable
 }
 
 type overviewSource struct {
@@ -634,13 +640,24 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 			p.Demo = append(p.Demo, ds)
 		}
 	}
-	for _, id := range y.Shown {
-		if b := locate(id, states); b.isTable() {
-			p.Blocks = append(p.Blocks, overviewBlock{Table: l.overviewTable(b)})
-		} else {
-			p.Blocks = append(p.Blocks, overviewBlock{Service: services[id]})
+	q := r.URL.Query()
+	last := len(y.Shown) - 1
+	for i, id := range y.Shown {
+		b := locate(id, states)
+		o := overviewBlock{ID: id, Label: l.label(b), First: i == 0, Last: i == last}
+		if q.Get("block") == id {
+			o.Focus = focus(q.Get("did"), i, last)
 		}
+		if b.isTable() {
+			o.Table = l.overviewTable(b)
+		} else {
+			o.Service = services[id]
+		}
+		p.Blocks = append(p.Blocks, o)
 	}
+	p.Notice = l.notice(q, y, states)
+	p.Add, p.Rows = l.missing(y, states), excerptRows
+	p.Moved = y.String() != parseLayout("", states).String()
 	p.Unseen = strings.Join(unseen, ", ")
 	p.Good = bad == 0
 	p.Summary = l.T("overview.all", "n", len(states))

@@ -101,7 +101,7 @@ func TestAUserSeesOnlyTheirSources(t *testing.T) {
 	s := open(t).as("guest")
 	home := s.get("/")
 	s.has(home, "VPN-DEMO", "La source répond")
-	for _, path := range []string{"/", "/search?q=alice", "/search?q=nas", "/s/vpn/vpn/sessions", "/customize", "/account", "/help", "/display", "/missing"} {
+	for _, path := range []string{"/", "/search?q=alice", "/search?q=nas", "/s/vpn/vpn/sessions", "/account", "/help", "/display", "/missing"} {
 		_, body := s.send("GET", path, nil)
 		s.lacks(body, "DHCP-DEMO", "PVE-DEMO", "10.77.10.", "Administration", "/admin/")
 	}
@@ -114,10 +114,12 @@ func TestAUserSeesOnlyTheirSources(t *testing.T) {
 		}
 	}
 	// Nor can a layout of the overview reach the others, chosen or made up.
-	_, body := s.send("POST", "/customize", url.Values{"choose": {"yes"}, "block": {"dhcp", "dhcp/dhcp/leases", "vpn"}})
-	s.lacks(body, "dhcp")
-	for _, path := range []string{"/", "/customize"} {
-		_, body = s.send("GET", path, nil, "Cookie", "planier-overview=dhcp.dhcp/dhcp/leases.pve/pve/guests")
+	for _, block := range []string{"dhcp", "dhcp/dhcp/leases"} {
+		_, body := s.send("POST", "/layout", url.Values{"do": {"add"}, "block": {block}})
+		s.lacks(body, "dhcp")
+	}
+	for _, path := range []string{"/", "/?did=add&block=dhcp", "/?did=remove&block=dhcp&at=0"} {
+		_, body := s.send("GET", path, nil, "Cookie", "planier-overview=dhcp.dhcp/dhcp/leases.pve/pve/guests")
 		s.has(body, "VPN-DEMO")
 		s.lacks(body, "dhcp", "10.77.10.", "pve")
 	}

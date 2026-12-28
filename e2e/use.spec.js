@@ -9,6 +9,8 @@ test("everything can be done with the keyboard", async ({ browser, site, session
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(page.locator(".heading .add summary")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.locator(".heading a").first()).toBeFocused();
 
   // Search, open the table, sort it, scroll it.
@@ -70,41 +72,143 @@ test("services fold and unfold in the menu, and stay so", async ({ browser, site
   await context.close();
 });
 
-test("the overview is customised with the keyboard, without JavaScript", async ({ browser, site, session }) => {
-  const context = await browser.newContext({ storageState: session, javaScriptEnabled: false, locale: "fr-FR" });
+const titles = (page) => page.locator(".sources h2").allInnerTexts();
+const handle = (page, name) => page.locator(".handle summary", { hasText: `Déplacer ou supprimer ${name}` });
+
+for (const javaScriptEnabled of [true, false]) {
+  test(`the overview is arranged with the keyboard, JavaScript ${javaScriptEnabled ? "on" : "off"}`, async ({ browser, site, session }) => {
+    const context = await browser.newContext({ storageState: session, javaScriptEnabled, locale: "fr-FR" });
+    const page = await context.newPage();
+    await page.goto(site + "/");
+    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
+
+    // Add a table. The focus goes to it.
+    await page.locator(".add summary").press("Enter");
+    await page.getByRole("button", { name: "Sessions – VPN-DEMO" }).press("Enter");
+    await expect(page.locator("#notice")).toContainText("Sessions (VPN-DEMO) a été ajouté, en position 4 sur 4");
+    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO", "Sessions VPN-DEMO"]);
+    await expect(handle(page, "Sessions (VPN-DEMO)")).toBeFocused();
+    await expect(handle(page, "Sessions (VPN-DEMO)")).toBeInViewport();
+
+    // Move it. The menu stays open on the same button, so that the same key
+    // goes further, then on the only button that still works.
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("region", { name: "Sessions VPN-DEMO" }).first();
+    const before = menu.getByRole("button", { name: "Déplacer avant" });
+    await before.press("Enter");
+    await expect(page.locator("#notice")).toContainText("position 3 sur 4");
+    await expect(before).toBeFocused();
+    await expect(before).toHaveAccessibleDescription(/position 3 sur 4/);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#notice")).toContainText("position 2 sur 4");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#notice")).toContainText("position 1 sur 4");
+    await expect(before).toBeDisabled();
+    await expect(menu.getByRole("button", { name: "Déplacer après" })).toBeFocused();
+
+    // Remove another one, and undo it with the key that comes next.
+    await handle(page, "VPN-DEMO").nth(0).press("Enter");
+    await page.getByRole("region", { name: "VPN-DEMO", exact: true }).getByRole("button", { name: "Supprimer de la page" }).press("Enter");
+    await expect(page.locator("#notice")).toContainText("VPN-DEMO a été supprimé de cette page");
+    expect(await titles(page)).toEqual(["Sessions VPN-DEMO", "DHCP-DEMO", "PVE-DEMO"]);
+    await expect(page.getByRole("button", { name: "Annuler" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#notice")).toContainText("VPN-DEMO a été ajouté, en position 3 sur 4");
+
+    await page.locator(".add summary").press("Enter");
+    await page.getByRole("button", { name: "Rétablir la vue d’origine" }).press("Enter");
+    await expect(page.locator("#notice")).toContainText("rétablie");
+    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
+    await context.close();
+  });
+}
+
+test("blocks are dragged to another place and to the bin", async ({ browser, site, session }) => {
+  const context = await browser.newContext({ storageState: session, locale: "fr-FR", viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
-  const titles = () => page.locator(".sources h2").allInnerTexts();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(site + "/");
-  expect(await titles()).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
+  const block = (name) => page.locator(".sources > section").filter({ has: page.locator("h2", { hasText: new RegExp(`^${name}`) }) });
+  const centre = async (locator) => {
+    const b = await locator.boundingBox();
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  const grab = async (name) => {
+    await handle(page, name).first().scrollIntoViewIfNeeded();
+    await page.mouse.move(...(await centre(handle(page, name).first())));
+    await page.mouse.down();
+  };
 
-  // Choose the blocks.
-  await page.getByRole("link", { name: "Personnaliser" }).press("Enter");
-  await page.getByRole("group", { name: "VPN-DEMO" }).getByLabel("Sessions").press("Space");
-  await page.getByRole("group", { name: "PVE-DEMO" }).getByLabel("État du service").press("Space");
-  await page.getByRole("button", { name: "Enregistrer" }).press("Enter");
-  await expect(page.getByRole("status").filter({ hasText: "Vos choix sont enregistrés" })).toBeVisible();
+  // To the right half of the second block: it comes after it.
+  await expect(page.locator("#bin")).toBeHidden();
+  await grab("DHCP-DEMO");
+  const [x, y] = await centre(block("VPN-DEMO"));
+  await page.mouse.move(x + 40, y, { steps: 8 });
+  await expect(page.locator("#bin")).toBeVisible();
+  await expect(page.locator(".ghost")).toHaveCount(1);
+  await expect(block("VPN-DEMO")).toHaveClass(/drop after beside/);
+  await page.mouse.up();
+  await expect(page.locator("#notice")).toContainText("DHCP-DEMO est maintenant en position 2 sur 3");
+  expect(await titles(page)).toEqual(["VPN-DEMO", "DHCP-DEMO", "PVE-DEMO"]);
+  await expect(page).toHaveURL(site + "/");
+  await expect(page.locator("#bin")).toBeHidden();
 
-  // Move the table to the first place. The focus follows it, so that the same
-  // key can be pressed again, then goes to the only button that still works.
-  const up = page.getByRole("button", { name: "Monter – Sessions, VPN-DEMO" });
-  await up.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#moved")).toContainText("position 2 sur 3");
-  await expect(up).toBeFocused();
-  await expect(up).toHaveAccessibleDescription(/position 2 sur 3/);
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#moved")).toContainText("position 1 sur 3");
-  await expect(up).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Descendre – Sessions, VPN-DEMO" })).toBeFocused();
+  // Escape gives up, and so does coming back to the same place.
+  await grab("DHCP-DEMO");
+  await page.mouse.move(400, 400, { steps: 4 });
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".ghost")).toHaveCount(0);
+  await page.mouse.up();
+  await grab("DHCP-DEMO");
+  const [hx, hy] = await centre(handle(page, "DHCP-DEMO"));
+  await page.mouse.move(hx - 60, hy + 30, { steps: 4 });
+  await page.mouse.move(hx, hy, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator(".handle[open]")).toHaveCount(0);
+  expect(await titles(page)).toEqual(["VPN-DEMO", "DHCP-DEMO", "PVE-DEMO"]);
 
-  await page.getByRole("link", { name: "Revenir à la vue d’ensemble" }).press("Enter");
-  expect(await titles()).toEqual(["Sessions VPN-DEMO", "DHCP-DEMO", "VPN-DEMO"]);
-  await expect(page.getByRole("region", { name: "Sessions VPN-DEMO" }).first()).toContainText("phone-bob");
+  // A click opens the menu, a click elsewhere or Escape closes it.
+  await handle(page, "DHCP-DEMO").click();
+  await expect(page.locator(".handle[open]")).toHaveCount(1);
+  await page.locator("h1").click();
+  await expect(page.locator(".handle[open]")).toHaveCount(0);
+  await page.locator(".add summary").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".add[open]")).toHaveCount(0);
+  await expect(page.locator(".add summary")).toBeFocused();
 
-  await page.goto(site + "/customize");
-  await page.getByRole("button", { name: "Rétablir la vue d’origine" }).press("Enter");
+  // To the bin.
+  await grab("VPN-DEMO");
+  await page.mouse.move(600, 500, { steps: 4 });
+  await page.mouse.move(...(await centre(page.locator("#bin"))), { steps: 4 });
+  await expect(page.locator("#bin")).toHaveClass(/over/);
+  await page.mouse.up();
+  await expect(page.locator("#notice")).toContainText("VPN-DEMO a été supprimé de cette page");
+  expect(await titles(page)).toEqual(["DHCP-DEMO", "PVE-DEMO"]);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(page.locator("#notice")).toContainText("VPN-DEMO a été ajouté, en position 1 sur 3");
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("a finger drags a block on a phone, and the page follows", async ({ browser, site, session }) => {
+  const context = await browser.newContext({ storageState: session, locale: "fr-FR", viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
   await page.goto(site + "/");
-  expect(await titles()).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
+  await handle(page, "DHCP-DEMO").scrollIntoViewIfNeeded();
+  const b = await handle(page, "DHCP-DEMO").boundingBox();
+  const client = await context.newCDPSession(page);
+  const touch = (type, x, y) => client.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  await touch("touchStart", b.x + 20, b.y + 20);
+  await touch("touchMove", b.x, b.y + 60);
+  await expect(page.locator(".ghost")).toHaveCount(1);
+  // Held near the bottom, beside the bin, the page goes on to its end.
+  await touch("touchMove", 6, 690);
+  await expect(page.locator("#demo-title")).toBeInViewport({ timeout: 10_000 });
+  await touch("touchEnd");
+  await expect(page.locator("#notice")).toContainText("DHCP-DEMO est maintenant en position 3 sur 3");
   await context.close();
 });
 

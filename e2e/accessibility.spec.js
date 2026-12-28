@@ -8,7 +8,7 @@ const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
   "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network", "/search?q=nas", "/search?q=alice", "/search?q=x",
-  "/customize?saved", "/customize?full", "/customize?down=dhcp", "/display?saved", "/help", "/privacy", "/forgot", "/forgot?sent", "/missing",
+  "/?did=full", "/?did=remove&block=dhcp/dhcp/leases&at=1", "/?did=before&block=vpn", "/display?saved", "/help", "/privacy", "/forgot", "/forgot?sent", "/missing",
   "/account", "/account/password", "/account/code", "/account/email",
   "/admin/users", "/admin/users?done=saved", "/admin/groups", "/admin/sessions", "/admin/new-user", "/admin/new-group",
   "/admin/users/demo", "/admin/users/guest", "/admin/users/guest/edit", "/admin/users/guest/block", "/admin/users/guest/reset",
@@ -48,9 +48,14 @@ for (const colorScheme of ["light", "dark"]) {
     for (const layout of layouts) {
       await test.step(layout, async () => {
         await choose(context, site, layout);
-        for (const path of ["/", "/customize"]) {
-          await page.goto(site + path);
+        await page.goto(site + "/");
+        await check(page);
+        // Each menu is checked open, one at a time.
+        const menus = await page.locator(".add summary, .handle summary").all();
+        for (const menu of menus) {
+          await menu.click();
           await check(page);
+          await page.keyboard.press("Escape");
         }
       });
     }
@@ -113,7 +118,8 @@ test("pages fit a narrow screen and very large text", async ({ browser, site, se
     };
     for (const path of pages) await fits(path, path);
     await choose(context, site, layouts[0]);
-    for (const path of ["/", "/customize"]) await fits(path, "customised " + path);
+    await fits("/", "arranged overview");
+    await context.clearCookies({ name: "planier-overview" });
   }
   await context.close();
 });
