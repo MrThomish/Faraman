@@ -46,6 +46,8 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 - **Asked again before a change.** Changing an account needs the password and a new code, then nothing more for 10 minutes. The session gets a new token at that moment. This follows the advice of OWASP on [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [second factors](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 - **Passwords.** 12 characters at least, 15 for an administrator, with three kinds of characters under 20. Long sentences are welcome. The lengths follow the [ANSSI guide](https://messervices.cyber.gouv.fr/guides/recommandations-relatives-lauthentification-multifacteur-et-aux-mots-de-passe). The name of the account, sequences and repetitions do not count.
 - **Encryption.** E-mail addresses and second factors are encrypted with AES-256-GCM, each value being tied to its account. The key is in a file of its own that the interface can read but not change.
+- **Lost access, by e-mail.** This is an option, for those who have a mail server. A link replaces one factor and always asks for the other: reading the mailbox of someone does not open Planier. Both this rule and a notice after each change follow [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html), section 4.2. Who lost both asks an administrator.
+- **Asking changes nothing.** The current password and second factor work until the link is used, within one hour. The page gives the same answer for any name, before it looks for the account, and the address in links comes from the configuration, not from the request. This follows OWASP on [forgotten passwords](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 - **A trace of each change.** The system log says who changed which account, from which address. It never holds an e-mail address, a link, or what was typed in a sign-in that failed.
 
 ## Personal data
@@ -88,6 +90,9 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. It does not suffice to change an account, and an administrator can end it. |
 | The accounts file leaks, for example in a backup | Passwords are hashed, second factors and e-mail addresses are encrypted. The key is not in the same folder. |
 | An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
+| Someone reads the mailbox of an account | A link sent by e-mail also asks for the other factor. Each change is announced to the address in place before it. |
+| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address. Existing or not, a name gets the same answer. |
+| The mail server is listened to or imitated | TLS is mandatory and the certificate is checked, unless the server is on the same machine. The password of the mailbox is in a file of its own and is never sent without TLS. |
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
 | Someone takes data away as a file | Each table saved as CSV is written in the log, with the account and the IP address. |
@@ -98,6 +103,7 @@ Known limits:
 - Who can read both the accounts file and its key, as the interface does, can compute the codes of everyone.
 - The minimum length of a password is checked when it is chosen. An account that becomes administrator later keeps a password that may be shorter than 15 characters.
 - Planier cannot know that a phone was lost. The first administrator is let in again when the others are blocked, removed or reset, not when they cannot find their phone: `planier user init` is the way back.
-- Planier sends no e-mail. A link has to be sent by another means.
+- The link of a new account is not sent by e-mail: it would open the account alone. An administrator hands it over by another means.
+- Messages are not kept: those that wait when the interface stops, or that the mail server refuses, are lost. The log says so for refused ones.
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
 - An expired certificate is reported only once it has expired.

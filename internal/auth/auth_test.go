@@ -689,3 +689,129 @@ func TestOwnEmail(t *testing.T) {
 	}
 	f.must(f.SetOwnEmail(token, ""))
 }
+
+func TestRecover(t *testing.T) {
+	f := setup(t)
+	f.must(f.users.Change(func(a *Accounts) error {
+		a.User("bob").Email = "bob@example.org"
+		return nil
+	}))
+	session := f.in("bob")
+	for _, name := range []string{"admin", "nobody", ""} { // no address, or no account
+		if token, _, ok, err := f.Recover(name, LostPassword); token != "" || ok || err != nil {
+			t.Errorf("%q: a link was made: %v", name, err)
+		}
+	}
+	ask := func(lost Lost) string {
+		t.Helper()
+		token, email, ok, err := f.Recover("bob", lost)
+		if !ok || err != nil || email != "bob@example.org" {
+			t.Fatalf("%v, %v, %q", ok, err, email)
+		}
+		return token
+	}
+	first := ask(LostPassword)
+	token := ask(LostPassword)
+	if f.who(session) != "bob" {
+		t.Error("asking for a link ends the sessions")
+	}
+	f.in("bob") // the password still works
+	if _, err := f.Linked(first); !errors.Is(err, BadLink) {
+		t.Error("the previous link still works")
+	}
+	if raw, _ := os.ReadFile(f.path); strings.Contains(string(raw), token) {
+		t.Error("the link is in the file")
+	}
+	u, err := f.Linked(token)
+	if err != nil || u.Password != "" || u.TOTP == "" {
+		t.Fatalf("%v: %+v", err, u)
+	}
+	if all, _ := f.Accounts(); !all.User("bob").Ready() || all.User("bob").Link != nil {
+		t.Fatal("reading the link changes the account")
+	}
+	// The other factor is required, and a wrong one uses nothing up.
+	f.later()
+	if _, why, err := f.UseLink(token, "Tr0uble in Paris", "", "000000", "a"); why != Wrong || err != nil {
+		t.Errorf("without the code: %q, %v", why, err)
+	}
+	if _, why, err := f.UseLink(token, "Tr0uble in Paris", "", f.code("bob"), "a"); why != Accepted || err != nil {
+		t.Fatalf("%q, %v", why, err)
+	}
+	if f.who(session) != "" {
+		t.Error("a session opened with the lost password goes on")
+	}
+	if _, err := f.Linked(token); !errors.Is(err, BadLink) {
+		t.Error("the link works twice")
+	}
+	f.later()
+	if _, why := f.SignIn("bob", "Tr0uble in Paris", f.code("bob"), "a", false); why != Accepted {
+		t.Errorf("new password: %q", why)
+	}
+
+	// A lost second factor needs the password.
+	token = ask(LostCode)
+	secret := NewSecret()
+	f.later()
+	code, _ := Code(secret, f.clock)
+	if _, why, _ := f.UseLink(token, password, secret, code, "a"); why != Wrong {
+		t.Errorf("with the previous password: %q", why)
+	}
+	f.later()
+	code, _ = Code(secret, f.clock)
+	if _, why, err := f.UseLink(token, "Tr0uble in Paris", secret, code, "a"); why != Accepted {
+		t.Fatalf("%q, %v", why, err)
+	}
+	f.secrets["bob"] = secret
+
+	// What ends a link that was not used.
+	for name, change := range map[string]func(){
+		"an hour":         func() { f.clock = f.clock.Add(RecoveryLife) },
+		"another address": func() { f.must(f.Update("alice", "bob", RoleUser, nil, "robert@example.org")) },
+		"a block":         func() { f.must(f.Block("alice", "bob", true)) },
+		"a reset":         func() { _, err := f.Reset("alice", "bob", true, false); f.must(err) },
+		"the terminal":    func() { f.must(f.users.Set("bob", HashPassword(password), secret, nil)) },
+		"a removal":       func() { f.must(f.Remove("alice", "bob")) },
+	} {
+		f.must(f.users.Change(func(a *Accounts) error {
+			if a.User("bob") == nil {
+				a.Users = append(a.Users, User{Name: "bob", Role: RoleUser})
+			}
+			u := a.User("bob")
+			*u = User{Name: "bob", Role: RoleUser, Email: "bob@example.org", Password: HashPassword(password), TOTP: secret}
+			return nil
+		}))
+		token = ask(LostPassword)
+		change()
+		if _, err := f.Linked(token); !errors.Is(err, BadLink) {
+			t.Errorf("%s: the link still works", name)
+		}
+	}
+	_ = f.Remove("alice", "bob")
+	if _, _, ok, _ := f.Recover("bob", LostCode); ok {
+		t.Error("a link for an account that is gone")
+	}
+}
+
+func TestMessagesAreLimited(t *testing.T) {
+	f := setup(t)
+	for i := range asksPerAccount + 1 { // the same for a name that does not exist
+		for _, name := range []string{"bob", "nobody"} {
+			if ok := f.MayAsk(name, "192.0.2."+string(rune('1'+i))); ok != (i < asksPerAccount) {
+				t.Errorf("%s, request %d: %v", name, i+1, ok)
+			}
+		}
+	}
+	for i := range asksPerAddress + 1 {
+		if ok := f.MayAsk("name"+string(rune('a'+i)), "192.0.2.99"); ok != (i < asksPerAddress) {
+			t.Errorf("from one address, request %d: %v", i+1, ok)
+		}
+	}
+	f.clock = f.clock.Add(time.Hour + time.Second)
+	f.forget()
+	if len(f.asks) != 0 {
+		t.Errorf("%d requests remembered", len(f.asks))
+	}
+	if !f.MayAsk("bob", "192.0.2.99") {
+		t.Error("the limit never ends")
+	}
+}

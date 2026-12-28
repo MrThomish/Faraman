@@ -39,6 +39,9 @@ type Demo interface {
 	// Accounts returns the made-up accounts that can sign in: the name, the
 	// password when it is known, and the current code.
 	Accounts() [][3]string
+	// Messages returns the last e-mails, which are not sent: the address, the
+	// subject and the text of each, the most recent first.
+	Messages() [][3]string
 	// Situations returns the possible situations of a source and the current one.
 	Situations(source string) (all []string, current string)
 	// Apply changes the situation of a source.
@@ -57,6 +60,12 @@ type Server struct {
 	// without HTTPS.
 	Insecure bool
 	Demo     Demo
+	// Mail is nil when there is no mail server. MailURL is then not used.
+	Mail    Mailer
+	MailURL string // address of Planier, without a final slash
+	Support string // whom to ask for help, may be empty
+
+	jobs chan func(context.Context)
 
 	pages  map[string]*template.Template
 	assets string // changes with the content of the static files
@@ -65,8 +74,9 @@ type Server struct {
 // Handler builds the HTTP handler.
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
+	s.jobs = make(chan func(context.Context), maxWaiting)
 	for _, name := range []string{"overview", "customize", "view", "search", "login", "display", "help", "privacy", "message",
-		"accounts", "account", "form", "link"} {
+		"accounts", "account", "form", "link", "forgot"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
 		if err != nil {
@@ -117,6 +127,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /login", s.signIn)
 	mux.HandleFunc("GET /access", s.access)
 	mux.HandleFunc("POST /access", s.useAccess)
+	mux.HandleFunc("GET /forgot", s.forgot)
+	mux.HandleFunc("POST /forgot", s.askRecovery)
 	mux.HandleFunc("GET /display", s.display)
 	mux.HandleFunc("POST /display", s.saveDisplay)
 	mux.HandleFunc("GET /help", func(w http.ResponseWriter, r *http.Request) {

@@ -28,7 +28,7 @@
   <p class="hint" id="name-help">{{$p.T "users.name.help"}}</p>
   <input id="name" name="name" value="{{.User}}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" aria-describedby="name-help" required>{{end}}
   <label for="email">{{$p.T "users.email.optional"}}</label>
-  <p class="hint" id="email-help">{{$p.T "users.email.help"}}</p>
+  <p class="hint" id="email-help">{{$p.T "users.email.help"}} {{if .Mailing}}{{$p.T "users.email.use"}}{{else}}{{$p.T "users.email.unused"}}{{end}}</p>
   <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="off" maxlength="254" aria-describedby="email-help">
   {{if .RoleFixed}}<p class="note">{{.RoleFixed}}</p>{{else}}<fieldset><legend>{{$p.T "users.role"}}</legend>{{range .Roles}}
   <label><input type="radio" name="role" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}</fieldset>{{end}}
@@ -57,7 +57,7 @@
   <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>{{end}}
 {{else if eq .Name "own-email"}}
   <label for="email">{{$p.T "users.email.optional"}}</label>
-  <p class="hint" id="email-help">{{$p.T "users.email.help"}}</p>
+  <p class="hint" id="email-help">{{$p.T "users.email.help"}} {{if .Mailing}}{{$p.T "users.email.use"}}{{else}}{{$p.T "users.email.unused"}}{{end}}</p>
   <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" maxlength="254" aria-describedby="email-help">
 {{else if eq .Name "own-password"}}
   <input type="hidden" name="user" value="{{.User}}" autocomplete="username">

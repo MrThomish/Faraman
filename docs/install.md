@@ -175,6 +175,41 @@ An account that belongs to no group sees nothing. A source added to the configur
 
 `planier user list -config /etc/planier/planier.json` shows the accounts in a terminal, with their rights and their state.
 
+### Lost access, by e-mail (optional)
+
+With a mail server, people who gave an e-mail address can replace a forgotten password or a lost second factor by themselves. The link also asks for the factor they still have. They also receive a message each time their access changes. Without a mail server, the page "Lost access" tells them to ask an administrator, who resets the account in **Administration**.
+
+Use a mailbox made for this, not a personal one. Write its password in a file that only the interface reads:
+
+```sh
+install -m 640 -o root -g planier /dev/null /etc/planier/mail-password     # creates the empty file
+nano /etc/planier/mail-password                                            # type the password on one line
+nano /etc/planier/planier.json                                             # fill in the section "mail"
+```
+
+| Setting | Content |
+| --- | --- |
+| `host` | Name of the mail server, as in its certificate. Required. |
+| `from` | Address of the sender. Required. |
+| `url` | Address that people type to open Planier, starting with `https://`. The links start with it. Required. |
+| `security` | `starttls` (by default) or `tls`. `none` is accepted for a server on the same machine only. |
+| `port` | 587 with `starttls`, 465 with `tls`, 25 with `none` when it is left out. |
+| `user`, `password_file` | Account on the mail server. Leave both out if it asks for none. |
+| `ca_file` | Certificate of the authority, if the mail server has a private one. |
+
+Then check, and restart:
+
+```sh
+runuser -u planier -- planier serve -config /etc/planier/planier.json -check     # connects and signs in, sends nothing
+systemctl restart planier
+```
+
+`mail: ok` means that the server accepts the account, not that it delivers messages. Try it: give your account an address in the page **Account**, sign out, open **Lost access** on the sign-in page and ask for a link. Your password still works as long as you do not use this link. If nothing arrives, read `journalctl --namespace=planier --since today`: a message that the server refused is written there.
+
+Planier signs in to the mail server with a password, not with OAuth. Google only [accepts this](https://knowledge.workspace.google.com/admin/sync/transition-from-less-secure-apps-to-oauth) with an application password, and Microsoft [plans to remove it](https://techcommunity.microsoft.com/blog/exchange/exchange-online-to-retire-basic-auth-for-client-submission-smtp-auth/4114750) from Exchange Online. A mail relay of your own avoids both.
+
+`support` is a sentence shown on the page "Lost access", with or without a mail server: whom to contact, and how.
+
 ## Update and go back
 
 Read the [changelog](../CHANGELOG.md) first: each version says what must be done when updating to it. Download and check the new program as in section 1, without installing it. Then keep the previous one next to it:

@@ -43,11 +43,19 @@ sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install ./planier
 
 With SELinux enabled, Planier works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Planier: the limits come from the service files.
 
+## Browsers
+
+GitHub Actions runs the browser tests in Chromium. In December 2026 they were also run by hand in Firefox and in WebKit, the engine of Safari, as supplied by Playwright. All of them passed, except saving a table as CSV in WebKit: this test version starts no download, even from a page made of a single link. Safari itself was not tried.
+
+## Mail server
+
+`scripts/deploy-test.sh` sends messages to an imitation of a mail server, over TLS. In December 2026 they were also sent by hand to a real Postfix 3.10 on Debian 13, over STARTTLS, with an account checked by Dovecot. No server of a mail provider was tried.
+
 ## Targets
 
 | Measure | Target | Prototype, 1,000 leases |
 | --- | --- | --- |
-| Memory of the interface | under 100 MiB | 26 MiB, peak 76 MiB |
+| Memory of the interface | under 100 MiB | 29 MiB, peak 98 MiB when someone signs in |
 | Memory of an agent | under 30 MiB | 18 MiB (DHCP), 13 MiB (VPN) |
 | Table of 1,000 leases | under 1 s | 0.1 s |
 

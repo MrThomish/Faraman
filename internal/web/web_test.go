@@ -37,11 +37,13 @@ func open(t *testing.T) *site {
 		t.Fatal(err)
 	}
 	d.Collector.ReadAll(ctx)
-	h, err := (&Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: 10 * time.Second,
-		Version: "test", Insecure: true, Demo: d}).Handler()
+	planier := &Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: 10 * time.Second,
+		Version: "test", Insecure: true, Demo: d, Mail: d}
+	h, err := planier.Handler()
 	if err != nil {
 		t.Fatal(err)
 	}
+	planier.Start(ctx)
 	s := httptest.NewServer(h)
 	t.Cleanup(func() { s.Close(); cancel(); d.Close() })
 	jar, _ := cookiejar.New(nil)

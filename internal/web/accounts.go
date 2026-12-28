@@ -386,6 +386,9 @@ func (s *Server) ownAccount(w http.ResponseWriter, r *http.Request) {
 	if v.BuiltIn {
 		p.Notes = append(p.Notes, l.T("built-in.you"))
 	}
+	if s.mailing() && v.Email == "" {
+		p.Notes = append(p.Notes, l.T("own.no-email"))
+	}
 	s.render(w, r, http.StatusOK, "account", "", p)
 }
 
@@ -423,6 +426,7 @@ type formPage struct {
 	Path                   string
 	Secret, Sealed         string
 	Rule                   string
+	Mailing                bool // the e-mail address is of use
 }
 
 func (p formPage) title() string { return p.Heading }
@@ -434,6 +438,7 @@ func (s *Server) form(w http.ResponseWriter, r *http.Request, p formPage) {
 		p.Demo = s.demoAccount(v.Name)
 	}
 	p.Action = cmp.Or(p.Action, r.URL.Path)
+	p.Mailing = s.mailing()
 	status := http.StatusOK
 	if p.Problem != "" {
 		status = http.StatusUnprocessableEntity
@@ -533,6 +538,9 @@ func (s *Server) editUser(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			record(r, "edit", name)
+			if email != u.Email {
+				s.notify(r, "edited-email", name, u.Email)
+			}
 			http.Redirect(w, r, p.Cancel+"?done=saved", http.StatusSeeOther)
 			return
 		}
@@ -593,6 +601,7 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 			record(r, action, name)
 			switch action {
 			case "reset":
+				s.notify(r, "reset", name, u.Email)
 				s.showLink(w, r, name, link)
 			case "delete":
 				http.Redirect(w, r, "/admin/users?done=delete", http.StatusSeeOther)
@@ -831,6 +840,12 @@ func (s *Server) useAccess(w http.ResponseWriter, r *http.Request) {
 		s.showAccess(w, r, key, sealed, l.T("login."+string(why)))
 	default:
 		slog.Info("access link used", "user", name, "address", address(r))
+		switch {
+		case u.Password != "":
+			s.notify(r, "changed-code", name, u.Email)
+		case u.TOTP != "":
+			s.notify(r, "changed-password", name, u.Email)
+		}
 		http.Redirect(w, r, "/login?ready", http.StatusSeeOther)
 	}
 }
@@ -900,6 +915,9 @@ func (s *Server) ownEmail(w http.ResponseWriter, r *http.Request) {
 		p.Email = strings.TrimSpace(r.PostFormValue("email"))
 		if p.Problem = s.submit(w, r, func() error { return s.Auth.SetOwnEmail(who(r).token, p.Email) }); p.Problem == "" {
 			record(r, "own email", viewer(r).Name)
+			if p.Email != viewer(r).Email {
+				s.notify(r, "changed-email", viewer(r).Name, viewer(r).Email)
+			}
 			http.Redirect(w, r, "/account?done=email", http.StatusSeeOther)
 			return
 		}
@@ -968,6 +986,7 @@ func (s *Server) changeOwn(w http.ResponseWriter, r *http.Request, p *formPage, 
 	if p.Problem == "" {
 		s.setToken(w, token)
 		record(r, "own "+what, viewer(r).Name)
+		s.notify(r, "changed-"+what, viewer(r).Name, viewer(r).Email)
 		http.Redirect(w, r, "/account?done="+what, http.StatusSeeOther)
 	}
 }

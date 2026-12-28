@@ -16,7 +16,8 @@
 <ul class="points">
 <li>{{$p.T "privacy.account.stored"}}</li>
 <li>{{$p.T "privacy.account.log"}} {{if and .Privacy .LogDays}}{{$p.T "privacy.log.days" "n" .LogDays}}{{else}}{{$p.T "privacy.log.unknown"}}{{end}}</li>
-<li>{{$p.T "privacy.account.memory"}}</li>
+{{if .Mailing}}<li>{{$p.T "privacy.account.mail"}}</li>
+{{end}}<li>{{$p.T "privacy.account.memory"}}</li>
 <li>{{$p.T "privacy.account.own"}}</li>
 </ul>
 <h2>{{$p.T "privacy.device"}}</h2>
@@ -25,7 +26,8 @@
 <li>{{$p.T "privacy.device.kept"}}</li>
 <li>{{$p.T "privacy.device.export"}}</li>
 </ul>
-<h2>{{$p.T "privacy.recipients"}}</h2><p>{{$p.T "privacy.recipients.text"}}</p>
+<h2>{{$p.T "privacy.recipients"}}</h2><p>{{$p.T "privacy.recipients.text"}}
+{{if .Mailing}}{{$p.T "privacy.recipients.mail"}}{{else}}{{$p.T "privacy.recipients.none"}}{{end}}</p>
 <h2>{{$p.T "privacy.cookies"}}</h2><p>{{$p.T "privacy.cookies.text"}}</p>
 <dl class="legend">{{range .Cookies}}
 <div><dt>{{range $i, $n := .Names}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}}</dt><dd>{{$p.T .Text}}</dd></div>{{end}}

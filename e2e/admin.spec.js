@@ -103,3 +103,26 @@ for (const javaScriptEnabled of [true, false]) {
     await context.close();
   });
 }
+
+test("someone who forgot their password chooses another one", async ({ browser, site }) => {
+  test.setTimeout(90_000);
+  const page = await (await browser.newContext({ locale: "fr-FR" })).newPage();
+  await page.goto(site + "/login");
+  await page.getByRole("link", { name: /perdu/ }).click();
+  await rules(page);
+  await page.fill("#name", "guest");
+  await page.getByLabel("Mon mot de passe").check();
+  await page.click("main button");
+  await expect(page.locator(".saved")).toContainText("un message est en route");
+  await rules(page);
+  // The demonstration shows the message instead of sending it.
+  await page.locator(".message a", { hasText: "/access" }).first().click();
+  await rules(page);
+  await page.fill("#new-password", "Tr0uble in Paris");
+  await page.fill("#again", "Tr0uble in Paris");
+  await page.fill("#code", (await page.locator(".panel").innerText()).match(/\b\d{6}\b/)[0]);
+  await page.click("main button");
+  await expect(page.locator(".saved")).toContainText("prêt");
+  await page.goto(site + "/forgot");
+  await expect(page.locator(".panel").last()).toContainText("votre mot de passe a été changé");
+});
