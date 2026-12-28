@@ -1,8 +1,13 @@
 # Installation
 
-> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface and the Kea and OpenVPN agents have also been installed on one real infrastructure. Section 5, Proxmox VE, has not.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface and the Kea and OpenVPN agents have also been installed on one real infrastructure. The assistant and the Proxmox VE module have not.
 
-You need one machine for the interface and an agent on each machine whose service writes to local files. Commands below are run as root unless stated otherwise.
+You need one machine for the interface, and an agent on each machine where Kea or OpenVPN runs. In short:
+
+1. [Install the program](#1-install-the-program) on each machine: one command.
+2. [Configure it with the assistant](#2-configure-with-the-assistant), `planier setup`: first the interface, then each agent.
+
+Everything after that is for those who prefer to do it by hand, or who change something later. Commands below are run as root unless stated otherwise.
 
 ## 1. Install the program
 
@@ -83,7 +88,60 @@ sh scripts/build-release.sh final
 
 With the version of Go given in the notes of the release, the program has the same checksum as the published one. To use exactly that one, write for example `GOTOOLCHAIN=go1.27.5` before `sh`. The packages hold this very program. Their own checksum also depends on the version of `dpkg-deb` or `rpmbuild`.
 
-## 2. Create the certificates
+## 2. Configure with the assistant
+
+`planier setup` asks a few questions in the terminal. Press Enter to accept the answer between brackets, and Ctrl+C to give up: nothing is written before you have seen a summary. It never replaces a file, so it refuses a machine that is already configured.
+
+### The interface, first
+
+On the machine of the interface, as root:
+
+```sh
+planier setup               # with a screen reader: planier setup -qr=false
+```
+
+Choose the interface, then answer:
+
+| Question | To know before |
+| --- | --- |
+| Address of Planier | The name or the IP address that people will type in their browser. The certificate is made for it. |
+| Services to read | For each machine: what runs on it, Kea, OpenVPN or both, and its address. For Proxmox VE, which needs no agent, create the [token](#6-proxmox-ve) first. |
+| Options | All are off, Enter skips them: [lost access by e-mail](#lost-access-by-e-mail-optional), who is responsible for the data, whom to contact. |
+| First administrator | A password of at least 15 characters, then a QR code to scan with an authenticator application. |
+
+The assistant creates the certificates, the configuration and the account, then starts Planier. It ends with what remains to do, with the exact commands for your machines.
+
+### Then each agent
+
+For each machine, the first step made one file that ends with `.planier`. It holds the certificate and the key of this agent: copy it only by a means that nobody else reads, such as `scp`. For example, from the machine of the interface:
+
+```sh
+scp /root/planier-authority/dhcp.planier root@192.0.2.10:/root/
+```
+
+If `root` cannot sign in over SSH there, copy the file with your own account and give its place to the next command. On the machine of the agent, once the package is installed:
+
+```sh
+planier setup /root/dhcp.planier
+```
+
+The assistant finds the files of Kea or OpenVPN, gives the agent the right to read them and nothing else, checks, and starts it. An OpenVPN server that has just started writes its first sessions after a minute: until then, its file is empty and shown as "unsupported".
+
+Then open TCP port 9443 of this machine to the interface only.
+
+### To finish
+
+- **Put the authority away.** Move the folder `/root/planier-authority` to a safe place, away from the machine of the interface. Its file `ca.key` can create access to all agents. You need it to add an agent, or to renew the certificates after 825 days.
+- **Create your own account.** See [Accounts, in the browser](#accounts-in-the-browser).
+- **Tell your browser about the authority.** Import `/etc/planier/ca.crt`, or use a certificate from an authority that it already trusts: replace `/etc/planier/web.crt` and `/etc/planier/web.key`.
+
+### To add a machine later
+
+The assistant does not change an existing configuration. With the folder of the authority at hand, create the certificate of the new agent as in section 3, configure its machine as in sections 4 and 5, and add it to `sources` in `/etc/planier/planier.json`. If the interface had no agent until then, it also needs its own certificate and the section `agent_tls` of the example. Then check and restart, as in section 7.
+
+## 3. By hand: the certificates
+
+Sections 3 to 7 do by hand what the assistant does.
 
 Do this on a trusted machine, ideally one that is neither the interface nor an agent. `ca.key` can create access to all agents: keep it there and back it up.
 
@@ -103,7 +161,7 @@ planier pki agent     -dir pki -name vpn  -hosts 192.0.2.20
 | Agent `dhcp` | `ca.crt`, `dhcp.crt`, `dhcp.key` |
 | Agent `vpn` | `ca.crt`, `vpn.crt`, `vpn.key` |
 
-## 3. On every machine
+## 4. By hand: on every machine
 
 After copying the files, let Planier read them, and nobody else:
 
@@ -112,7 +170,7 @@ chown root:planier /etc/planier/*
 chmod 640 /etc/planier/*
 ```
 
-## 4. Agents
+## 5. By hand: the agents
 
 Copy one of the two examples, then replace its addresses with yours:
 
@@ -153,7 +211,7 @@ systemctl enable --now planier-agent
 
 Open TCP port 9443 of the agent to the interface only.
 
-## 5. Proxmox VE
+## 6. Proxmox VE
 
 Nothing is installed on Proxmox VE: the interface reads its API with a token that can only read. On one of the servers, as root:
 
@@ -167,7 +225,7 @@ pveum user token permissions planier@pve web
 
 The user has no password, so nobody can sign in with it. The token has its own rights, which can never exceed those of the user: both need the role. The third command shows the secret **once**. The last one must list only rights that end with `.Audit`: Planier refuses a token that has any other.
 
-On the machine of the interface, write the token in `/etc/planier/pve-token`, on one line, without leaving it in the history of the shell:
+The assistant asks for this secret, and for a copy of the certificate below. By hand, on the machine of the interface, write the token in `/etc/planier/pve-token`, on one line, without leaving it in the history of the shell:
 
 ```sh
 install -m 640 -o root -g planier /dev/null /etc/planier/pve-token
@@ -182,7 +240,7 @@ To remove this access: `pveum user delete planier@pve`, which also deletes the t
 
 > From version 9.3, Proxmox VE renews its authority by itself. Copy the file again if Planier says that the certificate is not trusted.
 
-## 6. Interface
+## 7. By hand: the interface
 
 Copy `/usr/share/planier/planier.json` to `/etc/planier/planier.json` and adapt it. Its section `privacy` fills in the page "Your data", which tells people who is responsible for their data. Except for private use at home, read [Personal data](privacy.md) before you open Planier to others.
 

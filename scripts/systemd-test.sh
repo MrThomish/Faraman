@@ -106,7 +106,7 @@ started() { systemctl show -p MainPID --value planier planier-agent | grep . | t
 # its sessions once a minute.
 check() {
   for _ in $(seq 45); do
-    if curl -sS --cacert pki/ca.crt --cert pki/planier-interface.crt --key pki/planier-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
+    if curl -sS --cacert /etc/planier/ca.crt --cert /etc/planier/planier-interface.crt --key /etc/planier/planier-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
       grep -q '"192\.0\.2\.100"' answer.json && grep -q '"planier-interface"' answer.json; then
       echo "the agent shows the lease and the session"
       return
@@ -122,7 +122,7 @@ services() {
   systemctl is-active planier-agent planier
   if command -v getenforce > /dev/null; then echo "SELinux: $(getenforce), $(ps -o label= -C planier | sort -u)"; fi
   runuser -u planier -- planier serve -config /etc/planier/planier.json -check
-  [ "$(curl -sS --cacert pki/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
+  [ "$(curl -sS --cacert /etc/planier/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
 }
 
 password="correct horse battery"
@@ -131,13 +131,13 @@ account() { python3 "$src/scripts/account.py" "$@"; }
 # expect CODE ARGUMENT... checks the status of a page.
 expect() {
   want=$1; shift
-  got=$(curl -sS --cacert pki/ca.crt -b cookies -c cookies -o answer.html -w '%{http_code}' "$@")
+  got=$(curl -sS --cacert /etc/planier/ca.crt -b cookies -c cookies -o answer.html -w '%{http_code}' "$@")
   [ "$got" = "$want" ] || { echo "$got instead of $want: $*"; cat answer.html; exit 1; }
 }
 
 sign_in() {
   expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" https://localhost:8443/login
-  expect 200 https://localhost:8443/s/both/dhcp/leases
+  expect 200 "https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn\)".*/\1/p' /etc/planier/agent.json)/dhcp/leases"
 }
 
 # The interface writes the accounts, and nothing else.
@@ -161,8 +161,8 @@ accounts_kept() {
   if journalctl --no-pager -u planier | grep -q 'user=admin'; then echo "the log of the machine names people"; exit 1; fi
 }
 
-# Sections 2 to 6 of the guide, for one machine that does everything.
-guide() {
+# One machine does everything: a real Kea, a real OpenVPN server and Planier.
+services_to_read() {
   echo "== certificates"
   planier pki init -dir pki
   planier pki interface -dir pki
@@ -195,18 +195,16 @@ key openvpn.key
 END
   systemctl enable --now openvpn-server@server
 
-  echo "== Planier, as in the guide"
-  if [ "$by_hand" = yes ]; then
-    useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
-    install -d -m 750 -o root -g planier /etc/planier
-    install -d -m 700 -o planier -g planier /var/lib/planier
-    cp "$src"/packaging/*.service /etc/systemd/system/
-    cp "$src/packaging/journald@planier.conf" /etc/systemd/
-  else
-    packaged
-    [ "$(systemctl is-enabled planier planier-agent | sort -u)" = disabled ]
-    [ "$(started)" = "0 0 " ]
-  fi
+}
+
+# The configuration written by hand, as in the guide.
+by_hand() {
+  echo "== Planier, configured by hand"
+  useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
+  install -d -m 750 -o root -g planier /etc/planier
+  install -d -m 700 -o planier -g planier /var/lib/planier
+  cp "$src"/packaging/*.service /etc/systemd/system/
+  cp "$src/packaging/journald@planier.conf" /etc/systemd/
   cp pki/ca.crt pki/both.* pki/planier-interface.* pki/web.* /etc/planier/
   cat > /etc/planier/agent.json <<'END'
 {
@@ -240,6 +238,22 @@ END
   systemctl enable --now planier-agent planier
 }
 
+# The same machine, configured by the assistant.
+assistant() {
+  echo "== Planier, configured by the assistant"
+  packaged
+  [ "$(systemctl is-enabled planier planier-agent | sort -u)" = disabled ]
+  [ "$(started)" = "0 0 " ]
+  # Role, address, port, time zone, then one machine with both services, no option.
+  account answer "1|localhost||Europe/Paris|1,2|127.0.0.1|||||||$password|$password" "y" planier setup > admin.key
+  file=/root/planier-authority/dhcp-vpn.planier
+  [ "$(stat -c %a /root/planier-authority $file | tr '\n' ' ')" = "700 600 " ]
+  # Every proposed answer fits: files of Kea and OpenVPN, start, deletion of the file.
+  yes "" | planier setup $file
+  [ ! -e $file ]
+  if planier setup < /dev/null 2> again.log; then echo "the assistant accepts to start again"; exit 1; fi
+}
+
 case "$1" in
   install)
     file=$(realpath "$2")
@@ -248,12 +262,13 @@ case "$1" in
     echo "== packages"
     packages > packages.log 2>&1 || { tail -n 20 packages.log; exit 1; }
     case "$file" in
-      *.deb | *.rpm) by_hand=no; add "$file" ;;
-      *) by_hand=yes; install -m 755 "$file" /usr/local/bin/planier ;;
+      *.deb | *.rpm) configure=assistant; add "$file" ;;
+      *) configure=by_hand; install -m 755 "$file" /usr/local/bin/planier ;;
     esac
     echo "$PRETTY_NAME, Kea $(kea-dhcp4 -v), $(openvpn --version | head -n 1 | cut -d ' ' -f 1-2)"
     network
-    guide
+    services_to_read
+    $configure
     echo "== a lease and a session"
     lease
     ;;

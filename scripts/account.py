@@ -5,6 +5,9 @@ account.py code KEY [SECONDS]
 account.py create PASSWORD COMMAND...
     answers the questions of a command that creates an account, and prints the
     key of its second factor.
+account.py answer BEFORE AFTER COMMAND...
+    the same, when other questions come before and after: BEFORE and AFTER hold
+    the answers, separated by "|", passwords included.
 """
 import base64
 import hashlib
@@ -23,9 +26,9 @@ def code(key, seconds=0):
     return "%06d" % ((struct.unpack(">I", h[o : o + 4])[0] & 0x7FFFFFFF) % 10**6)
 
 
-def create(password, *command):
+def answer(before, after, *command):
     p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    p.stdin.write((password + "\n") * 2)
+    p.stdin.write(before.replace("|", "\n") + "\n")
     p.stdin.flush()
     out = ""
     while "Code it shows now" not in out:
@@ -34,11 +37,16 @@ def create(password, *command):
             sys.exit("the account was not created: " + out)
         out += c
     key = re.search(r"Key: (\w+)", out)[1]
-    p.stdin.write(code(key) + "\n")
+    p.stdin.write(code(key) + "\n" + after.replace("|", "\n"))
     p.stdin.close()
+    rest = p.stdout.read()
     if p.wait():
-        sys.exit("the account was not created")
+        sys.exit("the account was not created: " + out + rest)
     return key
 
 
-print({"code": code, "create": create}[sys.argv[1]](*sys.argv[2:]))
+def create(password, *command):
+    return answer(password + "|" + password, "", *command)
+
+
+print({"code": code, "create": create, "answer": answer}[sys.argv[1]](*sys.argv[2:]))

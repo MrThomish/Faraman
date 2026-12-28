@@ -26,6 +26,9 @@ const maxAnswer = 32 << 20
 // tokenPattern is what "pveum user token add" gives: USER@REALM!NAME=SECRET.
 var tokenPattern = regexp.MustCompile(`^[^\s:/@!=]+@[A-Za-z][A-Za-z0-9.\-_]+![A-Za-z][A-Za-z0-9.\-_]+=[0-9a-fA-F-]{36}$`)
 
+// ValidToken tells whether a text looks like a token, without using it.
+func ValidToken(text string) bool { return tokenPattern.MatchString(text) }
+
 // problem is an error with a text for the reader. The answers of Proxmox are
 // never quoted in it.
 type problem struct {
@@ -104,7 +107,7 @@ func readToken(path string) (string, error) {
 		return "", &problem{contract.StatusUnavailable, module.FileError(path, err)}
 	}
 	token := strings.TrimSpace(string(raw))
-	if !tokenPattern.MatchString(token) {
+	if !ValidToken(token) {
 		return "", unavailable(
 			fmt.Sprintf("The file %s does not hold a token written USER@REALM!NAME=SECRET.", path),
 			fmt.Sprintf("Le fichier %s ne contient pas un jeton de la forme UTILISATEUR@ROYAUME!NOM=SECRET.", path))

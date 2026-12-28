@@ -15,6 +15,7 @@ The log of the interface is now kept apart and deleted after 180 days. Read it w
 ### Added
 
 - Packages for Debian and Ubuntu (`.deb`), AlmaLinux and Fedora (`.rpm`). One command installs the program, its user, its folders and its services, and another one updates or removes them. A package starts nothing before you have configured it, and never replaces your configuration.
+- `planier setup` configures a machine with a few questions in the terminal: its role, the services to read, then the options, which are off by default. It creates the certificates, the configuration and the first administrator, prepares one file for each agent, and starts Planier. It never changes a machine that is already configured.
 - Administrators manage accounts in the interface: create, block, reset a password or a second factor, delete. A new person receives a link, valid once for 24 hours, to choose a password and scan a QR code.
 - Groups say which sources their members see. Everything else is hidden from them, in every page and export. Existing accounts keep seeing everything.
 - Administrators see the open sessions, with their address and duration, and can end them.
@@ -38,6 +39,7 @@ The log of the interface is now kept apart and deleted after 180 days. Read it w
 
 ### Fixed
 
+- Ctrl+C stops `planier user` while it waits for an answer. It had no effect before.
 - Installation guide: the group that can read the files of Kea is `_kea` on Debian, but `kea` on AlmaLinux and Fedora. The guide only gave the first one. Nothing to do if your agent already reads Kea.
 - Installation guide: on AlmaLinux, `sudo planier` is not found, and the guide now says what to write.
 - The README lists the Linux systems on which Planier was tried, and recommends Debian 13. AlmaLinux 10 was checked with SELinux enabled.

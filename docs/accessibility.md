@@ -23,11 +23,13 @@ At each change, on every page, in both themes, with [axe-core](https://github.co
 - A form that is refused keeps what was typed, except passwords and codes, and says why at its top. The title of the page then starts with "Error". The QR code stays the same, so that it is not scanned twice.
 - Removing or blocking an account has a page of its own, which says what will happen before it does (criterion 3.3.4).
 - Sign-in allows pasting and password managers, and asks for no puzzle (criterion 3.3.8).
+- The assistant in the terminal, `planier setup`, asks one question per line, with numbers to choose from. Nothing is drawn or erased on the screen, and `-qr=false` leaves out the QR code.
 - Theme, text size and row spacing can be chosen. The contrast and forced colours settings of the device are followed, and nothing moves.
 
 ## Still to be done by people
 
 - [ ] Read the main pages with NVDA and Firefox, then VoiceOver and Safari.
+- [ ] Go through `planier setup` with a screen reader.
 - [ ] Use the interface with the browser zoomed to 200 % and 400 %.
 - [ ] Use it in Windows contrast themes.
 - [ ] Have it tried by people with disabilities.

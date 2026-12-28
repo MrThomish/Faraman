@@ -27,9 +27,10 @@ The [list of systems](../README.md#supported-systems) comes from three kinds of 
 
 | | Ubuntu 24.04 and 26.04 | Debian 13, AlmaLinux 10 | Debian 12, AlmaLinux 9, Fedora 45 |
 | --- | --- | --- | --- |
-| When | At each change | When the guide, the service files or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
+| When | At each change | When the guide, the assistant, the service files or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
 | Where | The machine that GitHub Actions provides | A virtual machine made from the official image of the system | A container started with systemd |
 | Installation | 26.04: with the package. 24.04: by hand, then the change to the package | With the package | Fedora: with the package. The others: by hand, then the change to the package |
+| Configuration | With the assistant after a package, by hand otherwise | With the assistant | The same as for Ubuntu |
 | Update, return, removal | Yes | Yes | Yes |
 | SELinux | Not used by this system | Enabled on AlmaLinux | Not covered |
 | Restart | Only the folder of OpenVPN is created again | The whole machine | The container |
