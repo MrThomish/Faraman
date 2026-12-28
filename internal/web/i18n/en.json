@@ -2,6 +2,7 @@
   "tagline": "Read-only view of your infrastructure",
   "skip": "Skip to content",
   "menu": "Services",
+  "menu.empty": "No table for now. The overview says why.",
   "nav.overview": "Overview",
   "nav.display": "Display",
   "nav.help": "Help",
