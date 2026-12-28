@@ -1,0 +1,30 @@
+# Planier
+
+A read-only web view of self-hosted services, in one Go program that is both the interface and the agents. Start with `README.md` and `docs/architecture.md`. What comes next is in `docs/roadmap.md`.
+
+## Rules that never bend
+
+- **Read only.** No feature may change a service, even indirectly. No alerts and no management.
+- **No real data.** Nothing from a real installation enters the repository: no name, address, domain, export, screenshot or log. This also covers commits, branches, issues and pull requests, because the repository is meant to become public. Use the documentation ranges listed in `docs/modules.md`.
+- **Never guess.** An unknown format is `unsupported`, incomplete data is `partial`, an unknown value is an empty cell.
+- **Few dependencies.** Go standard library and `golang.org/x` only. Anything else needs the owner's agreement first.
+- **No outside contact.** No telemetry and no resource loaded from another site.
+
+## Working here
+
+- Write code, comments, documentation, commits and pull requests in English. Interface texts exist in English and French, in `internal/web/i18n`; keep both complete.
+- Add a module for a real use, not in advance. Follow `docs/modules.md`.
+- An interface change must keep WCAG 2.2 AA: keyboard, screen reader, 320 px, both themes, no meaning carried by colour alone, and pages that work without JavaScript.
+- A change of the exchanged document follows the last section of `docs/contract.md`.
+- Update the documentation in the same pull request as the code. Do not claim more than was tested: say what was tried on a real server and what was not.
+
+## Checks before a pull request
+
+```sh
+test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+CGO_ENABLED=0 go build -trimpath -o planier ./cmd/planier
+sh scripts/deploy-test.sh ./planier 1000
+cd e2e && npm ci && npx playwright test
+```
+
+The browser tests start the program built just before, so build again after each change. `.github/workflows/ci.yml` also runs the race detector, static and security analysis, random inputs, and the demonstration on Windows. All of them must pass before a merge.

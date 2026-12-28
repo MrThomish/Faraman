@@ -4,7 +4,7 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Planier is named after a French lighthouse.
 
-> **Status: prototype.** It has been tried with made-up data only. No licence has been chosen yet, so no right to reuse the code is granted for now.
+> **Status: prototype.** The DHCP and VPN modules have been tried on one real installation, the Proxmox VE module with made-up data only. No licence has been chosen yet, so no right to reuse the code is granted for now.
 
 ## What it does
 
@@ -45,6 +45,7 @@ One program plays both roles. A service that has its own API needs no agent. The
 - [Adding a module](docs/modules.md)
 - [Tests](docs/testing.md)
 - [Accessibility](docs/accessibility.md)
+- [Roadmap](docs/roadmap.md)
 
 ## Supported versions
 
