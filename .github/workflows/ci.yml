@@ -49,6 +49,22 @@ jobs:
         with:
           go-version: "1.27.x"
       - run: go test ./...
+      - name: Build the demonstration
+        run: go build -trimpath -ldflags "-s -w" -o planier-demo.exe ./cmd/planier
+      - name: Start the demonstration
+        shell: bash
+        run: |
+          ./planier-demo.exe &
+          curl --fail --silent --show-error --location --retry 20 --retry-connrefused --retry-delay 1 \
+            --output /dev/null --write-out '%{http_code} %{url_effective}\n' http://127.0.0.1:8080/
+          kill $!
+          sha256sum planier-demo.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: planier-demo
+          path: planier-demo.exe
+          if-no-files-found: error
+          retention-days: 30
 
   browser:
     runs-on: ubuntu-latest
