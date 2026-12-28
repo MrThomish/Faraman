@@ -172,7 +172,7 @@ td.number, .address, .state, .percent, .short, time, .detail { white-space: nowr
 .level { fill: var(--link); }
 .nothing { padding: 1.5rem; border: 1px solid var(--line); border-radius: 10px; }
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 1rem; }
 .facts dt { color: var(--quiet); }
 .facts dd { font-weight: 600; }
 section > h2 + * { margin-top: 0.6rem; }
