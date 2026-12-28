@@ -123,6 +123,8 @@ main > * + * { margin-top: 1.1rem; }
 .fresh, .service, .note, .detail, .hint { color: var(--quiet); }
 .fresh, .service, .note, .hint { font-size: 0.9375rem; }
 .note { max-width: 50rem; }
+.agent { display: flex; align-items: baseline; gap: 0.5rem; max-width: 46rem; }
+.agent .tone { flex: none; }
 .summary { font-size: 1.125rem; }
 .warn { display: flex; align-items: baseline; gap: 0.6rem; max-width: 50rem; padding: 0.75rem 1rem; border: 2px solid var(--warning); border-radius: 6px; }
 .warn.bad { border-color: var(--bad); }

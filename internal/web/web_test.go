@@ -32,7 +32,7 @@ type site struct {
 func open(t *testing.T) *site {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	d, err := demo.Start(ctx, 180)
+	d, err := demo.Start(ctx, "test", 180)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestAcceptance(t *testing.T) {
 	}
 	s.has(situation("vpn", "down"), "Injoignable", "l’agent ne fonctionne pas", "1 source sur 3")
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Données anciennes")
-	s.has(s.get("/s/dhcp/dhcp/leases"), "À jour", "laptop-alice")
+	s.has(s.get("/s/dhcp/dhcp/leases"), "Données à jour", "laptop-alice")
 	s.has(s.get("/search?q=alice"), "La recherche est incomplète", "VPN-DEMO")
 	s.has(situation("vpn", "stopped"), "OpenVPN ne met plus à jour")
 	s.has(situation("vpn", "unknown"), "Non pris en charge")
@@ -164,6 +164,32 @@ func TestAcceptance(t *testing.T) {
 	}
 	if body := situation("vpn", "ok"); strings.Contains(body, "Non pris en charge") {
 		t.Error("the failure stays after the repair")
+	}
+}
+
+func TestVersionOfTheAgents(t *testing.T) {
+	s := open(t).signIn()
+	situation := func(name string) string {
+		_, body := s.send("POST", "/demo", url.Values{"source": {"dhcp"}, "situation": {name}})
+		return body
+	}
+	// Two agents, and Proxmox VE which has none.
+	if n := strings.Count(s.get("/"), "Agent Planier, version test"); n != 2 {
+		t.Errorf("%d agents give the version of the interface", n)
+	}
+	for name, text := range map[string]string{
+		"other-agent": "L’agent est en version 0.0.1 de Planier, et l’interface en version test.",
+		"old-agent":   "L’agent ne donne pas sa version, car il est plus ancien que l’interface, qui est en version test.",
+	} {
+		body := situation(name)
+		s.has(body, text, "Les 3 sources répondent.") // the data itself is right
+		if n := strings.Count(body, "Données à jour"); n != 3 {
+			t.Errorf("%s: %d sources with data up to date", name, n)
+		}
+	}
+	// Nobody knows what an agent that does not answer has become.
+	if n := strings.Count(situation("down"), "gent Planier, version"); n != 1 {
+		t.Errorf("%d versions while an agent is cut off", n)
 	}
 }
 

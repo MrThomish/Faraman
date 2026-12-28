@@ -39,6 +39,9 @@ const (
 	unknown = "unknown"
 	refused = "refused"
 	writer  = "writer"
+	// The agent runs another version, or one that does not say which.
+	otherAgent = "other-agent"
+	oldAgent   = "old-agent"
 )
 
 // Demo is a running demonstration. It implements web.Demo.
@@ -64,21 +67,22 @@ type source struct {
 	server    *http.Server
 }
 
-// Start creates the files, the certificates, the account and the agents.
-func Start(ctx context.Context, leases int) (*Demo, error) {
+// Start creates the files, the certificates, the account and the agents, which
+// say that they run this version.
+func Start(ctx context.Context, version string, leases int) (*Demo, error) {
 	dir, err := os.MkdirTemp("", "planier-demo-")
 	if err != nil {
 		return nil, err
 	}
 	d := &Demo{dir: dir, world: newWorld(leases, time.Now())}
-	if err := d.start(ctx); err != nil {
+	if err := d.start(ctx, version); err != nil {
 		d.Close()
 		return nil, err
 	}
 	return d, nil
 }
 
-func (d *Demo) start(ctx context.Context) error {
+func (d *Demo) start(ctx context.Context, version string) error {
 	if err := d.accounts(); err != nil {
 		return err
 	}
@@ -118,13 +122,22 @@ func (d *Demo) start(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		s := &source{id: id, all: all, situation: ok, address: "127.0.0.1:0", handler: agent.Handler(id, runners),
-			tls: pki.AgentTLS(pool, cert, "planier-interface")}
+		s := &source{id: id, all: all, situation: ok, address: "127.0.0.1:0", tls: pki.AgentTLS(pool, cert, "planier-interface")}
+		s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			said := version
+			switch _, now := d.Situations(id); now {
+			case otherAgent:
+				said = "0.0.1"
+			case oldAgent:
+				said = ""
+			}
+			agent.Handler(id, said, runners).ServeHTTP(w, r)
+		})
 		runners[0].MinInterval = 0
 		d.sources = append(d.sources, s)
 		return s.listen()
 	}
-	if err := start("dhcp", []string{ok, down, unknown}, "kea-dhcp4", map[string]string{
+	if err := start("dhcp", []string{ok, down, unknown, otherAgent, oldAgent}, "kea-dhcp4", map[string]string{
 		"config_file": filepath.Join(d.dir, "kea-dhcp4.conf"), "lease_file": filepath.Join(d.dir, "kea-leases4.csv"),
 	}); err != nil {
 		return err

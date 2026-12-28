@@ -89,10 +89,21 @@ test("failures pass the rules and are written in words", async ({ browser, site,
   for (const [situation, words] of [["down", "Injoignable"], ["stopped", "Incomplet"], ["unknown", "Non pris en charge"]]) {
     await change(situation);
     await expect(page.getByRole("region", { name: "VPN-DEMO" })).toContainText(words);
-    await expect(page.getByRole("region", { name: "DHCP-DEMO" })).toContainText("À jour");
+    await expect(page.getByRole("region", { name: "DHCP-DEMO" })).toContainText("Données à jour");
     await check(page);
   }
   await change("ok");
+  for (const [situation, words] of [["other-agent", "en version 0.0.1"], ["old-agent", "ne donne pas sa version"]]) {
+    await page.selectOption("#demo-dhcp", situation);
+    await page.locator("form", { has: page.locator("#demo-dhcp") }).getByRole("button").click();
+    await expect(page.getByRole("region", { name: "DHCP-DEMO" })).toContainText(words);
+    await check(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), situation).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  await page.selectOption("#demo-dhcp", "ok");
+  await page.locator("form", { has: page.locator("#demo-dhcp") }).getByRole("button").click();
   await page.selectOption("#demo-pve", "writer");
   await page.locator("form", { has: page.locator("#demo-pve") }).getByRole("button").click();
   await expect(page.getByRole("region", { name: "PVE-DEMO" })).toContainText("refuse de l’utiliser");
