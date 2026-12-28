@@ -58,13 +58,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 				path := viewPath(st.ID, d.ID, v.ID)
 				g := searchGroup{Source: st.Name, Title: title, Total: len(rows), Kept: h.Kept,
 					Link: path + "?" + url.Values{"q": {p.Text}}.Encode()}
-				shown := *v
-				shown.Rows = rows[:min(len(rows), maxGroup)]
-				g.Table = l.table(&shown, path, nil)
-				g.Table.Caption = title + " – " + st.Name
-				for k := range g.Table.Columns {
-					g.Table.Columns[k].Link = "" // results are not sorted here
-				}
+				g.Table = l.excerpt(v, path, st.Name, rows[:min(len(rows), maxGroup)])
 				p.Total += len(rows)
 				p.Groups = append(p.Groups, g)
 			}

@@ -319,6 +319,19 @@ func (l locale) ownTable(v *contract.View, path string, q url.Values, action str
 	return t
 }
 
+// excerpt is a table with only some rows, for a page that shows several tables.
+// It cannot be sorted: the order would only cover these rows.
+func (l locale) excerpt(v *contract.View, path, source string, rows [][]string) table {
+	some := *v
+	some.Rows = rows
+	t := l.table(&some, path, nil)
+	t.Caption += " – " + source
+	for i := range t.Columns {
+		t.Columns[i].Link = ""
+	}
+	return t
+}
+
 func (l locale) format(v *contract.View, rows [][]string) [][]cell {
 	out := make([][]cell, len(rows))
 	for i, row := range rows {
