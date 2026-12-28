@@ -57,15 +57,15 @@ Planier is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Rea
 
 | System | State | Kea tried | OpenVPN tried |
 | --- | --- | --- | --- |
-| Debian 13 | **Recommended**: the guide and the test files are based on it | 2.6.3 | 2.6.14 |
+| Debian 13 | **Recommended**: the guide and the test files are based on it. Checked, restart included | 2.6.3 | 2.6.14 |
+| AlmaLinux 10 | Checked with SELinux, restart included | 3.0.3 | 2.7.10 |
+| Ubuntu 26.04 LTS | Checked | 3.0.3 | 2.7.0 |
+| Ubuntu 24.04 LTS | Checked | 2.4.1 | 2.6.19 |
 | Debian 12 | Tried | 2.2.0 | 2.6.14 |
-| AlmaLinux 10 | Tried | 3.0.3 | 2.7.10 |
-| AlmaLinux 9 | Tried | 2.6.5, from EPEL | 2.5.11 |
-| Fedora 45 | Tried | 3.2.1 | 2.7.10 |
-| Ubuntu 26.04 LTS | Checked at each change | 3.0.3 | 2.7.0 |
-| Ubuntu 24.04 LTS | Checked at each change | 2.4.1 | 2.6.19 |
+| AlmaLinux 9 | Tried, without SELinux | 2.6.5, from EPEL | 2.5.11 |
+| Fedora 45 | Tried, without SELinux | 3.2.1 | 2.7.10 |
 
-"Tried" means installed once by following the guide in a container, with the packages of that system and made-up clients, in December 2026. "Checked at each change" means that GitHub Actions does the same on a new virtual machine. SELinux, which AlmaLinux and Fedora enable by default, was not part of it. [Tests](docs/testing.md#systems) says exactly what was done.
+"Checked" means that GitHub Actions regularly follows the installation guide on a new virtual machine, with the packages of that system and made-up clients. "Tried" means that the same was done once by hand, in a container, in December 2026. [Tests](docs/testing.md#systems) says exactly what is done, and when.
 
 Hosting Planier on macOS or Windows is not planned: create a Linux virtual machine there. Only the demonstration is checked on Windows.
 

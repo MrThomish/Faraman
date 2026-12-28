@@ -30,7 +30,7 @@ The checksum shows that a download is complete, and that an installed program is
 ## Steps
 
 1. **Prepare.** In a pull request, move the lines under `Unreleased` in `CHANGELOG.md` to a new section `## [X.Y.Z] - YYYY-MM-DD`, start it with what must be done when updating, and update the links at the end of the file. Merge it once the checks pass.
-2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, builds the program, tries a complete installation with that very file, and creates a draft. Only the people who can write to the repository see it.
+2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines of Debian and AlmaLinux included, builds the program, tries a complete installation with that very file, and creates a draft. Only the people who can write to the repository see it.
 3. **Read the draft** in the [releases](https://github.com/MrThomish/Planier/releases): number, notes, two files.
 4. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built.
 

@@ -34,7 +34,8 @@ What changes for those who use or install Planier, most recent version first. Th
 ### Fixed
 
 - Installation guide: the group that can read the files of Kea is `_kea` on Debian, but `kea` on AlmaLinux and Fedora. The guide only gave the first one. Nothing to do if your agent already reads Kea.
-- The README lists the Linux systems on which Planier was tried, and recommends Debian 13.
+- Installation guide: on AlmaLinux, `sudo planier` is not found, and the guide now says what to write.
+- The README lists the Linux systems on which Planier was tried, and recommends Debian 13. AlmaLinux 10 was checked with SELinux enabled.
 
 ## [0.2.0] - 2026-12-28
 

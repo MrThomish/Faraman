@@ -30,6 +30,6 @@ sh scripts/deploy-test.sh ./planier 1000
 cd e2e && npm ci && npx playwright test
 ```
 
-The browser tests start the program built just before, so build again after each change. `.github/workflows/ci.yml` also runs the race detector, static and security analysis, random inputs, the installation guide on Ubuntu, and the demonstration on Windows. All of them must pass before a merge.
+The browser tests start the program built just before, so build again after each change. `.github/workflows/ci.yml` also runs the race detector, static and security analysis, random inputs, the installation guide on Ubuntu, and the demonstration on Windows. `.github/workflows/systems.yml` follows the guide on Debian and AlmaLinux when it or the service files change. All of them must pass before a merge.
 
 Versions are made as described in `docs/releasing.md`. Publishing one needs the owner's agreement.

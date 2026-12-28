@@ -1,0 +1,39 @@
+name: Systems
+# The installation guide in real virtual machines, restart included. Longer
+# than the other checks, so only when what it tests changes, once a month
+# because the systems change too, and before each version.
+on:
+  pull_request:
+    paths:
+      - packaging/**
+      - docs/install.md
+      - scripts/systemd-test.sh
+      - scripts/vm-test.sh
+      - .github/workflows/systems.yml
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  machine:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [debian-13, almalinux-10]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+      - run: CGO_ENABLED=0 go build -trimpath -o planier ./cmd/planier
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - name: Installation, then restart
+        run: sudo sh scripts/vm-test.sh ${{ matrix.system }} ./planier
