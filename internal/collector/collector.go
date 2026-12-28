@@ -1,4 +1,5 @@
-// Package collector reads the agents regularly and keeps their last answer.
+// Package collector reads the sources regularly and keeps their last answer.
+// A source is an agent, or a module run here for a service that has an API.
 //
 // The interface always calls the agents, never the other way round: an agent
 // in an exposed zone needs no way in to the internal network.
@@ -20,6 +21,7 @@ import (
 
 	"github.com/MrThomish/planier/internal/agent"
 	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/planier/internal/module"
 )
 
 const maxAnswer = 64 << 20
@@ -37,9 +39,10 @@ const (
 	ReasonNetwork     Reason = "network"
 )
 
-// Source is an agent to read.
+// Source is an agent to read at an address, or modules to run here.
 type Source struct {
 	ID, Name, URL string
+	Runners       []*module.Runner
 }
 
 // State is what is known of a source.
@@ -183,6 +186,10 @@ var (
 )
 
 func (c *Collector) fetch(ctx context.Context, s Source) (*contract.Envelope, error) {
+	if len(s.Runners) > 0 {
+		e := agent.Collect(ctx, s.ID, s.Runners) // the runners check the documents
+		return &e, nil
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(s.URL, "/")+agent.Path, nil)
 	if err != nil {
 		return nil, err

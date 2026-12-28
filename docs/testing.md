@@ -17,6 +17,8 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 - `leases-2.6.3.csv`, `leases-3.0.3.csv`: five new leases, a reservation, a renewal, a release and an address conflict.
 - `status-2.6.14-*.log`, `status-2.7.10-*.log`: one client, in each status format. OpenVPN 2.7 writes the protocol before the address, which 2.6 does not.
 
+`proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. Replace it with a recorded answer, without real names, once one is available.
+
 To support a new version, produce the same files with it and add its number to the tests.
 
 ## Targets

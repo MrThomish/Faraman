@@ -101,6 +101,25 @@ func TestOneFailingModuleDoesNotStopTheOthers(t *testing.T) {
 	}
 }
 
+func TestModulesRunWithoutAgent(t *testing.T) {
+	broken := false
+	c := New([]Source{{ID: "s", Runners: []*module.Runner{runner("m", fake{func() contract.Document {
+		if broken {
+			panic("boom")
+		}
+		return good()
+	}})}}}, nil, time.Hour)
+	c.ReadAll(t.Context())
+	if s := c.States()[0]; s.Failure != ReasonNone || len(s.Documents) != 1 || s.Documents[0].Status != contract.StatusOK {
+		t.Fatalf("%+v", s)
+	}
+	broken = true
+	c.ReadAll(t.Context())
+	if d := c.States()[0].Documents[0]; !d.Kept || d.Status != contract.StatusUnavailable {
+		t.Errorf("%+v", d)
+	}
+}
+
 func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 	l := newLab(t)
 	broken := false

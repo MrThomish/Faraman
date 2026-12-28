@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs Planier as an administrator would, in a temporary folder: private
-# authority, account, two agents and the interface. Then checks the answers.
+# authority, account, two agents, the interface and an imitation of the
+# Proxmox VE API. Then checks the answers.
 # Usage: scripts/deploy-test.sh PATH_TO_PLANIER [NUMBER_OF_LEASES]
 set -eu
 planier=$(realpath "$1")
@@ -53,6 +54,33 @@ EOF
 }
 agent dhcp 19443 kea-dhcp4 '{ "config_file": "kea.conf", "lease_file": "leases.csv" }'
 agent vpn 19444 openvpn '{ "status_file": "status.log" }'
+echo "== Proxmox VE, with certificates made like its own"
+openssl req -batch -days 3650 -new -x509 -nodes -newkey rsa:2048 -keyout pve-root-ca.key -out pve-root-ca.pem \
+  -subj "/CN=Proxmox Virtual Environment/OU=00000000-0000-4000-8000-000000000000/O=PVE Cluster Manager CA/" 2>/dev/null
+openssl req -batch -new -nodes -newkey rsa:2048 -keyout pve-ssl.key -out pve-ssl.csr -subj "/OU=PVE Cluster Node/O=Proxmox Virtual Environment/CN=pve.example.org" \
+  -addext basicConstraints=CA:FALSE -addext extendedKeyUsage=serverAuth \
+  -addext "subjectAltName=IP:127.0.0.1,IP:::1,DNS:localhost,IP:192.0.2.30,DNS:pve,DNS:pve.example.org" 2>/dev/null
+echo 0000000000000000 > pve-root-ca.srl
+openssl x509 -req -in pve-ssl.csr -days 730 -out pve-ssl.pem -CAkey pve-root-ca.key -CA pve-root-ca.pem -CAserial pve-root-ca.srl -copy_extensions copyall 2>/dev/null
+(umask 077; echo 'planier@pve!test=00000000-0000-4000-8000-000000000000' > pve-token)
+python3 - "$src/proxmox/testdata/resources-9.json" 2> pve.log <<'EOF' & pids="$pids $!"
+import http.server, ssl, sys
+resources = open(sys.argv[1]).read()
+class API(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.path.removeprefix("/api2/json")
+        body = {"/version": '{"data":{"version":"9.2.2"}}', "/cluster/resources": resources,
+                "/access/permissions": '{"data":{"/":{"VM.Audit":1,"Sys.Audit":1,"Datastore.Audit":1}}}'}.get(path, '{"data":{}}')
+        self.send_response(200 if self.headers["Authorization"].startswith("PVEAPIToken=planier@pve!test=") else 401)
+        self.end_headers()
+        self.wfile.write(body.encode())
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 19445), API)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain("pve-ssl.pem", "pve-ssl.key")
+server.socket = context.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+EOF
+
 cat > planier.json <<EOF
 {
   "listen": "127.0.0.1:18443", "cert": "pki/web.crt", "key": "pki/web.key",
@@ -61,6 +89,8 @@ cat > planier.json <<EOF
   "sources": [
     { "id": "dhcp", "name": "DHCP", "url": "https://127.0.0.1:19443" },
     { "id": "vpn", "name": "VPN", "url": "https://127.0.0.1:19444" },
+    { "id": "pve", "name": "PVE", "module": "proxmox",
+      "settings": { "url": "https://127.0.0.1:19445", "ca_file": "pve-root-ca.pem", "token_file": "pve-token" } },
   ]
 }
 EOF
@@ -80,6 +110,7 @@ base=https://localhost:18443
 # The code used to create the account is still valid for the first sign-in.
 [ "$(get -o /dev/null -w '%{http_code}' -d "name=alice" --data-urlencode "password=correct horse battery" -d "code=$(cat key)" $base/login)" = 303 ]
 get "$base/s/vpn/vpn/sessions" | grep -q laptop
+get "$base/s/pve/pve/guests" | grep -q '>web<'
 n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
 [ "$n" = "$leases" ] || { echo "$n rows instead of $leases"; exit 1; }
 # An agent refuses anyone without the certificate of the interface.

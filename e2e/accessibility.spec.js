@@ -6,7 +6,8 @@ const { AxeBuilder } = require("@axe-core/playwright");
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
-  "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions", "/search?q=alice", "/search?q=x",
+  "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
+  "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network", "/search?q=nas", "/search?q=alice", "/search?q=x",
   "/display?saved", "/help", "/missing",
 ];
 
@@ -62,6 +63,12 @@ test("failures pass the rules and are written in words", async ({ browser, site,
     await check(page);
   }
   await change("ok");
+  await page.selectOption("#demo-pve", "writer");
+  await page.locator("form", { has: page.locator("#demo-pve") }).getByRole("button").click();
+  await expect(page.getByRole("region", { name: "PVE-DEMO" })).toContainText("refuse de l’utiliser");
+  await check(page);
+  await page.selectOption("#demo-pve", "ok");
+  await page.locator("form", { has: page.locator("#demo-pve") }).getByRole("button").click();
   await context.close();
 });
 

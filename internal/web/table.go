@@ -204,13 +204,28 @@ func (l locale) compare(c *contract.Column, a, b string) int {
 	case contract.TypeState:
 		x, _ := l.text(c.States[a].Label)
 		y, _ := l.text(c.States[b].Label)
-		return cmp.Compare(fold(x), fold(y))
+		return compareText(x, y)
 	}
 	// A list of subnets sorts like addresses.
 	if x, err := netip.ParsePrefix(a); err == nil {
 		if y, err := netip.ParsePrefix(b); err == nil {
 			return cmp.Or(x.Addr().Compare(y.Addr()), cmp.Compare(x.Bits(), y.Bits()))
 		}
+	}
+	return compareText(a, b)
+}
+
+// compareText puts whole numbers first, in their own order: 200 before 1000.
+func compareText(a, b string) int {
+	x, err1 := strconv.ParseUint(a, 10, 64)
+	y, err2 := strconv.ParseUint(b, 10, 64)
+	switch {
+	case err1 == nil && err2 == nil:
+		return cmp.Compare(x, y)
+	case err1 == nil:
+		return -1
+	case err2 == nil:
+		return 1
 	}
 	return cmp.Compare(fold(a), fold(b))
 }
@@ -259,7 +274,7 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 				label, _ := l.text(s.Label)
 				f.Options = append(f.Options, choice{value, label, q.Get(f.ID) == value})
 			}
-			slices.SortFunc(f.Options, func(a, b choice) int { return cmp.Compare(fold(a.Label), fold(b.Label)) })
+			slices.SortFunc(f.Options, func(a, b choice) int { return compareText(a.Label, b.Label) })
 			t.Filters = append(t.Filters, f)
 		}
 	}

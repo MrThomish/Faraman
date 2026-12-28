@@ -17,6 +17,18 @@
 
   "sources": [
     { "id": "dhcp", "name": "DHCP server", "url": "https://192.0.2.10:9443" },
-    { "id": "vpn", "name": "VPN gateway", "url": "https://192.0.2.20:9443" }
+    { "id": "vpn", "name": "VPN gateway", "url": "https://192.0.2.20:9443" },
+
+    // No agent for Proxmox VE: its API is read with a PVEAuditor token.
+    {
+      "id": "pve",
+      "name": "Proxmox VE",
+      "module": "proxmox",
+      "settings": {
+        "url": "https://192.0.2.30:8006",
+        "ca_file": "/etc/planier/pve-root-ca.pem",
+        "token_file": "/etc/planier/pve-token"
+      }
+    }
   ]
 }

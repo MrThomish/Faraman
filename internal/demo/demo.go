@@ -1,5 +1,5 @@
-// Package demo runs the interface and two real agents on this machine, with
-// made-up services. Nothing is read outside the temporary folder it creates.
+// Package demo runs the interface, two real agents and an imitation of the
+// Proxmox VE API on this machine, with made-up services. Nothing is read outside the temporary folder it creates.
 package demo
 
 import (
@@ -22,7 +22,6 @@ import (
 	"github.com/MrThomish/planier/internal/auth"
 	"github.com/MrThomish/planier/internal/collector"
 	"github.com/MrThomish/planier/internal/config"
-	"github.com/MrThomish/planier/internal/module"
 	"github.com/MrThomish/planier/internal/pki"
 )
 
@@ -37,6 +36,8 @@ const (
 	down    = "down"
 	stopped = "stopped"
 	unknown = "unknown"
+	refused = "refused"
+	writer  = "writer"
 )
 
 // Demo is a running demonstration. It implements web.Demo.
@@ -57,7 +58,7 @@ type source struct {
 	situation string
 	address   string
 	tls       *tls.Config
-	runners   []*module.Runner
+	handler   http.Handler
 	server    *http.Server
 }
 
@@ -120,7 +121,7 @@ func (d *Demo) start(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		s := &source{id: id, all: all, situation: ok, address: "127.0.0.1:0", runners: runners,
+		s := &source{id: id, all: all, situation: ok, address: "127.0.0.1:0", handler: agent.Handler(id, runners),
 			tls: pki.AgentTLS(pool, cert, "planier-interface")}
 		runners[0].MinInterval = 0
 		d.sources = append(d.sources, s)
@@ -137,6 +138,11 @@ func (d *Demo) start(ctx context.Context) error {
 		return err
 	}
 
+	pve, err := d.startProxmox(ca, now)
+	if err != nil {
+		return err
+	}
+
 	pair, err := pki.NewClient(ca, "planier-interface", now)
 	if err != nil {
 		return err
@@ -148,6 +154,7 @@ func (d *Demo) start(ctx context.Context) error {
 	d.Collector = collector.New([]collector.Source{
 		{ID: "dhcp", Name: "DHCP-DEMO", URL: "https://" + d.sources[0].address},
 		{ID: "vpn", Name: "VPN-DEMO", URL: "https://" + d.sources[1].address},
+		{ID: "pve", Name: "PVE-DEMO", Runners: pve},
 	}, pki.ClientTLS(pool, cert), 10*time.Second)
 	d.Collector.Start(ctx)
 	go d.live(ctx)
@@ -160,7 +167,7 @@ func (s *source) listen() error {
 		return err
 	}
 	s.address = l.Addr().String() // the same port is used again after a cut
-	s.server = agent.Server(agent.Handler(s.id, s.runners))
+	s.server = agent.Server(s.handler)
 	s.server.TLSConfig = s.tls
 	go func(server *http.Server) { _ = server.ServeTLS(l, "", "") }(s.server)
 	return nil
@@ -248,6 +255,9 @@ func (d *Demo) Apply(id, situation string) error {
 		}
 	}
 	s.situation = situation
+	if id == "pve" {
+		return nil // the API looks at the situation at each request
+	}
 	now := time.Now()
 	if id == "dhcp" {
 		content := d.world.leaseFile()
@@ -285,6 +295,7 @@ type world struct {
 	random  *rand.Rand
 	devices []device
 	clients []vpnClient
+	booted  int64
 }
 
 func newWorld(leases int, now time.Time) *world {
@@ -318,6 +329,7 @@ func newWorld(leases int, now time.Time) *world {
 		d.subnet = 40
 	}
 	h := now.Unix()
+	w.booted = h - 1_987_000
 	w.clients = []vpnClient{
 		{"laptop-alice", "203.0.113.24:51820", "10.77.200.2", h - 7260, 48_300_211, 512_003_120},
 		{"phone-bob", "198.51.100.77:40112", "10.77.200.3", h - 540, 1_204_551, 9_882_004},
