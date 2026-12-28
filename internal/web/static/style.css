@@ -209,7 +209,7 @@ button.danger { border-color: var(--bad); background: var(--bad); color: var(--m
 .key { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 .facts dd { overflow-wrap: anywhere; }
 .choices button { grid-column: 1 / -1; justify-self: start; }
-main > section[aria-labelledby], main > form.actions { margin-top: 2rem; }
+main > section[aria-labelledby], .part, main > form.actions { margin-top: 2rem; }
 section > form { margin-top: 1rem; }
 .order { max-width: 46rem; margin: 0; padding: 0; counter-reset: place; }
 .order li::before { content: counter(place) "."; min-width: 1.5rem; color: var(--quiet); font-variant-numeric: tabular-nums; }
