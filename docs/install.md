@@ -108,7 +108,7 @@ To remove this access: `pveum user delete planier@pve`, which also deletes the t
 
 ## 6. Interface
 
-Create the first account. The command asks for a password, then for a code from an authenticator application.
+Create the first account. The command asks for a password, then shows a QR code and the same key in letters: add one of them to an authenticator application, then type the code it shows. With a screen reader, add `-qr=false` to show the key only.
 
 ```sh
 planier user add -file /etc/planier/users.json -name alice
