@@ -69,6 +69,24 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  systems:
+    # The installation guide, with the service files, on the Ubuntu versions
+    # listed in README.md. Each run gets a new machine, so it can be changed.
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+      - run: CGO_ENABLED=0 go build -trimpath -o planier ./cmd/planier
+      - name: Installation with real Kea and OpenVPN servers
+        run: sudo TEST_MACHINE=yes sh scripts/systemd-test.sh ./planier
+
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
