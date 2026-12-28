@@ -118,6 +118,7 @@ func TestUnknownFormats(t *testing.T) {
 		"v1 other columns":  strings.Replace(v1, "Real Address", "Address", 1),
 		"v1 old date":       strings.Replace(v1, "Updated,2026-12-28 13:49:38", "Updated,Mon Dec 28 13:49:38 2026", 1),
 		"v2 missing column": strings.Replace(v2, "Real Address", "Address", 1),
+		"v2 column twice":   strings.Replace(v2, "Real Address", "Username", 1),
 		"v2 no header":      strings.Replace(v2, "HEADER,CLIENT_LIST", "HEADER,X", 1),
 		"v2 no time":        strings.Replace(v2, "TIME,", "TIMES,", 1),
 	} {

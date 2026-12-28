@@ -268,6 +268,9 @@ func parseV2(lines []string, sep string, format int) (*status, error) {
 			for i, name := range f[2:] {
 				columns[name] = i + 1
 			}
+			if len(columns) != len(f)-2 {
+				return nil, errors.New("a column appears twice")
+			}
 			for _, name := range []string{"Common Name", "Real Address", "Virtual Address",
 				"Bytes Received", "Bytes Sent", "Connected Since (time_t)"} {
 				if columns[name] == 0 {
