@@ -11,6 +11,11 @@ const pages = [
   "/display?saved", "/help", "/missing",
 ];
 
+// Everything in the menu is unfolded, so that its links are checked too.
+async function unfold(page) {
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+}
+
 async function check(page) {
   const result = await new AxeBuilder({ page }).withTags(tags).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + " " + n.failureSummary).join(" | ")}`)).toEqual([]);
@@ -24,6 +29,8 @@ for (const colorScheme of ["light", "dark"]) {
     for (const path of pages) {
       await test.step(path, async () => {
         await page.goto(site + path);
+        await check(page);
+        await unfold(page);
         await check(page);
         await expect(page.locator("h1")).toHaveCount(1);
         await expect(page).toHaveTitle(/ – Planier$/);
@@ -82,6 +89,7 @@ test("pages fit a narrow screen and very large text", async ({ browser, site, se
     await page.click("main button");
     for (const path of pages) {
       await page.goto(site + path);
+      await unfold(page);
       const excess = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(excess, `${path}, ${size} text`).toBeLessThanOrEqual(0);
     }
@@ -95,8 +103,9 @@ test("targets are large enough", async ({ browser, site, session }) => {
   const page = await context.newPage();
   for (const path of pages) {
     await page.goto(site + path);
+    await unfold(page);
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll("a, button, input:not([type=hidden]), select")]
+      [...document.querySelectorAll("a, button, summary, input:not([type=hidden]), select")]
         .filter((e) => !e.matches("p a, .skip"))
         .map((e) => [e.outerHTML.slice(0, 80), e.getBoundingClientRect()])
         .filter(([, r]) => r.width < 24 || r.height < 24 && r.height > 0)

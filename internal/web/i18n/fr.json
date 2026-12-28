@@ -2,6 +2,7 @@
   "tagline": "Consultation de votre infrastructure",
   "skip": "Aller au contenu",
   "menu": "Services",
+  "menu.empty": "Aucun tableau pour l’instant. La vue d’ensemble dit pourquoi.",
   "nav.overview": "Vue d’ensemble",
   "nav.display": "Affichage",
   "nav.help": "Aide",

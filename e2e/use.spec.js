@@ -36,6 +36,40 @@ test("everything can be done with the keyboard", async ({ browser, site, session
   await context.close();
 });
 
+test("services fold and unfold in the menu, and stay so", async ({ browser, site, session }) => {
+  const context = await browser.newContext({ storageState: session, locale: "fr-FR" });
+  const page = await context.newPage();
+  const service = (name) => page.locator(".menu details", { hasText: name });
+  await page.goto(site + "/");
+  await expect(page.locator(".menu details[open]")).toHaveCount(0);
+
+  // With the keyboard, then with the mouse.
+  await service("DHCP-DEMO").locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(service("DHCP-DEMO").getByRole("link").first()).toBeFocused();
+  await service("DHCP-DEMO").getByRole("link", { name: "Baux" }).click();
+  await expect(page).toHaveURL(site + "/s/dhcp/dhcp/leases");
+  await expect(service("DHCP-DEMO").getByRole("link", { name: "Baux" })).toHaveAttribute("aria-current", "page");
+  await service("PVE-DEMO").locator("summary").click();
+  await expect(service("PVE-DEMO").getByRole("link").first()).toBeVisible();
+
+  await page.goto(site + "/");
+  await expect(page.locator(".menu details[open]")).toHaveCount(2);
+  await service("DHCP-DEMO").locator("summary").press("Space");
+  await expect(service("DHCP-DEMO").getByRole("link").first()).toBeHidden();
+  await page.reload();
+  await expect(page.locator(".menu details[open]")).toHaveCount(1);
+  await expect(service("PVE-DEMO")).toHaveAttribute("open", "");
+
+  // A page opened from elsewhere unfolds its service, without remembering it.
+  await page.goto(site + "/s/vpn/vpn/sessions");
+  await expect(service("VPN-DEMO").getByRole("link", { name: "Sessions" })).toBeVisible();
+  await page.goto(site + "/");
+  await expect(service("VPN-DEMO")).not.toHaveAttribute("open");
+  await context.close();
+});
+
 test("choices of display are kept", async ({ browser, site, session }) => {
   const context = await browser.newContext({ storageState: session, colorScheme: "light", locale: "fr-FR" });
   const page = await context.newPage();
@@ -66,7 +100,9 @@ test("the reader is told when the page gets old", async ({ browser, site, sessio
 test("Planier works without JavaScript", async ({ browser, site, session }) => {
   const context = await browser.newContext({ storageState: session, javaScriptEnabled: false, locale: "fr-FR" });
   const page = await context.newPage();
-  await page.goto(site + "/s/dhcp/dhcp/leases");
+  await page.goto(site + "/");
+  await page.locator(".menu summary", { hasText: "DHCP-DEMO" }).click();
+  await page.locator(".menu").getByRole("link", { name: "Baux" }).click();
   await page.fill("#contains", "printer");
   await page.locator(".filters button").click();
   await expect(page.locator("tbody tr")).toHaveCount(1);

@@ -1,7 +1,8 @@
 // Package web serves the interface.
 //
 // Pages are plain HTML made by the server. Everything works without
-// JavaScript: the only script tells the reader that a page is getting old.
+// JavaScript: the only script tells the reader that a page is getting old, and
+// remembers which lists of the menu are unfolded.
 package web
 
 import (
@@ -226,8 +227,9 @@ type page struct {
 }
 
 type menuSource struct {
-	Name  string
-	Links []menuLink
+	ID, Name string
+	Open     bool // the list of links is unfolded
+	Links    []menuLink
 }
 
 type menuLink struct {
@@ -271,7 +273,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	p.StaleMS, p.Stale = stale.Milliseconds(), int(stale/time.Minute)
 	if v := viewer(r); v != nil {
 		p.User, p.Admin = v.Name, v.Admin
-		p.Menu = menu(l, s.states(r), r.URL.Path)
+		p.Menu = menu(l, s.states(r), r.URL.Path, strings.Split(pref(r, "menu"), "."))
 	}
 	_, p.Section, _ = strings.Cut(r.URL.Path, "/")
 	p.Section, _, _ = strings.Cut(p.Section, "/")
@@ -299,10 +301,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 
 func viewPath(source, doc, view string) string { return "/s/" + source + "/" + doc + "/" + view }
 
-func menu(l locale, states []collector.State, current string) []menuSource {
+// menu lists the sources with their links. A source is unfolded when the reader
+// left it so, or when it holds the current page: that link is always visible.
+func menu(l locale, states []collector.State, current string, open []string) []menuSource {
 	var out []menuSource
 	for _, st := range states {
-		m := menuSource{Name: st.Name}
+		m := menuSource{ID: st.ID, Name: st.Name, Open: slices.Contains(open, st.ID)}
 		for i := range st.Documents {
 			d := &st.Documents[i]
 			for j := range d.Views {
@@ -310,6 +314,7 @@ func menu(l locale, states []collector.State, current string) []menuSource {
 				link := menuLink{Link: viewPath(st.ID, d.ID, v.ID), Count: len(v.Rows)}
 				link.Title, link.Lang = l.text(v.Title)
 				link.Current = link.Link == current
+				m.Open = m.Open || link.Current
 				m.Links = append(m.Links, link)
 			}
 		}

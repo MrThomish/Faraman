@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MrThomish/planier/internal/auth"
+	"github.com/MrThomish/planier/internal/collector"
 	"github.com/MrThomish/planier/internal/contract"
 	"github.com/MrThomish/planier/internal/demo"
 )
@@ -156,6 +157,51 @@ func TestAcceptance(t *testing.T) {
 	}
 	if body := situation("vpn", "ok"); strings.Contains(body, "Non pris en charge") {
 		t.Error("the failure stays after the repair")
+	}
+}
+
+func TestMenuFoldsTheServices(t *testing.T) {
+	s := open(t).signIn()
+	unfolded := func(path string) string {
+		t.Helper()
+		body := s.get(path)
+		var ids []string
+		for _, m := range regexp.MustCompile(`<details data-source="([^"]*)" open>`).FindAllStringSubmatch(body, -1) {
+			ids = append(ids, m[1])
+		}
+		return strings.Join(ids, " ")
+	}
+	if got := unfolded("/"); got != "" {
+		t.Errorf("unfolded at first: %s", got)
+	}
+	// The link of the current page is always visible.
+	if got := unfolded("/s/vpn/vpn/sessions"); got != "vpn" {
+		t.Errorf("unfolded on a page of the VPN: %s", got)
+	}
+	// What the reader unfolded stays so. Unknown names are ignored.
+	base, _ := url.Parse(s.url)
+	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "planier-menu", Value: "pve.gone.<b>..dhcp"}})
+	if got := unfolded("/"); got != "dhcp pve" {
+		t.Errorf("unfolded by the reader: %s", got)
+	}
+	if got := unfolded("/s/vpn/vpn/sessions"); got != "dhcp vpn pve" {
+		t.Errorf("unfolded on a page of the VPN: %s", got)
+	}
+}
+
+func TestMenuWithoutTables(t *testing.T) {
+	l := locale{Lang: "en", zone: time.UTC, now: time.Now()}
+	s := &Server{}
+	if _, err := s.Handler(); err != nil {
+		t.Fatal(err)
+	}
+	m := menu(l, []collector.State{{Source: collector.Source{ID: "vpn", Name: "VPN"}}}, "/", nil)
+	var out strings.Builder
+	if err := s.pages["help"].Execute(&out, page{locale: l, User: "demo", Menu: m}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), l.T("menu.empty")) {
+		t.Error("a service that was never read is not explained")
 	}
 }
 

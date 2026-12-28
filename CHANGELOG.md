@@ -4,6 +4,10 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
+### Changed
+
+- The menu shows each service as a list that folds and unfolds. The service of the current page is always unfolded, and the browser remembers the others.
+
 ## [0.2.0] - 2026-12-28
 
 First published version.
