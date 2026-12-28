@@ -23,14 +23,21 @@ To support a new version, produce the same files with it and add its number to t
 
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from a trial made by hand in December 2026, one container per system, started with systemd. Each one followed [install.md](install.md) with the packages of the system:
+The [list of systems](../README.md#supported-systems) comes from two kinds of tests. Both follow [install.md](install.md) with the service files of `packaging/`, a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session.
 
-1. Start a real Kea and a real OpenVPN server, then `planier-agent` and `planier` with the files of `packaging/`.
-2. Obtain a lease and open a VPN session from two other containers.
-3. Check that the agent returns that lease and that session, and that the sign-in page answers.
-4. Restart the container, and check the same again. The rule for OpenVPN in `/etc/tmpfiles.d` still applies.
+| | At each change | By hand, in December 2026 |
+| --- | --- | --- |
+| Systems | Ubuntu 24.04 and 26.04 | Debian 12 and 13, AlmaLinux 9 and 10, Fedora 45 |
+| Where | A new virtual machine of GitHub Actions | One container per system, started with systemd |
+| Restart | Only the folder of OpenVPN is created again, as when the machine starts | The whole container, then the same checks |
 
-This trial does not cover SELinux, a kernel other than that of the test machine, or a real machine that restarts. It is not repeated at each change. GitHub Actions runs `scripts/deploy-test.sh` on Ubuntu, which starts the program directly, without the service files.
+Neither covers SELinux or the restart of a real machine.
+
+`scripts/systemd-test.sh` is the first one. It installs services and replaces the configuration of Kea, so run it only on a Debian or Ubuntu machine made for tests:
+
+```sh
+sudo TEST_MACHINE=yes sh scripts/systemd-test.sh ./planier
+```
 
 ## Targets
 

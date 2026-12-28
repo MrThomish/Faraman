@@ -1,6 +1,6 @@
 # Installation
 
-> Prototype: `scripts/deploy-test.sh` runs this procedure on a single machine at each change. The interface and the Kea and OpenVPN agents have also been installed on one real infrastructure. Section 5, Proxmox VE, has not.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface and the Kea and OpenVPN agents have also been installed on one real infrastructure. Section 5, Proxmox VE, has not.
 
 You need one machine for the interface and an agent on each machine whose service writes to local files. Commands below are run as root unless stated otherwise.
 

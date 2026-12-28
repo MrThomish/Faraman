@@ -137,7 +137,10 @@ kill "$(cat /run/vpn-client.pid)"
 systemctl stop openvpn-server@server
 rm -r /run/openvpn-server
 systemd-tmpfiles --create --boot --prefix=/run/openvpn-server
+[ ! -s /run/openvpn-server/status-server.log ]
 systemctl start openvpn-server@server
+systemctl restart planier-agent # it keeps its last answer for a moment
+sleep 2
 vpn
 check
 echo "all good"

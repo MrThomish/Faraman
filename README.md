@@ -60,9 +60,10 @@ Planier is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Rea
 | AlmaLinux 10 | Tried | 3.0.3 | 2.7.10 |
 | AlmaLinux 9 | Tried | 2.6.5, from EPEL | 2.5.11 |
 | Fedora 45 | Tried | 3.2.1 | 2.7.10 |
-| Ubuntu LTS | The automatic checks run on it, the service files have not been tried there | | |
+| Ubuntu 26.04 LTS | Checked at each change | 3.0.3 | 2.7.0 |
+| Ubuntu 24.04 LTS | Checked at each change | 2.4.1 | 2.6.19 |
 
-"Tried" means installed by following the guide in a container, with the packages of that system and made-up clients, in December 2026. SELinux, which AlmaLinux and Fedora enable by default, was not part of it. [Tests](docs/testing.md#systems) says exactly what was done.
+"Tried" means installed once by following the guide in a container, with the packages of that system and made-up clients, in December 2026. "Checked at each change" means that GitHub Actions does the same on a new virtual machine. SELinux, which AlmaLinux and Fedora enable by default, was not part of it. [Tests](docs/testing.md#systems) says exactly what was done.
 
 Hosting Planier on macOS or Windows is not planned: create a Linux virtual machine there. Only the demonstration is checked on Windows.
 
