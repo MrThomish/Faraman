@@ -1,0 +1,50 @@
+# The contract `planier/1`
+
+Each module returns a JSON document. The reference is `internal/contract/contract.go`, which also checks it.
+
+```json
+{
+  "contract": "planier/1",
+  "id": "vpn",
+  "module": "openvpn",
+  "title": { "en": "VPN (OpenVPN)", "fr": "VPN (OpenVPN)" },
+  "service": { "name": "OpenVPN", "version": "2.6.14", "format": "status 2" },
+  "read_at": "2026-12-28T12:00:30Z",
+  "data_at": "2026-12-28T12:00:05Z",
+  "status": "ok",
+  "messages": [],
+  "views": [
+    {
+      "id": "sessions",
+      "title": { "en": "Sessions", "fr": "Sessions" },
+      "kind": "table",
+      "columns": [
+        { "id": "device", "title": { "en": "Device", "fr": "Appareil" }, "type": "text", "search": true }
+      ],
+      "rows": [ [ "laptop" ] ]
+    }
+  ]
+}
+```
+
+- **Texts** hold one entry per language. English is mandatory and is used when a language is missing.
+- **`status`** is `ok`, `partial` (right but incomplete), `unavailable` (could not be read) or `unsupported` (unknown format). Any status but `ok` needs a message.
+- **`data_at`** is when the service last wrote the data. It is left out when unknown.
+- **`kind`** is `table`, or `facts` for a single row shown as labels and values.
+- **Rows** are lists of strings, in the order of the columns. An empty string means "not known". The first column names the row.
+- **`search`** makes a column part of the global search.
+
+| Type | Cell |
+| --- | --- |
+| `text` | Any text |
+| `ip` | IPv4 or IPv6 address |
+| `mac` | Lower case, with colons |
+| `time` | RFC 3339 |
+| `duration` | Whole seconds |
+| `bytes`, `number` | Whole number |
+| `percent` | Whole number from 0 to 100 |
+| `state` | Key of `states`, which gives its label and its tone (`good`, `warning`, `bad`, `neutral`) |
+
+## Changing the contract
+
+An addition that an older interface can ignore safely keeps the version. Anything else changes it, and the interface then shows the other version as not supported.

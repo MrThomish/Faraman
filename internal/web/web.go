@@ -1,0 +1,675 @@
+// Package web serves the interface.
+//
+// Pages are plain HTML made by the server. Everything works without
+// JavaScript: the only script tells the reader that a page is getting old.
+package web
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"encoding/csv"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/MrThomish/planier/internal/auth"
+	"github.com/MrThomish/planier/internal/collector"
+	"github.com/MrThomish/planier/internal/contract"
+)
+
+//go:embed templates/*.html
+var templateFiles embed.FS
+
+//go:embed static
+var staticFiles embed.FS
+
+// Demo adds the controls of the demonstration.
+type Demo interface {
+	// Account returns the made-up account, with its current code.
+	Account() (user, password, code string)
+	// Situations returns the possible situations of a source and the current one.
+	Situations(source string) (all []string, current string)
+	// Apply changes the situation of a source.
+	Apply(source, situation string) error
+}
+
+// Server is the web interface.
+type Server struct {
+	Collector *collector.Collector
+	Auth      *auth.Auth
+	Zone      *time.Location
+	Refresh   time.Duration
+	Version   string
+	// Insecure is set only by the demonstration, served on this machine
+	// without HTTPS.
+	Insecure bool
+	Demo     Demo
+
+	pages  map[string]*template.Template
+	assets string // changes with the content of the static files
+}
+
+// Handler builds the HTTP handler.
+func (s *Server) Handler() (http.Handler, error) {
+	s.pages = map[string]*template.Template{}
+	for _, name := range []string{"overview", "view", "search", "login", "display", "help", "message"} {
+		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
+			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
+		if err != nil {
+			return nil, err
+		}
+		s.pages[name] = t
+	}
+	static, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.New()
+	for _, name := range []string{"style.css", "app.js", "icon.svg"} {
+		b, err := fs.ReadFile(static, name)
+		if err != nil {
+			return nil, err
+		}
+		sum.Write(b)
+	}
+	s.assets = hex.EncodeToString(sum.Sum(nil))[:12]
+
+	private := http.NewServeMux()
+	private.HandleFunc("GET /{$}", s.overview)
+	private.HandleFunc("GET /s/{source}/{doc}/{view}", s.view)
+	private.HandleFunc("GET /s/{source}/{doc}/{view}/csv", s.csv)
+	private.HandleFunc("GET /search", s.search)
+	private.HandleFunc("POST /logout", s.logout)
+	if s.Demo != nil {
+		private.HandleFunc("POST /demo", s.demo)
+	}
+	private.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		s.message(w, r, http.StatusNotFound, "notfound")
+	})
+
+	mux := http.NewServeMux()
+	files := http.StripPrefix("/static/", http.FileServerFS(static))
+	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") == s.assets {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		files.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /login", s.login)
+	mux.HandleFunc("POST /login", s.signIn)
+	mux.HandleFunc("GET /display", s.display)
+	mux.HandleFunc("POST /display", s.saveDisplay)
+	mux.HandleFunc("GET /help", func(w http.ResponseWriter, r *http.Request) {
+		s.render(w, r, http.StatusOK, "help", "help.title", nil)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if s.user(r) == "" {
+			next := "/login"
+			if r.Method == http.MethodGet && r.URL.Path != "/" {
+				next += "?" + url.Values{"next": {r.URL.RequestURI()}}.Encode()
+			}
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		private.ServeHTTP(w, r)
+	})
+
+	// Requests that change something must come from Planier's own pages.
+	guard := http.NewCrossOriginProtection()
+	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.message(w, r, http.StatusForbidden, "forbidden")
+	}))
+	return s.protect(guard.Handler(mux)), nil
+}
+
+func (s *Server) protect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; "+
+			"form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
+		h.Set("Cache-Control", "no-store")
+		if !s.Insecure {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		start := time.Now()
+		next.ServeHTTP(w, r)
+		// The query is left out: it may hold the name of a person's device.
+		slog.Debug("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(start))
+	})
+}
+
+// page is what every template receives.
+type page struct {
+	locale
+	Title   string
+	User    string
+	Version string
+	Assets  string
+	Theme   string
+	Size    string
+	Spacing string
+	Path    string // current address, to come back to it
+	Query   string
+	Menu    []menuSource
+	StaleMS int64
+	Stale   int // minutes
+	Demo    bool
+	Home    bool
+	Error   bool
+	Body    any
+}
+
+type menuSource struct {
+	Name  string
+	Links []menuLink
+}
+
+type menuLink struct {
+	Title, Lang, Link string
+	Count             int
+	Current           bool
+}
+
+func (s *Server) locale(r *http.Request) locale {
+	l := locale{Lang: "en", zone: s.Zone, now: time.Now()}
+	known := func(code string) bool {
+		return slices.ContainsFunc(Languages, func(o Language) bool { return o.Code == code })
+	}
+	if c := pref(r, "lang"); known(c) {
+		l.Lang = c
+		return l
+	}
+	// Browsers list languages in order of preference.
+	for part := range strings.SplitSeq(r.Header.Get("Accept-Language"), ",") {
+		code, _, _ := strings.Cut(strings.TrimSpace(part), ";")
+		code, _, _ = strings.Cut(strings.ToLower(code), "-")
+		if known(code) {
+			l.Lang = code
+			break
+		}
+	}
+	return l
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, body any) {
+	l := s.locale(r)
+	p := page{
+		locale: l, Title: l.T(title), User: s.user(r), Version: s.Version, Assets: s.assets,
+		Theme: oneOf(pref(r, "theme"), themes), Size: oneOf(pref(r, "size"), sizes), Spacing: oneOf(pref(r, "spacing"), spacings),
+		Path: r.URL.RequestURI(), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
+	}
+	if r.Method != http.MethodGet {
+		p.Path = "/"
+	}
+	stale := max(2*time.Minute, 2*s.Refresh).Round(time.Minute)
+	p.StaleMS, p.Stale = stale.Milliseconds(), int(stale/time.Minute)
+	if p.User != "" {
+		p.Menu = menu(l, s.Collector.States(), r.URL.Path)
+	}
+	if t, ok := body.(interface{ title() string }); ok {
+		p.Title = t.title()
+	}
+	if b, ok := body.(loginPage); ok {
+		p.Error = b.Problem != ""
+	}
+	if name == "search" {
+		p.Query = r.URL.Query().Get("q")
+	}
+	var out bytes.Buffer
+	if err := s.pages[name].Execute(&out, p); err != nil {
+		slog.Error("page cannot be built", "page", name, "error", err)
+		http.Error(w, "Internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Language", l.Lang)
+	w.WriteHeader(status)
+	_, _ = out.WriteTo(w)
+}
+
+func viewPath(source, doc, view string) string { return "/s/" + source + "/" + doc + "/" + view }
+
+func menu(l locale, states []collector.State, current string) []menuSource {
+	var out []menuSource
+	for _, st := range states {
+		m := menuSource{Name: st.Name}
+		for i := range st.Documents {
+			d := &st.Documents[i]
+			for j := range d.Views {
+				v := &d.Views[j]
+				link := menuLink{Link: viewPath(st.ID, d.ID, v.ID), Count: len(v.Rows)}
+				link.Title, link.Lang = l.text(v.Title)
+				link.Current = link.Link == current
+				m.Links = append(m.Links, link)
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func (s *Server) message(w http.ResponseWriter, r *http.Request, status int, key string) {
+	s.render(w, r, status, "message", key+".title", key)
+}
+
+// --- sign-in ---------------------------------------------------------------
+
+type loginPage struct {
+	Problem   string
+	SignedOut bool
+	Name      string
+	Next      string
+	// Account of the demonstration.
+	DemoUser, DemoPassword, DemoCode string
+}
+
+func (s *Server) cookieName() string {
+	if s.Insecure {
+		return "planier-demo"
+	}
+	return "__Host-planier"
+}
+
+func (s *Server) user(r *http.Request) string {
+	c, err := r.Cookie(s.cookieName())
+	if err != nil {
+		return ""
+	}
+	return s.Auth.User(c.Value)
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if s.user(r) != "" {
+		http.Redirect(w, r, local(r.URL.Query().Get("next")), http.StatusSeeOther) // #nosec G710 -- see local
+		return
+	}
+	s.showLogin(w, r, http.StatusOK, loginPage{Next: r.URL.Query().Get("next"), SignedOut: r.URL.Query().Has("signed-out")})
+}
+
+func (s *Server) showLogin(w http.ResponseWriter, r *http.Request, status int, p loginPage) {
+	if s.Demo != nil {
+		p.DemoUser, p.DemoPassword, p.DemoCode = s.Demo.Account()
+	}
+	s.render(w, r, status, "login", "login.title", p)
+}
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	address, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		address = r.RemoteAddr
+	}
+	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
+	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address, r.PostFormValue("duration") == "long")
+	if why != auth.Accepted {
+		slog.Warn("sign-in refused", "address", address, "reason", string(why))
+		status := http.StatusUnauthorized
+		switch why {
+		case auth.TooMany:
+			status = http.StatusTooManyRequests
+		case auth.Unavailable:
+			status = http.StatusServiceUnavailable
+		}
+		s.showLogin(w, r, status, loginPage{Problem: "login." + string(why), Name: name, Next: r.PostFormValue("next")})
+		return
+	}
+	slog.Info("signed in", "address", address, "user", name)
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: token, Path: "/", HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure except in the local demonstration
+	http.Redirect(w, r, local(r.PostFormValue("next")), http.StatusSeeOther)                                                                               // #nosec G710 -- see local
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(s.cookieName()); err == nil {
+		s.Auth.SignOut(c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Path: "/", MaxAge: -1, HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Secure except in the local demonstration
+	http.Redirect(w, r, "/login?signed-out", http.StatusSeeOther)
+}
+
+// local accepts only an address inside Planier, so that a crafted link cannot
+// send the reader to another site after sign-in.
+func local(next string) string {
+	u, err := url.Parse(next)
+	if err != nil || u.IsAbs() || u.Host != "" || u.User != nil || !strings.HasPrefix(next, "/") ||
+		strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n\t") || strings.HasPrefix(u.Path, "/login") {
+		return "/"
+	}
+	return next
+}
+
+// --- display choices ---------------------------------------------------------
+
+var (
+	themes   = []string{"auto", "light", "dark"}
+	sizes    = []string{"normal", "large", "larger"}
+	spacings = []string{"compact", "wide"}
+)
+
+func oneOf(v string, allowed []string) string {
+	if slices.Contains(allowed, v) {
+		return v
+	}
+	return allowed[0]
+}
+
+func pref(r *http.Request, name string) string {
+	c, err := r.Cookie("planier-" + name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+type displayPage struct {
+	Languages []Language
+	Themes    []string
+	Sizes     []string
+	Spacings  []string
+	Saved     bool
+}
+
+func (s *Server) display(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, http.StatusOK, "display", "display.title",
+		displayPage{Languages, themes, sizes, spacings, r.URL.Query().Has("saved")})
+}
+
+func (s *Server) saveDisplay(w http.ResponseWriter, r *http.Request) {
+	var codes []string
+	for _, l := range Languages {
+		codes = append(codes, l.Code)
+	}
+	for name, allowed := range map[string][]string{"lang": codes, "theme": themes, "size": sizes, "spacing": spacings} {
+		if v := r.PostFormValue(name); slices.Contains(allowed, v) {
+			// #nosec G124 -- Secure except in the local demonstration
+			http.SetCookie(w, &http.Cookie{Name: "planier-" + name, Value: v, Path: "/", MaxAge: 365 * 24 * 3600,
+				HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteLaxMode})
+		}
+	}
+	http.Redirect(w, r, "/display?saved", http.StatusSeeOther)
+}
+
+// --- data --------------------------------------------------------------------
+
+// health sums up a document, or a source that has none.
+type health struct {
+	Status   string // key under "status."
+	Tone     contract.Tone
+	Problems []problem
+	Read     string
+	Data     string
+	Kept     string
+}
+
+type problem struct{ Text, Lang string }
+
+func (l locale) health(st *collector.State, d *collector.Document) health {
+	h := health{Status: "ok", Tone: contract.ToneGood}
+	set := func(status contract.Status) {
+		h.Status = string(status)
+		switch status {
+		case contract.StatusPartial:
+			h.Tone = contract.ToneWarning
+		case contract.StatusUnavailable, contract.StatusUnsupported:
+			h.Tone = contract.ToneBad
+		}
+	}
+	if d != nil {
+		set(d.Status)
+	}
+	if st.LastTry.IsZero() {
+		return health{Status: "waiting", Tone: contract.ToneNeutral, Read: l.T("overview.waiting")}
+	}
+	if st.Failure != collector.ReasonNone {
+		set(contract.StatusUnavailable)
+		h.Problems = append(h.Problems, problem{Text: l.T("failure." + string(st.Failure))})
+	}
+	if d != nil {
+		for _, m := range d.Messages {
+			text, lang := l.text(m)
+			h.Problems = append(h.Problems, problem{text, lang})
+		}
+	}
+	if st.Skew != 0 {
+		if h.Status == "ok" {
+			set(contract.StatusPartial)
+		}
+		h.Problems = append(h.Problems, problem{Text: l.T("skew", "d", l.duration(st.Skew))})
+	}
+	switch {
+	case st.LastSuccess.IsZero():
+		h.Read = l.T("fresh.never")
+	case d != nil && d.Kept:
+		h.Kept = l.T("fresh.kept", "ago", l.relative(d.KeptFrom), "at", l.dateTime(d.KeptFrom))
+	case st.Failure != collector.ReasonNone:
+		h.Kept = l.T("fresh.kept", "ago", l.relative(st.LastSuccess), "at", l.dateTime(st.LastSuccess))
+	default:
+		h.Read = l.T("fresh.read", "ago", l.relative(st.LastSuccess), "at", l.clock(st.LastSuccess))
+	}
+	if d != nil && d.DataAt != nil {
+		h.Data = l.T("fresh.data", "ago", l.relative(*d.DataAt), "at", l.dateTime(*d.DataAt))
+	}
+	return h
+}
+
+type overviewPage struct {
+	Summary string
+	Good    bool
+	Sources []overviewSource
+	Demo    []demoSource
+}
+
+type overviewSource struct {
+	ID, Name  string
+	Health    *health // set when there is no document to show
+	Documents []overviewDocument
+}
+
+type overviewDocument struct {
+	ID, Title, Lang string
+	Service         string
+	Health          health
+	Views           []menuLink
+}
+
+type demoSource struct {
+	ID, Name   string
+	Situations []choice
+}
+
+func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
+	l := s.locale(r)
+	states := s.Collector.States()
+	p := overviewPage{}
+	bad := 0
+	for i := range states {
+		st := &states[i]
+		o := overviewSource{ID: st.ID, Name: st.Name}
+		good := true
+		for j := range st.Documents {
+			d := &st.Documents[j]
+			od := overviewDocument{ID: d.ID, Health: l.health(st, d), Service: strings.TrimSpace(d.Service.Name + " " + d.Service.Version)}
+			od.Title, od.Lang = l.text(d.Title)
+			good = good && od.Health.Status == "ok"
+			for k := range d.Views {
+				v := &d.Views[k]
+				link := menuLink{Link: viewPath(st.ID, d.ID, v.ID), Count: len(v.Rows)}
+				link.Title, link.Lang = l.text(v.Title)
+				od.Views = append(od.Views, link)
+			}
+			o.Documents = append(o.Documents, od)
+		}
+		if len(st.Documents) == 0 {
+			h := l.health(st, nil)
+			o.Health, good = &h, false
+		}
+		if !good {
+			bad++
+		}
+		p.Sources = append(p.Sources, o)
+		if s.Demo != nil {
+			all, current := s.Demo.Situations(st.ID)
+			ds := demoSource{ID: st.ID, Name: st.Name}
+			for _, one := range all {
+				ds.Situations = append(ds.Situations, choice{one, l.T("demo." + one), one == current})
+			}
+			p.Demo = append(p.Demo, ds)
+		}
+	}
+	p.Good = bad == 0
+	p.Summary = l.T("overview.all", "n", len(states))
+	if bad > 0 {
+		p.Summary = l.T("overview.some", "n", bad, "total", len(states))
+	}
+	s.render(w, r, http.StatusOK, "overview", "overview.title", p)
+}
+
+type viewPage struct {
+	Source, Title string
+	Doc           string
+	Note          problem
+	Health        health
+	Tabs          []menuLink
+	Facts         bool
+	Table         table
+}
+
+func (p viewPage) title() string { return p.Title + " – " + p.Source }
+
+func (s *Server) find(r *http.Request) (*collector.State, *collector.Document, *contract.View) {
+	states := s.Collector.States()
+	for i := range states {
+		if states[i].ID != r.PathValue("source") {
+			continue
+		}
+		for j := range states[i].Documents {
+			d := &states[i].Documents[j]
+			if d.ID != r.PathValue("doc") {
+				continue
+			}
+			for k := range d.Views {
+				if d.Views[k].ID == r.PathValue("view") {
+					return &states[i], d, &d.Views[k]
+				}
+			}
+		}
+	}
+	return nil, nil, nil
+}
+
+func (s *Server) view(w http.ResponseWriter, r *http.Request) {
+	st, d, v := s.find(r)
+	if v == nil {
+		s.message(w, r, http.StatusNotFound, "notfound")
+		return
+	}
+	l := s.locale(r)
+	p := viewPage{
+		Source: st.Name, Health: l.health(st, d), Facts: v.Kind == contract.KindFacts,
+		Table: l.table(v, r.URL.Path, r.URL.Query()),
+	}
+	p.Title, _ = l.text(v.Title)
+	p.Doc, _ = l.text(d.Title)
+	if len(v.Note) > 0 {
+		p.Note.Text, p.Note.Lang = l.text(v.Note)
+	}
+	for i := range d.Views {
+		o := &d.Views[i]
+		link := menuLink{Link: viewPath(st.ID, d.ID, o.ID), Current: o.ID == v.ID, Count: len(o.Rows)}
+		link.Title, link.Lang = l.text(o.Title)
+		p.Tabs = append(p.Tabs, link)
+	}
+	s.render(w, r, http.StatusOK, "view", "", p)
+}
+
+func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
+	st, d, v := s.find(r)
+	if v == nil {
+		s.message(w, r, http.StatusNotFound, "notfound")
+		return
+	}
+	l := s.locale(r)
+	rows, _, _, _ := l.selectRows(v, r.URL.Query())
+	var out bytes.Buffer
+	out.WriteString("\ufeff") // lets spreadsheets recognise UTF-8
+	c := csv.NewWriter(&out)
+	c.UseCRLF = true
+	if l.Lang == "fr" {
+		c.Comma = ';' // what spreadsheets expect where the comma is decimal
+	}
+	header := make([]string, len(v.Columns))
+	for i := range v.Columns {
+		header[i], _ = l.text(v.Columns[i].Title)
+		switch v.Columns[i].Type {
+		case contract.TypeTime:
+			header[i] += " (" + s.Zone.String() + ")"
+		case contract.TypeBytes:
+			header[i] += " (" + strings.TrimLeft(l.bytes(0), "0\u00a0") + ")"
+		case contract.TypeDuration:
+			header[i] += " (s)"
+		case contract.TypePercent:
+			header[i] += " (%)"
+		}
+	}
+	_ = c.Write(header)
+	for _, row := range rows {
+		line := make([]string, len(row))
+		for i, raw := range row {
+			switch v.Columns[i].Type {
+			case contract.TypeTime:
+				if t, err := time.Parse(time.RFC3339, raw); err == nil {
+					raw = t.In(s.Zone).Format("2006-01-02 15:04:05")
+				}
+			case contract.TypeState:
+				raw = l.cell(&v.Columns[i], raw).Text
+			}
+			line[i] = harmless(raw)
+		}
+		_ = c.Write(line)
+	}
+	c.Flush()
+	name := fmt.Sprintf("planier-%s-%s-%s-%s.csv", st.ID, d.ID, v.ID, l.now.In(s.Zone).Format("20060102-1504"))
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	_, _ = out.WriteTo(w)
+}
+
+// harmless stops a spreadsheet from running a cell as a formula. Device names
+// are chosen by the devices themselves, so they cannot be trusted.
+func harmless(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+func (s *Server) demo(w http.ResponseWriter, r *http.Request) {
+	if err := s.Demo.Apply(r.PostFormValue("source"), r.PostFormValue("situation")); err != nil {
+		s.message(w, r, http.StatusBadRequest, "notfound")
+		return
+	}
+	s.Collector.ReadAll(r.Context())
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func dict(pairs ...any) map[string]any {
+	m := map[string]any{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		m[fmt.Sprint(pairs[i])] = pairs[i+1]
+	}
+	return m
+}

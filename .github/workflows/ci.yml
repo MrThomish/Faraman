@@ -1,0 +1,88 @@
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Once a month, look for newly published vulnerabilities.
+    - cron: "17 5 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+      - name: Format
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go mod verify
+      - name: Tests
+        run: go test -race ./...
+      - name: Static analysis
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: Security analysis
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -quiet ./...
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: Random inputs
+        run: |
+          go test ./internal/module/kea -run '^$' -fuzz '^FuzzLeases$' -fuzztime 20s -fuzzminimizetime 5x
+          go test ./internal/module/kea -run '^$' -fuzz '^FuzzConfig$' -fuzztime 20s -fuzzminimizetime 5x
+          go test ./internal/module/openvpn -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s -fuzzminimizetime 5x
+
+  windows:
+    # The demonstration must also start on a Windows computer.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+      - run: go test ./...
+      - name: Build the demonstration
+        run: go build -trimpath -ldflags "-s -w" -o planier-demo.exe ./cmd/planier
+      - name: Start the demonstration
+        shell: bash
+        run: |
+          ./planier-demo.exe &
+          curl --fail --silent --show-error --location --retry 20 --retry-connrefused --retry-delay 1 \
+            --output /dev/null --write-out '%{http_code} %{url_effective}\n' http://127.0.0.1:8080/
+          kill $!
+          sha256sum planier-demo.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: planier-demo
+          path: planier-demo.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.x"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: go build -trimpath -o planier ./cmd/planier
+      - name: Complete installation
+        run: sh scripts/deploy-test.sh ./planier 1000
+      - name: Browser and accessibility tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test

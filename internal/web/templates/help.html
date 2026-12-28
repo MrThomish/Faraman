@@ -1,0 +1,18 @@
+{{define "content"}}
+<div class="prose">
+<h1>{{.T "help.title"}}</h1>
+<h2>{{.T "help.what"}}</h2><p>{{.T "help.what.text"}}</p>
+<h2>{{.T "help.status"}}</h2>
+<dl class="legend">
+<div><dt>{{template "tone" "good"}} {{.T "status.ok"}}</dt><dd>{{.T "help.ok"}}</dd></div>
+<div><dt>{{template "tone" "warning"}} {{.T "status.partial"}}</dt><dd>{{.T "help.partial"}}</dd></div>
+<div><dt>{{template "tone" "bad"}} {{.T "status.unavailable"}}</dt><dd>{{.T "help.unavailable"}}</dd></div>
+<div><dt>{{template "tone" "bad"}} {{.T "status.unsupported"}}</dt><dd>{{.T "help.unsupported"}}</dd></div>
+</dl>
+<h2>{{.T "help.age"}}</h2><p>{{.T "help.age.text"}}</p>
+<h2>{{.T "help.limit"}}</h2><p>{{.T "help.limit.text"}}</p>
+<h2>{{.T "help.keyboard"}}</h2><p>{{.T "help.keyboard.text"}}</p>
+<h2>{{.T "help.access"}}</h2><p>{{.T "help.access.text"}}</p>
+{{if .User}}<p class="service">{{.T "help.version" "v" .Version}}</p>{{end}}
+</div>
+{{end}}

@@ -1,0 +1,15 @@
+{{define "radios"}}<fieldset><legend>{{.page.T (print "display." .name)}}</legend>{{range .values}}
+<label><input type="radio" name="{{$.name}}" value="{{.}}"{{if eq . $.current}} checked{{end}}> {{$.page.T (print "display." $.name "." .)}}</label>{{end}}</fieldset>{{end}}
+{{define "content"}}{{$p := .}}{{with .Body}}
+<h1>{{$p.T "display.title"}}</h1>
+<p>{{$p.T "display.intro"}}</p>
+{{if .Saved}}<p class="saved" role="status">{{template "tone" "good"}} {{$p.T "display.saved"}}</p>{{end}}
+<form method="post" action="/display" class="choices">
+  <fieldset><legend>{{$p.T "display.language"}}</legend>{{range .Languages}}
+  <label lang="{{.Code}}"><input type="radio" name="lang" value="{{.Code}}"{{if eq .Code $p.Lang}} checked{{end}}> {{.Name}}</label>{{end}}</fieldset>
+  {{template "radios" (dict "page" $p "name" "theme" "values" .Themes "current" $p.Theme)}}
+  {{template "radios" (dict "page" $p "name" "size" "values" .Sizes "current" $p.Size)}}
+  {{template "radios" (dict "page" $p "name" "spacing" "values" .Spacings "current" $p.Spacing)}}
+  <button>{{$p.T "display.save"}}</button>
+</form>
+{{end}}{{end}}

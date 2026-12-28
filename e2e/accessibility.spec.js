@@ -1,0 +1,101 @@
+// Automatic checks find only part of accessibility problems. They come on top
+// of a manual review, listed in docs/accessibility.md.
+const { test, expect } = require("./planier");
+const { AxeBuilder } = require("@axe-core/playwright");
+
+const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+const pages = [
+  "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
+  "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions", "/search?q=alice", "/search?q=x",
+  "/display?saved", "/help", "/missing",
+];
+
+async function check(page) {
+  const result = await new AxeBuilder({ page }).withTags(tags).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + " " + n.failureSummary).join(" | ")}`)).toEqual([]);
+}
+
+for (const colorScheme of ["light", "dark"]) {
+  test(`every page passes the rules, ${colorScheme} theme`, async ({ browser, site, session }) => {
+    test.setTimeout(90_000);
+    const context = await browser.newContext({ storageState: session, colorScheme, locale: "fr-FR" });
+    const page = await context.newPage();
+    for (const path of pages) {
+      await test.step(path, async () => {
+        await page.goto(site + path);
+        await check(page);
+        await expect(page.locator("h1")).toHaveCount(1);
+        await expect(page).toHaveTitle(/ – Planier$/);
+      });
+    }
+    await context.close();
+  });
+
+  test(`sign-in passes the rules, ${colorScheme} theme`, async ({ browser, site }) => {
+    const context = await browser.newContext({ colorScheme, locale: "fr-FR" });
+    const page = await context.newPage();
+    await page.goto(site + "/login");
+    await check(page);
+    await page.fill("#name", "demo");
+    await page.fill("#password", "wrong");
+    await page.fill("#code", "000000");
+    await page.click("main button");
+    await expect(page.getByRole("alert")).toContainText("Connexion refusée");
+    await expect(page).toHaveTitle(/^Erreur/);
+    await check(page);
+    await context.close();
+  });
+}
+
+test("failures pass the rules and are written in words", async ({ browser, site, session }) => {
+  const context = await browser.newContext({ storageState: session, locale: "fr-FR" });
+  const page = await context.newPage();
+  await page.goto(site + "/");
+  const change = async (situation) => {
+    await page.selectOption("#demo-vpn", situation);
+    await page.locator("form", { has: page.locator("#demo-vpn") }).getByRole("button").click();
+  };
+  for (const [situation, words] of [["down", "Injoignable"], ["stopped", "Incomplet"], ["unknown", "Non pris en charge"]]) {
+    await change(situation);
+    await expect(page.getByRole("region", { name: "VPN-DEMO" })).toContainText(words);
+    await expect(page.getByRole("region", { name: "DHCP-DEMO" })).toContainText("À jour");
+    await check(page);
+  }
+  await change("ok");
+  await context.close();
+});
+
+test("pages fit a narrow screen and very large text", async ({ browser, site, session }) => {
+  // 320 px wide is a 1280 px screen zoomed to 400 % (WCAG 1.4.10).
+  const context = await browser.newContext({ storageState: session, viewport: { width: 320, height: 640 }, locale: "fr-FR" });
+  const page = await context.newPage();
+  for (const size of ["normal", "larger"]) {
+    await page.goto(site + "/display");
+    await page.check(`input[name=size][value=${size}]`);
+    await page.click("main button");
+    for (const path of pages) {
+      await page.goto(site + path);
+      const excess = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(excess, `${path}, ${size} text`).toBeLessThanOrEqual(0);
+    }
+  }
+  await context.close();
+});
+
+test("targets are large enough", async ({ browser, site, session }) => {
+  // WCAG 2.5.8: 24 by 24 px, except for links inside a sentence.
+  const context = await browser.newContext({ storageState: session, locale: "fr-FR" });
+  const page = await context.newPage();
+  for (const path of pages) {
+    await page.goto(site + path);
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll("a, button, input:not([type=hidden]), select")]
+        .filter((e) => !e.matches("p a, .skip"))
+        .map((e) => [e.outerHTML.slice(0, 80), e.getBoundingClientRect()])
+        .filter(([, r]) => r.width < 24 || r.height < 24 && r.height > 0)
+        .map(([html, r]) => `${html} ${r.width}x${r.height}`));
+    // A radio button counts with its label, which is 44 px high.
+    expect(small.filter((s) => !s.includes('type="radio"')), path).toEqual([]);
+  }
+  await context.close();
+});

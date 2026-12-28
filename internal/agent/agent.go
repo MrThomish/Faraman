@@ -1,0 +1,57 @@
+// Package agent serves the documents of the modules to the interface.
+//
+// An agent accepts a single request, which has no parameter. It has no way to
+// receive a command.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/planier/internal/module"
+)
+
+// Path is the only path that an agent answers.
+const Path = "/v1/documents"
+
+// Handler returns the documents of every module.
+func Handler(name string, runners []*module.Runner) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+Path, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if err := json.NewEncoder(w).Encode(Collect(r.Context(), name, runners)); err != nil {
+			slog.Warn("answer interrupted", "error", err)
+		}
+	})
+	return mux
+}
+
+// Collect reads all modules at the same time.
+func Collect(ctx context.Context, name string, runners []*module.Runner) contract.Envelope {
+	e := contract.Envelope{Contract: contract.Version, Agent: name, Documents: make([]contract.Document, len(runners))}
+	var wg sync.WaitGroup
+	for i, r := range runners {
+		wg.Go(func() { e.Documents[i] = r.Document(ctx) })
+	}
+	wg.Wait()
+	return e
+}
+
+// Server returns an HTTP server with safe limits.
+func Server(h http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    16 << 10,
+		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
+	}
+}

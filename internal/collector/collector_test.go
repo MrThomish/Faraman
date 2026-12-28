@@ -1,0 +1,221 @@
+package collector
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MrThomish/planier/internal/agent"
+	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/planier/internal/pki"
+)
+
+type fake struct{ read func() contract.Document }
+
+func (f fake) Read(context.Context) contract.Document { return f.read() }
+
+func good() contract.Document {
+	return contract.Document{
+		Title: contract.Text{"en": "Test"}, Status: contract.StatusOK, ReadAt: time.Now(),
+		Views: []contract.View{{ID: "v", Title: contract.Text{"en": "V"}, Kind: contract.KindTable,
+			Columns: []contract.Column{{ID: "a", Title: contract.Text{"en": "A"}, Type: contract.TypeText}},
+			Rows:    [][]string{{"x"}}}},
+	}
+}
+
+type lab struct {
+	ca     pki.Pair
+	client *tls.Config
+}
+
+func pair(t *testing.T, p pki.Pair, err error) tls.Certificate {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := tls.X509KeyPair(p.Cert, p.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func newLab(t *testing.T) *lab {
+	ca, err := pki.NewAuthority(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, _ := pki.Pool(ca.Cert)
+	p, err := pki.NewClient(ca, "planier-interface", time.Now())
+	return &lab{ca, pki.ClientTLS(pool, pair(t, p, err))}
+}
+
+func (l *lab) serve(t *testing.T, h http.Handler) string {
+	t.Helper()
+	pool, _ := pki.Pool(l.ca.Cert)
+	p, err := pki.NewServer(l.ca, "agent", []string{"127.0.0.1"}, time.Now())
+	s := httptest.NewUnstartedServer(h)
+	s.TLS = pki.AgentTLS(pool, pair(t, p, err), "planier-interface")
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	return s.URL
+}
+
+func runner(id string, m module.Module) *module.Runner {
+	return &module.Runner{ID: id, Type: "fake", Module: m, Timeout: 200 * time.Millisecond}
+}
+
+func one(t *testing.T, conf *tls.Config, url string) State {
+	t.Helper()
+	c := New([]Source{{ID: "s", Name: "S", URL: url}}, conf, time.Hour)
+	c.ReadAll(t.Context())
+	return c.States()[0]
+}
+
+func TestOneFailingModuleDoesNotStopTheOthers(t *testing.T) {
+	l := newLab(t)
+	url := l.serve(t, agent.Handler("a", []*module.Runner{
+		runner("good", fake{good}),
+		runner("crash", fake{func() contract.Document { panic("boom") }}),
+		runner("hang", fake{func() contract.Document { time.Sleep(time.Second); return good() }}),
+		runner("invalid", fake{func() contract.Document { d := good(); d.Views[0].Rows[0] = nil; return d }}),
+	}))
+	s := one(t, l.client, url)
+	if s.Failure != ReasonNone || len(s.Documents) != 4 {
+		t.Fatalf("failure %q, %d documents", s.Failure, len(s.Documents))
+	}
+	for i, d := range s.Documents {
+		want := contract.StatusUnavailable
+		if i == 0 {
+			want = contract.StatusOK
+		}
+		if d.Status != want {
+			t.Errorf("%s: %s, want %s", d.ID, d.Status, want)
+		}
+	}
+}
+
+func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
+	l := newLab(t)
+	broken := false
+	h := agent.Handler("a", []*module.Runner{runner("m", fake{func() contract.Document {
+		if broken {
+			return contract.Document{Title: contract.Text{"en": "Test"}, Status: contract.StatusUnavailable, ReadAt: time.Now()}
+		}
+		return good()
+	}})})
+	down := false
+	url := l.serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
+	c := New([]Source{{ID: "s", URL: url}}, l.client, time.Hour)
+	c.ReadAll(t.Context())
+	first := c.States()[0].LastSuccess
+	time.Sleep(30 * time.Millisecond) // the clock of Windows moves in steps
+
+	broken = true
+	c.ReadAll(t.Context())
+	c.ReadAll(t.Context())
+	d := c.States()[0].Documents[0]
+	if !d.Kept || len(d.Views) != 1 || !d.KeptFrom.Equal(first) || d.Status != contract.StatusUnavailable {
+		t.Errorf("module failure: %+v", d)
+	}
+
+	down = true
+	time.Sleep(30 * time.Millisecond)
+	c.ReadAll(t.Context())
+	s := c.States()[0]
+	if s.Failure != ReasonInvalid || len(s.Documents) != 1 || !s.LastTry.After(s.LastSuccess) {
+		t.Errorf("source failure: %+v", s)
+	}
+}
+
+func TestOnlyTheInterfaceCanReadAnAgent(t *testing.T) {
+	l := newLab(t)
+	url := l.serve(t, agent.Handler("a", []*module.Runner{runner("m", fake{good})}))
+	pool, _ := pki.Pool(l.ca.Cert)
+
+	server, err := pki.NewServer(l.ca, "agent", []string{"planier-interface"}, time.Now())
+	other, err2 := pki.NewClient(l.ca, "someone", time.Now())
+	stranger := newLab(t)
+	strangerPair := stranger.client.Clone()
+	strangerPair.RootCAs = pool
+	for name, conf := range map[string]*tls.Config{
+		"no certificate":       {RootCAs: pool, MinVersion: tls.VersionTLS13},
+		"agent certificate":    pki.ClientTLS(pool, pair(t, server, err)),
+		"other client":         pki.ClientTLS(pool, pair(t, other, err2)),
+		"another authority":    strangerPair,
+		"agent is not trusted": stranger.client,
+	} {
+		if s := one(t, conf, url); s.Failure != ReasonCertificate || len(s.Documents) > 0 {
+			t.Errorf("%s: failure %q, %d documents", name, s.Failure, len(s.Documents))
+		}
+	}
+	if s := one(t, l.client, url); s.Failure != ReasonNone {
+		t.Errorf("the interface itself: %q", s.Failure)
+	}
+}
+
+func TestAgentAcceptsNoCommand(t *testing.T) {
+	h := agent.Handler("a", []*module.Runner{runner("m", fake{good})})
+	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(method, agent.Path, nil))
+		if w.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s: %d", method, w.Code)
+		}
+	}
+}
+
+func TestDoubtfulAnswersAreRefused(t *testing.T) {
+	l := newLab(t)
+	envelope := func(change func(*contract.Envelope)) string {
+		d := good()
+		d.Contract, d.ID = contract.Version, "m"
+		e := contract.Envelope{Contract: contract.Version, Documents: []contract.Document{d}}
+		change(&e)
+		b, _ := json.Marshal(e)
+		return string(b)
+	}
+	for name, c := range map[string]struct {
+		body string
+		want Reason
+	}{
+		"right":            {envelope(func(*contract.Envelope) {}), ReasonNone},
+		"not JSON":         {"<html>", ReasonInvalid},
+		"newer contract":   {`{"contract":"planier/2","documents":"other"}`, ReasonContract},
+		"invalid document": {envelope(func(e *contract.Envelope) { e.Documents[0].Title = nil }), ReasonInvalid},
+		"duplicate":        {envelope(func(e *contract.Envelope) { e.Documents = append(e.Documents, e.Documents[0]) }), ReasonInvalid},
+		"path in an id":    {envelope(func(e *contract.Envelope) { e.Documents[0].ID = "../x" }), ReasonInvalid},
+	} {
+		url := l.serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(c.body)) }))
+		if s := one(t, l.client, url); s.Failure != c.want {
+			t.Errorf("%s: %q, want %q", name, s.Failure, c.want)
+		}
+	}
+	if s := one(t, l.client, "https://127.0.0.1:1"); s.Failure != ReasonRefused {
+		t.Errorf("closed port: %q", s.Failure)
+	}
+}
+
+func TestClockSkewIsNoticed(t *testing.T) {
+	l := newLab(t)
+	url := l.serve(t, agent.Handler("a", []*module.Runner{runner("m", fake{func() contract.Document {
+		d := good()
+		d.ReadAt = time.Now().Add(-10 * time.Minute)
+		return d
+	}})}))
+	if s := one(t, l.client, url); !strings.HasPrefix(s.Skew.String(), "-10m") && !strings.HasPrefix(s.Skew.String(), "-9m5") {
+		t.Errorf("skew = %s", s.Skew)
+	}
+}

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-theme="{{.Theme}}" data-size="{{.Size}}" data-spacing="{{.Spacing}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Error}}{{.T "error"}} – {{end}}{{.Title}} – Planier</title>
+<link rel="icon" href="/static/icon.svg?v={{.Assets}}" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css?v={{.Assets}}">
+<script src="/static/app.js?v={{.Assets}}" defer></script>
+</head>
+<body{{if .User}} data-stale="{{.StaleMS}}"{{end}}>
+<a class="skip" href="#content">{{.T "skip"}}</a>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="/"{{if .Home}} aria-current="page"{{end}}>
+      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><path class="beam" d="M13 8 1 3v10zM19 8l12-5v10z"/><path d="M12 5h8v6h-8zM16 1l5 4H11zM10 11h12v2H10zM12.5 13h7L22 28H10zM7 28h18v3H7z"/></svg>
+      <span>Planier</span></a>
+    {{if .User}}
+    <form class="search" role="search" action="/search">
+      <label class="hidden" for="q">{{.T "search.label"}}</label>
+      <input id="q" name="q" type="search" value="{{.Query}}" placeholder="{{.T "search.hint"}}" autocomplete="off" spellcheck="false">
+      <button>{{.T "search.button"}}</button>
+    </form>
+    {{end}}
+    <nav class="links" aria-label="{{.T "nav.account"}}"><ul>
+      <li><a href="/display"{{if eq .Path "/display"}} aria-current="page"{{end}}>{{.T "nav.display"}}</a></li>
+      <li><a href="/help"{{if eq .Path "/help"}} aria-current="page"{{end}}>{{.T "nav.help"}}</a></li>
+      {{if .User}}<li class="account"><span>{{.T "signed-in" "user" .User}}</span>
+        <form method="post" action="/logout"><button class="plain">{{.T "sign-out"}}</button></form></li>{{end}}
+    </ul></nav>
+  </div>
+  {{if .Demo}}<p class="demo">{{.T "demo.banner"}}</p>{{end}}
+</header>
+<div class="frame{{if not .User}} alone{{end}}">
+{{if .User}}
+<nav class="menu" aria-label="{{.T "menu"}}">
+  <ul>
+    <li><a href="/"{{if .Home}} aria-current="page"{{end}}>{{.T "nav.overview"}}</a></li>
+    {{range .Menu}}<li><span class="source">{{.Name}}</span>
+      <ul>{{range .Links}}<li><a href="{{.Link}}"{{if .Current}} aria-current="page"{{end}}{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</a></li>{{end}}</ul></li>
+    {{end}}
+  </ul>
+</nav>
+{{end}}
+<main id="content" tabindex="-1">
+{{if .User}}<div role="status" class="stale" id="stale"><p hidden>{{.T "stale-page" "n" .Stale}} <a href="{{.Path}}">{{.T "refresh"}}</a></p></div>{{end}}
+{{template "content" .}}
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="heading"><h1>{{$p.T "overview.title"}}</h1><a class="button" href="/">{{$p.T "refresh"}}</a></div>
+<p class="summary">{{if .Good}}{{template "tone" "good"}}{{else}}{{template "tone" "warning"}}{{end}} {{.Summary}}</p>
+<div class="sources">
+{{range .Sources}}
+<section class="source" aria-labelledby="s-{{.ID}}">
+  <h2 id="s-{{.ID}}">{{.Name}}</h2>
+  {{with .Health}}{{template "health" (dict "page" $p "health" .)}}{{end}}
+  {{range .Documents}}
+  <h3{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</h3>
+  <p class="service">{{.Service}}</p>
+  {{template "health" (dict "page" $p "health" .Health)}}
+  {{if .Views}}<ul class="views">{{range .Views}}<li><a href="{{.Link}}"{{with .Lang}} lang="{{.}}"{{end}}><strong>{{.Title}}</strong> <span>{{$p.T "overview.rows" "n" .Count}}</span></a></li>{{end}}</ul>{{end}}
+  {{end}}
+</section>
+{{end}}
+</div>
+{{if .Demo}}
+<section class="panel" aria-labelledby="demo-title">
+  <h2 id="demo-title">{{$p.T "demo.title"}}</h2>
+  <p>{{$p.T "demo.text"}}</p>
+  {{range .Demo}}{{$s := .}}
+  <form method="post" action="/demo" class="inline">
+    <input type="hidden" name="source" value="{{.ID}}">
+    <label for="demo-{{.ID}}">{{.Name}}</label>
+    <select id="demo-{{.ID}}" name="situation">{{range .Situations}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <button>{{$p.T "demo.apply"}}<span class="hidden"> – {{.Name}}</span></button>
+  </form>
+  {{end}}
+</section>
+{{end}}
+{{end}}{{end}}

@@ -1,0 +1,20 @@
+// Configuration of an agent beside Kea: /etc/planier/agent.json
+{
+  "name": "dhcp",
+  "listen": "192.0.2.10:9443",
+  "tls": {
+    "ca": "/etc/planier/ca.crt",
+    "cert": "/etc/planier/dhcp.crt",
+    "key": "/etc/planier/dhcp.key"
+  },
+  "modules": [
+    {
+      "id": "dhcp",
+      "type": "kea-dhcp4",
+      "settings": {
+        "config_file": "/etc/kea/kea-dhcp4.conf",
+        "lease_file": "/var/lib/kea/kea-leases4.csv"
+      }
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+#!/bin/sh
+# Installs Planier as an administrator would, in a temporary folder: private
+# authority, account, two agents and the interface. Then checks the answers.
+# Usage: scripts/deploy-test.sh PATH_TO_PLANIER [NUMBER_OF_LEASES]
+set -eu
+planier=$(realpath "$1")
+leases=${2:-1000}
+src=$(realpath "$(dirname "$0")/../internal/module")
+dir=$(mktemp -d)
+cd "$dir"
+pids=""
+trap 'kill $pids 2>/dev/null || true; rm -rf "$dir"' EXIT
+
+echo "== certificates and account"
+"$planier" pki init -dir pki
+"$planier" pki agent -dir pki -name dhcp -hosts 127.0.0.1
+"$planier" pki agent -dir pki -name vpn -hosts 127.0.0.1
+"$planier" pki interface -dir pki
+"$planier" pki web -dir pki -name web -hosts localhost,127.0.0.1
+if "$planier" pki init -dir pki 2>/dev/null; then echo "the authority was replaced"; exit 1; fi
+
+# The code depends on the key that the command prints: answer when it asks.
+python3 - "$planier" <<'EOF' > key
+import base64, hashlib, hmac, re, struct, subprocess, sys, time
+p = subprocess.Popen([sys.argv[1], "user", "add", "-file", "users.json", "-name", "alice"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+p.stdin.write("correct horse battery\ncorrect horse battery\n"); p.stdin.flush()
+out = ""
+while "Code it shows now" not in out: out += p.stdout.read(1)
+key = re.search(r"Key: (\w+)", out)[1]
+h = hmac.new(base64.b32decode(key), struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+o = h[-1] & 15
+code = "%06d" % ((struct.unpack(">I", h[o:o+4])[0] & 0x7fffffff) % 10**6)
+p.stdin.write(code + "\n"); p.stdin.close()
+if p.wait(): sys.exit("the account was not created")
+print(code)
+EOF
+
+echo "== $leases leases"
+awk -v n="$leases" -v now="$(date +%s)" 'BEGIN {
+  print "address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,fqdn_rev,hostname,state,user_context,pool_id"
+  for (i = 0; i < n; i++) printf "198.18.%d.%d,02:00:5e:00:%02x:%02x,,86400,%d,1,0,0,device-%d,0,,0\n", i/250, 1+i%250, i/256, i%256, now+43200, i
+}' > leases.csv
+echo '{"Dhcp4": {"subnet4": [{"id": 1, "subnet": "198.18.0.0/15", "pools": [{"pool": "198.18.0.0/16"}]}]}}' > kea.conf
+sed "s/^TIME.*/TIME,x,$(date +%s)/" "$src/openvpn/testdata/status-2.6.14-v2.log" > status.log
+
+agent() { cat > "$1.json" <<EOF
+{ // $1
+  "name": "$1", "listen": "127.0.0.1:$2",
+  "tls": { "ca": "pki/ca.crt", "cert": "pki/$1.crt", "key": "pki/$1.key" },
+  "modules": [ { "id": "$1", "type": "$3", "settings": $4 } ]
+}
+EOF
+}
+agent dhcp 19443 kea-dhcp4 '{ "config_file": "kea.conf", "lease_file": "leases.csv" }'
+agent vpn 19444 openvpn '{ "status_file": "status.log" }'
+cat > planier.json <<EOF
+{
+  "listen": "127.0.0.1:18443", "cert": "pki/web.crt", "key": "pki/web.key",
+  "users_file": "users.json", "timezone": "Europe/Paris", "refresh": "5s",
+  "agent_tls": { "ca": "pki/ca.crt", "cert": "pki/planier-interface.crt", "key": "pki/planier-interface.key" },
+  "sources": [
+    { "id": "dhcp", "name": "DHCP", "url": "https://127.0.0.1:19443" },
+    { "id": "vpn", "name": "VPN", "url": "https://127.0.0.1:19444" },
+  ]
+}
+EOF
+
+echo "== start"
+"$planier" agent -config dhcp.json -check
+"$planier" agent -config vpn.json -check
+"$planier" agent -config dhcp.json 2> dhcp.log & dhcp=$!; pids="$pids $dhcp"
+"$planier" agent -config vpn.json 2> vpn.log & vpn=$!; pids="$pids $vpn"
+sleep 1
+"$planier" serve -config planier.json -check
+"$planier" serve -config planier.json 2> web.log & web=$!; pids="$pids $web"
+sleep 1
+
+get() { curl --noproxy localhost,127.0.0.1 -sS --cacert pki/ca.crt -b jar -c jar "$@"; }
+base=https://localhost:18443
+# The code used to create the account is still valid for the first sign-in.
+[ "$(get -o /dev/null -w '%{http_code}' -d "name=alice" --data-urlencode "password=correct horse battery" -d "code=$(cat key)" $base/login)" = 303 ]
+get "$base/s/vpn/vpn/sessions" | grep -q laptop
+n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
+[ "$n" = "$leases" ] || { echo "$n rows instead of $leases"; exit 1; }
+# An agent refuses anyone without the certificate of the interface.
+if get https://127.0.0.1:19443/v1/documents >/dev/null 2>&1; then echo "the agent answers anyone"; exit 1; fi
+
+echo "== measures"
+get -o /dev/null -w "page with $leases leases: %{time_total} s, %{size_download} bytes\n" "$base/s/dhcp/dhcp/leases?page=all"
+sleep 12
+for i in 1 2 3 4 5; do get -o /dev/null "$base/s/dhcp/dhcp/leases?page=all"; done
+for one in "interface $web" "agent-dhcp $dhcp" "agent-vpn $vpn"; do
+  set -- $one
+  awk -v name="$1" '/VmRSS|VmHWM/ {printf "%s %s %.0f MiB\n", name, $1, $2/1024}' "/proc/$2/status"
+done
+echo "all good"
