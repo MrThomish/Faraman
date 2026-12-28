@@ -19,6 +19,10 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [ ] Add a module for the state of an administration machine: file integrity reports, Ansible runs, backups. Its content is still to be defined.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
+- [ ] Publish a program for 64-bit ARM too, for example for a Raspberry Pi, as a second file of each version.
+  - The code already compiles for ARM without any change, but it has never been run there.
+  - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for this, free of charge for public repositories.
+  - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o planier ./cmd/planier`
 
 ## Before the repository becomes public
 
