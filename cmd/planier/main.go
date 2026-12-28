@@ -180,7 +180,7 @@ func runAgent(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
-	server := agent.Server(agent.Handler(c.Name, c.Runners))
+	server := agent.Server(agent.Handler(c.Name, describe(), c.Runners))
 	server.TLSConfig = pki.AgentTLS(pool, cert, c.ClientName)
 	l, err := net.Listen("tcp", c.Listen)
 	if err != nil {
@@ -295,7 +295,7 @@ func runDemo(ctx context.Context, args []string) error {
 	port := f.Int("port", 8080, "port, on this machine only")
 	leases := f.Int("leases", 180, "number of DHCP leases (20 to 800)")
 	_ = f.Parse(args)
-	d, err := demo.Start(ctx, min(max(*leases, 20), 800))
+	d, err := demo.Start(ctx, describe(), min(max(*leases, 20), 800))
 	if err != nil {
 		return err
 	}

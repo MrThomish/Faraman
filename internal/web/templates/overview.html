@@ -9,6 +9,7 @@
 {{with $b.Service}}
 <section class="source" aria-labelledby="b-{{$i}}">
   <h2 id="b-{{$i}}">{{.Name}}</h2>
+  {{with .Agent}}{{if .Differs}}<p class="agent">{{template "tone" "warning"}} <span>{{.Text}}</span></p>{{else}}<p class="service">{{.Text}}</p>{{end}}{{end}}
   {{with .Health}}{{template "health" (dict "page" $p "health" .)}}{{end}}
   {{range .Documents}}
   <h3{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</h3>

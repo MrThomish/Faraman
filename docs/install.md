@@ -333,7 +333,7 @@ apt install ./planier_0.3.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./
 planier version                              # the new version
 ```
 
-Restarting the interface signs everyone out. The help page then shows its new version.
+Restarting the interface signs everyone out. The help page then shows its new version, and the overview shows the version of each agent. Until all of them are updated, it says which ones differ from the interface. Their data stays readable in the meantime, unless the changelog says otherwise.
 
 To go back, install the previous package again. Keep its file for this:
 

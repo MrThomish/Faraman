@@ -28,10 +28,13 @@ The log of the interface is now kept apart and deleted after 180 days. Read it w
 - The overview can be customised: which services it shows, in which order, and the first 10 rows of any table as a block of its own. The browser keeps the choice, as it does for the theme. A service in trouble is still announced when its block was removed, and a service added to the configuration appears by itself.
 - A page "Your data", open without an account and linked from every page. It says what Planier holds about people, for how long, which cookies it uses, and who is responsible if the configuration gives it.
 - The log says who saved which table as CSV, and from which IP address. The filter in use is not written.
+- The overview shows the version of Planier that each agent runs, and says when it differs from that of the interface. Agents up to 0.2.0 do not give their version: they are shown as older until you update them.
 - `docs/privacy.md`: what the law asks of the person who installs Planier, with a ready entry for the record of processing activities.
 
 ### Changed
 
+- The status "Up to date" is now called "Data up to date". It was read as "the agent is up to date", but it only speaks about the data.
+- Proxmox VE: the table of virtual machines says that "Running for" counts from when Proxmox VE started the machine, not from the last restart of its system.
 - E-mail addresses and second factors are encrypted in the accounts file, with a key kept in another file.
 - New passwords under 20 characters must mix three kinds of characters, and those of administrators need at least 15. Existing passwords still work.
 - An account made with `planier user add` sees nothing until it belongs to a group. Add `-groups all-agents` to let it see everything, as before.

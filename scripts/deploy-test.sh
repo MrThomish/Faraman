@@ -160,6 +160,7 @@ base=https://localhost:18443
 get "$base/privacy" | grep -q 'Example Company'
 expect 303 -d name=admin --data-urlencode "password=correct horse battery" -d "code=$(python3 "$src/account.py" code "$admin")" $base/login
 get "$base/s/vpn/vpn/sessions" | grep -q laptop
+[ "$(get "$base/" | grep -c "Planier agent, version $("$planier" version | cut -d ' ' -f 2)<")" = 2 ]
 get "$base/s/pve/pve/guests" | grep -q '>web<'
 n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
 [ "$n" = "$leases" ] || { echo "$n rows instead of $leases"; exit 1; }

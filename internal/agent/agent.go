@@ -19,13 +19,16 @@ import (
 // Path is the only path that an agent answers.
 const Path = "/v1/documents"
 
-// Handler returns the documents of every module.
-func Handler(name string, runners []*module.Runner) http.Handler {
+// Handler returns the documents of every module, and the version of this
+// program.
+func Handler(name, version string, runners []*module.Runner) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+Path, func(w http.ResponseWriter, r *http.Request) {
+		answer := Collect(r.Context(), name, runners)
+		answer.Version = version
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		if err := json.NewEncoder(w).Encode(Collect(r.Context(), name, runners)); err != nil {
+		if err := json.NewEncoder(w).Encode(answer); err != nil {
 			slog.Warn("answer interrupted", "error", err)
 		}
 	})

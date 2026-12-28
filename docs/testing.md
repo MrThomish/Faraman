@@ -47,6 +47,8 @@ sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
 
 The change from the published version 0.2.0, installed by hand, to the package and to the new accounts, then the return to 0.2.0, was tried once in December 2026, in containers, on Debian 12 and 13 and AlmaLinux 9 and 10. It was not tried on a real installation.
 
+Interface and agents of different versions were also mixed by hand in December 2026, with a made-up VPN session: this interface with the agent of 0.2.0 and with that of the first prototype, and the interface of 0.2.0 with this agent. All could be read.
+
 With SELinux enabled, Planier works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Planier: the limits come from the service files.
 
 ## Container

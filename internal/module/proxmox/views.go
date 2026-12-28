@@ -130,8 +130,8 @@ func guestsView(inv *inventory) contract.View {
 	v := contract.View{ID: "guests",
 		Title: contract.Text{"en": "Virtual machines", "fr": "Machines virtuelles"},
 		Note: contract.Text{
-			"en": "CPU and memory used are shares of what the machine was given. Memory may include what its system uses as a cache. The size is that of the boot disk only.",
-			"fr": "Le CPU et la mémoire utilisés sont des parts de ce que la machine a reçu. La mémoire peut inclure ce que son système utilise comme cache. La taille est celle du disque de démarrage seulement.",
+			"en": "CPU and memory used are shares of what the machine was given. Memory may include what its system uses as a cache. The size is that of the boot disk only. “Running for” counts from when Proxmox VE started the machine on its current host: restarting the system from inside a virtual machine does not reset it.",
+			"fr": "Le CPU et la mémoire utilisés sont des parts de ce que la machine a reçu. La mémoire peut inclure ce que son système utilise comme cache. La taille est celle du disque de démarrage seulement. « En marche depuis » compte à partir du lancement de la machine par Proxmox VE sur son hôte actuel : redémarrer le système de l’intérieur d’une machine virtuelle ne remet pas ce temps à zéro.",
 		}}
 	has := func(f func(*guest) bool) bool { return slices.ContainsFunc(inv.guests, f) }
 	// A stopped machine uses nothing: its figures are left empty.
