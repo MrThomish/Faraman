@@ -581,8 +581,12 @@ func TestEncryption(t *testing.T) {
 
 func TestChangesAtTheSameTime(t *testing.T) {
 	f := setup(t)
-	// Two programs: the interface and the command line.
-	other := New(UsersAt(f.path, f.key))
+	// Two programs: the interface and the command line. Windows only runs the
+	// demonstration, which is one.
+	other := f.Auth
+	if runtime.GOOS != "windows" {
+		other = New(UsersAt(f.path, f.key))
+	}
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
