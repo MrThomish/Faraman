@@ -258,11 +258,11 @@ func parseV2(lines []string, sep string, format int) (*status, error) {
 		f := strings.Split(line, sep)
 		switch {
 		case f[0] == "TIME" && len(f) == 3:
-			unix, err := strconv.ParseInt(f[2], 10, 64)
-			if err != nil {
+			updated, ok := module.UnixTime(f[2])
+			if !ok {
 				return nil, errors.New("unknown date format")
 			}
-			st.updated = time.Unix(unix, 0)
+			st.updated = updated
 		case f[0] == "HEADER" && len(f) > 2 && f[1] == "CLIENT_LIST":
 			columns = map[string]int{}
 			for i, name := range f[2:] {
@@ -291,8 +291,8 @@ func parseV2(lines []string, sep string, format int) (*status, error) {
 				}
 				return ""
 			}
-			unix, err := strconv.ParseInt(get("Connected Since (time_t)"), 10, 64)
-			if err != nil {
+			since, ok := module.UnixTime(get("Connected Since (time_t)"))
+			if !ok {
 				st.skipped++
 				continue
 			}
@@ -300,7 +300,7 @@ func parseV2(lines []string, sep string, format int) (*status, error) {
 				name: get("Common Name"), user: get("Username"), real: get("Real Address"),
 				virtual: address(get("Virtual Address")), virtual6: address(get("Virtual IPv6 Address")),
 				received: get("Bytes Received"), sent: get("Bytes Sent"),
-				since: time.Unix(unix, 0), cipher: get("Data Channel Cipher"),
+				since: since, cipher: get("Data Channel Cipher"),
 			})
 		case line == "END":
 			end = true

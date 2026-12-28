@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/MrThomish/planier/internal/module"
 )
 
 // Lease states written by Kea. See src/lib/dhcpsrv/lease.cc in its sources.
@@ -201,9 +203,9 @@ func parseLease(f []string, columns int) (lease, bool) {
 		return l, false
 	}
 	valid, err1 := strconv.ParseUint(f[3], 10, 32)
-	expire, err2 := strconv.ParseInt(f[4], 10, 64)
+	expires, dated := module.UnixTime(f[4])
 	subnet, err3 := strconv.ParseUint(f[5], 10, 32)
-	if err1 != nil || err2 != nil || err3 != nil {
+	if err1 != nil || !dated || err3 != nil {
 		return l, false
 	}
 	var state uint64
@@ -219,8 +221,8 @@ func parseLease(f []string, columns int) (lease, bool) {
 	return lease{
 		addr: addr, mac: mac, name: strings.TrimSuffix(unescape(f[8]), "."),
 		subnet: uint32(subnet), state: state,
-		start:   time.Unix(expire-int64(valid), 0).UTC(),
-		expires: time.Unix(expire, 0).UTC(), infinite: valid == infinite,
+		start:   expires.Add(-time.Duration(valid) * time.Second), // #nosec G115 -- 32 bits
+		expires: expires, infinite: valid == infinite,
 	}, true
 }
 

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strconv"
+	"time"
 
 	"github.com/MrThomish/planier/internal/contract"
 )
@@ -39,4 +41,14 @@ func FileError(path string, err error) contract.Text {
 		"en": fmt.Sprintf("The file %s could not be read.", path),
 		"fr": fmt.Sprintf("Le fichier %s n’a pas pu être lu.", path),
 	}
+}
+
+// UnixTime reads a number of seconds since 1970. It refuses dates that make
+// no sense, which could not be written in a document either.
+func UnixTime(s string) (time.Time, bool) {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 || n >= 253402300800 { // year 10000
+		return time.Time{}, false
+	}
+	return time.Unix(n, 0).UTC(), true
 }

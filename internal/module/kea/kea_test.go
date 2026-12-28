@@ -214,6 +214,7 @@ func TestDoubtfulLeaseFiles(t *testing.T) {
 		"line being written":   {header + row("192.0.2.1", "a") + "192.0.2.2,00:00", contract.StatusOK, 1},
 		"damaged line":         {header + row("192.0.2.1", "a") + "garbage\n", contract.StatusPartial, 1},
 		"bad number":           {header + "192.0.2.1,,,x,y,1,0,0,a,0,,0\n", contract.StatusPartial, 0},
+		"absurd date":          {header + "192.0.2.1,,,3600,99999999999999,1,0,0,a,0,,0\n", contract.StatusPartial, 0},
 		"empty file":           {"", contract.StatusOK, 0},
 		"header only":          {header, contract.StatusOK, 0},
 		"old format":           {short + "192.0.2.1,00:00:5e:00:53:01,,3600,1798469000,1,0,0,a\n", contract.StatusOK, 1},
