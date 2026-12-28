@@ -7,6 +7,8 @@ on:
     # Once a month, look for newly published vulnerabilities.
     - cron: "17 5 1 * *"
   workflow_dispatch:
+  # The release workflow runs these checks first.
+  workflow_call:
 
 permissions:
   contents: read
@@ -78,7 +80,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: go build -trimpath -o planier ./cmd/planier
+      - name: Build, the way a version is built
+        run: |
+          sh scripts/build-release.sh
+          cp dist/planier-dev-*-linux-amd64 planier
       - name: Complete installation
         run: sh scripts/deploy-test.sh ./planier 1000
       - name: Browser and accessibility tests

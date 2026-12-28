@@ -13,7 +13,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 ## Next
 
-- [ ] Publish numbered versions: a build with its SHA-256 checksum and a changelog, so that an installation can say what it runs.
+- [ ] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. Everything is ready, see [releasing.md](releasing.md).
 - [ ] Try the Proxmox VE module on a real server, then replace the written test answer with a recorded one, without real names.
 - [ ] Confirm that the agent still reads OpenVPN sessions after a restart of the machine.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
@@ -28,6 +28,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [ ] Add `SECURITY.md`, with a private way to report a flaw, and decide who answers.
 - [ ] Add `CONTRIBUTING.md` and a code of conduct.
 - [ ] Protect `main`: required checks, no direct push.
+- [ ] Sign the published programs with [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). GitHub reserves them to public repositories, except for its Enterprise Cloud plan.
 - [ ] Have someone who has never seen Planier follow the installation guide.
 
 ## Later, if a use appears
