@@ -140,13 +140,17 @@ chown root:planier /etc/planier/users.json
 chmod 640 /etc/planier/users.json
 ```
 
-Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Copy `packaging/planier.service` to `/etc/systemd/system/`.
+Copy `packaging/planier.json` to `/etc/planier/planier.json` and adapt it. Its section `privacy` fills in the page "Your data", which tells people who is responsible for their data. Except for private use at home, read [Personal data](privacy.md) before you open Planier to others.
+
+Copy `packaging/planier.service` to `/etc/systemd/system/`, and `packaging/journald@planier.conf` to `/etc/systemd/`. The second file deletes the log of sign-ins after 180 days.
 
 ```sh
 runuser -u planier -- planier serve -config /etc/planier/planier.json -check
 systemctl daemon-reload
 systemctl enable --now planier
 ```
+
+To read the log of the interface, for example since yesterday: `journalctl --namespace=planier --since yesterday`. Without `--namespace=planier`, only starts and stops appear.
 
 The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
 
@@ -180,6 +184,7 @@ To check later that an installed program is still the published one, compare the
 ```sh
 systemctl disable --now planier-agent   # or planier
 rm -r /etc/planier /usr/local/bin/planier /etc/systemd/system/planier*
-rm -f /etc/tmpfiles.d/10-planier-openvpn.conf
+rm -f /etc/tmpfiles.d/10-planier-openvpn.conf /etc/systemd/journald@planier.conf
+rm -rf /var/log/journal/*.planier       # the log of sign-ins
 userdel planier
 ```

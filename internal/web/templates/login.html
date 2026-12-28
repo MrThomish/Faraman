@@ -16,6 +16,7 @@
   <label for="duration">{{$p.T "login.duration"}}</label>
   <select id="duration" name="duration"><option value="short">{{$p.T "login.short"}}</option><option value="long">{{$p.T "login.long"}}</option></select>
   <button>{{$p.T "login.button"}}</button>
+  <p class="hint">{{$p.T "login.recorded"}} <a href="/privacy">{{$p.T "privacy.title"}}</a></p>
 </form>
 {{if .DemoUser}}<section class="panel"><h2>{{$p.T "demo.login"}}</h2><p>{{$p.T "demo.login.text" "user" .DemoUser "password" .DemoPassword "code" .DemoCode}}</p></section>{{end}}
 </div>

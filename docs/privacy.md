@@ -1,0 +1,134 @@
+# Personal data
+
+Planier shows data about people: who has an account, and whose device or VPN session appears in a service. A name, a user name, an IP address or a MAC address is personal data as soon as it can be linked to a person ([GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng), article 4 and recital 30).
+
+This page is for the person who installs Planier. It says what the program holds, what it does by itself, and what remains to be done. It was written from official texts, read on 28 December 2026. **No lawyer has reviewed it, and it is not a promise of compliance**: a program cannot be compliant alone, only the way it is used can.
+
+## Who is responsible
+
+- **You are**, if you install Planier and decide who uses it. The law calls you the controller (GDPR, article 4). This also holds for the use of the data: having the right to see a network does not give the right to use what it shows for another purpose (article 5).
+- **The authors of Planier are not.** The program sends them nothing, so they never hold your data. Article 25 speaks to controllers, but recital 78 encourages authors to build programs that make compliance possible. That is the aim of what follows.
+- **If you run Planier for someone else**, for example a customer, you are most likely their processor. A written contract is needed (article 28).
+
+## Is there something to do?
+
+| Use | What to do |
+| --- | --- |
+| At home, for yourself and your household | Usually nothing: the GDPR leaves out purely personal or household activities (article 2 and recital 18). |
+| At home, but for people outside the household, a paid activity or an association | The steps below. |
+| A company, an association, a school, a public body | The steps below. |
+
+## What Planier holds
+
+| Data | Where | How long | To erase it |
+| --- | --- | --- | --- |
+| Name of the account, password hashed with Argon2id, key of the second factor | `users.json`, readable by the interface only | Until the account is deleted | `planier user remove` |
+| Date, name of the account and IP address of each sign-in and each table saved as CSV | Log of the interface | 180 days with the files of `packaging/`; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
+| IP address of a refused sign-in or of a connection that fails | Log of the interface | The same | The same |
+| Sessions, addresses of failed sign-ins and the account names they used | Memory of the interface | Until the next restart at the latest | Restart |
+| Names, IP and MAC addresses of devices, VPN accounts, times and volumes of connections, names of virtual machines | Memory of the interface, last reading only | Until the next reading or a restart | In the service itself: Planier only reads |
+| Choices of display | Cookies in the browser of the reader | One year | In the browser |
+
+Planier contacts no third party, keeps no history of the services, measures no audience and decides nothing about people. Its cookies only keep a session or a choice made by the reader. In France, [CNIL](https://www.cnil.fr/sites/cnil/files/atoms/files/lignes_directrices_de_la_cnil_sur_les_cookies_et_autres_traceurs.pdf) counts such cookies among those that need no consent (article 5), so there is no banner. The page "Your data" lists them.
+
+## Before opening Planier to others
+
+1. **Say who is responsible.** Fill in the section `privacy` of `/etc/planier/planier.json`, commented out in the example file. It completes the page "Your data", which people can read without an account (GDPR, articles 12 to 14).
+
+   | Setting | Content |
+   | --- | --- |
+   | `controller` | Name and address of the person or organisation responsible. Required in this section. |
+   | `contact` | Where people write to use their rights: an e-mail address, a page or a postal address. Required in this section. |
+   | `dpo` | Contact of the data protection officer, if you have one. |
+   | `legal_basis` | `consent`, `contract`, `legal-obligation`, `public-task` or `legitimate-interests`. For the last one, the page names these interests: running the network and keeping it secure. Recital 49 accepts them, but a public authority cannot use this basis for its tasks (article 6). |
+   | `log_days` | How many days the log is kept. This is only shown: the next step sets it. |
+   | `authority` | The authority that receives complaints, for example `CNIL, www.cnil.fr`. |
+   | `notice_url` | Address of your own privacy notice, for what this page cannot know: for example hosting by a provider, or access from another country. |
+
+   Everyone who can open the sign-in page can read this: prefer a shared address to a personal one.
+
+2. **Limit how long the log is kept.** Copy `packaging/journald@planier.conf` to `/etc/systemd/`, with the unit `packaging/planier.service`. CNIL recommends [six months to one year](https://cnil.fr/fr/securite-tracer-les-operations) for such logs, and says [six months at most](https://www.cnil.fr/fr/les-outils-informatiques-au-travail) for the sign-ins of staff. Hence 180 days. systemd deletes when it writes, so if nobody uses Planier, the last lines can stay longer.
+
+3. **Give few accounts, one for each person.** Every account sees everything for now. Delete it when the person leaves.
+
+4. **Tell the people whose devices appear**, who may not know Planier: a line in the rules of the network, the welcome pack or the notice of the VPN, with a link to the page "Your data" (article 14).
+
+5. **With staff, inform them first.** In France, no information about an employee may be collected by means that were not made known beforehand ([Labour Code, L1222-4](https://code.travail.gouv.fr/code-du-travail/l1222-4)), and the works council is consulted before means that allow the control of staff activity ([L2312-38](https://code.travail.gouv.fr/code-du-travail/l2312-38)). VPN sessions show when someone was connected: do not use them to count working hours. CNIL names this use of logs as a [misuse punished by law](https://cnil.fr/fr/securite-tracer-les-operations).
+
+6. **Write it in your record of processing activities** (article 30), with the entry below.
+
+7. **Treat CSV files and backups as the data itself.** Delete a file once it has served. A backup of `/etc/planier` holds the accounts: encrypt it, and delete old ones.
+
+If you want to use Planier to watch people rather than services, stop here: this needs its own legal study, probably an impact assessment (article 35), and Planier is not made for it.
+
+## When someone uses their rights
+
+You have one month to answer (GDPR, article 12). On the machine of the interface, as root, for the account `alice`:
+
+```sh
+planier user list -file /etc/planier/users.json                       # does the account exist?
+journalctl --namespace=planier --no-pager | grep -w 'user=alice'      # its sign-ins and saved tables
+planier user remove -file /etc/planier/users.json -name alice         # deletes the account and ends its sessions
+```
+
+- **To see the data:** give the name of the account and the lines of the log. Say that a hashed password and the key of a second factor exist, without giving them. For a device, search its name or address in Planier and save the table filtered on it. The services themselves may hold more, such as their own logs.
+- **To correct or erase the data of a device:** do it in the service.
+- **To erase lines of the log:** a single line cannot be taken out. They disappear at the end of their time. Article 17 has exceptions, but whether one applies is for you to judge.
+
+## If data leaks
+
+A stolen password, a lost backup or an open agent can be a personal data breach. In the European Union, you have 72 hours after becoming aware of it to notify the authority, unless it is unlikely to put people at risk, and people must be told if the risk is high (articles 33 and 34).
+
+```sh
+journalctl --namespace=planier --no-pager --since "7 days ago"        # who signed in, from where, who saved a table
+planier user remove -file /etc/planier/users.json -name alice         # closes an account
+systemctl restart planier                                             # ends every session
+```
+
+Copy the log elsewhere before anything else: it is your evidence. Planier does not write which pages were read, so it cannot say what an intruder saw. Assume that it was everything that the account could see.
+
+## Entry for the record of processing activities
+
+To copy and complete. It follows article 30 of the GDPR.
+
+| Item | Content |
+| --- | --- |
+| Name | Consultation of the state of network services (Planier) |
+| Controller, contact, data protection officer | *to complete* |
+| Purposes | See the state of services in order to run and secure the network; protect this access |
+| Legal basis | *to complete*, for example legitimate interests |
+| People | Holders of an account; users of the network and of the VPN |
+| Data | Account name, hashed password, second factor key, sign-in dates, IP addresses; names of devices, IP and MAC addresses, VPN accounts, times and volumes of connections |
+| Recipients | Holders of an account; administrators of the machines; *hosting provider, if any* |
+| Transfers outside the European Union | None by Planier; *to complete if a machine or a reader is outside* |
+| Time limits | Account: until it is deleted. Log: 180 days. Data of the services: last reading only |
+| Security | HTTPS, mutual TLS between machines, second factor, Argon2id, growing delays, read-only access, log of sign-ins and saved tables |
+
+Today, an organisation under 250 people is exempt only for occasional processing without risk, which running a network is not. A [regulation](https://data.consilium.europa.eu/doc/document/PE-49-2026-INIT/en/pdf) will widen this exemption to organisations under 1,000 people, except for high-risk processing. It was [reported as adopted](https://pitch.law/academy/news/2026-12-omnibus-iv-gdpr-records-exemption) on 11 December 2026 and not yet published when this page was written.
+
+## In other countries
+
+Most data protection laws share the same core: a stated purpose, no more data than needed, information, access, correction, deletion, a time limit and security. The page, the time limit and the commands above serve all of them. Who must comply, the time to answer and the notification of a leak differ. Check them where you are.
+
+| Law | Private use at home | To know |
+| --- | --- | --- |
+| European Union, and Norway, Iceland and Liechtenstein: [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng) | Left out, article 2 | Can also apply to an organisation elsewhere that serves or follows people in the Union, article 3 |
+| United Kingdom: [UK GDPR](https://www.legislation.gov.uk/eur/2016/679/article/2) | Left out, article 2 | Cookies that adapt the display are exempt from consent [since February 2026](https://www.legislation.gov.uk/ukpga/2025/18/schedule/12), if people are informed and can refuse them |
+| Switzerland: [Data Protection Act](https://www.fedlex.admin.ch/eli/cc/2022/491/en) | Left out, article 2 | |
+| Brazil: [LGPD](https://planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm) | Left out if not economic, article 4 | A record is required, article 37 |
+| Canada: [PIPEDA](https://www.priv.gc.ca/en/privacy-topics/privacy-laws-in-canada/the-personal-information-protection-and-electronic-documents-act-pipeda/pipeda_brief/) | Left out | Covers commercial activities. Some provinces, such as Quebec, have their own law |
+| California: [CCPA](https://oag.ca.gov/privacy/ccpa) | Not covered: it applies to businesses above [certain sizes](https://www.cppa.ca.gov/regulations/cpi_adjustment.html) | Covers the data of staff as well |
+| China: [PIPL](https://digichina.stanford.edu/work/translation-personal-information-protection-law-of-the-peoples-republic-of-china-effective-nov-1-2021/), unofficial translation | Left out, article 72 | Data may have to stay in China, article 40 |
+
+## For the authors of Planier
+
+- **GDPR.** No data reaches the project. This changes if someone sends real data in an issue, or if the project one day hosts Planier for others.
+- **Cyber Resilience Act.** Free software that is published without being sold is outside its scope. The [guidance of the European Commission](https://eur-lex.europa.eu/eli/C/2026/6013/oj) gives this very case, with or without voluntary donations (section 3.2, example 20). A paid version, or updates reserved to those who pay, would change this.
+- **Product liability.** [Directive 2024/2853](https://eur-lex.europa.eu/eli/dir/2024/2853/oj) leaves out free software supplied outside a commercial activity (article 2).
+- **Cryptology.** French law may ask for a declaration before publication. This is still open, see the [roadmap](roadmap.md#before-the-repository-becomes-public).
+
+## Not checked
+
+- Laws of countries that are not in the table, and special rules for schools, health, telecom operators or public security.
+- The Swiss text was read in a copy, the Brazilian and Chinese ones in extracts.
+- The time limit of the log was tried on Debian 13 with systemd 257 in a container, not yet on a real installation.

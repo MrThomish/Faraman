@@ -8,6 +8,15 @@
   "timezone": "Europe/Paris",
   "refresh": "30s", // time between two readings of the agents
 
+  // What the page "Your data" says about this installation, see docs/privacy.md.
+  // Private use at home does not need it. Otherwise replace the examples and
+  // take the slashes away. Everyone who can open the sign-in page can read it.
+  // "privacy": {
+  //   "controller": "Example Company, 1 Example Street, Example City",
+  //   "contact": "privacy@example.org", // address or web page where people write
+  //   "log_days": 180 // the time set in /etc/systemd/journald@planier.conf
+  // },
+
   // How the interface identifies itself to the agents.
   "agent_tls": {
     "ca": "/etc/planier/ca.crt",

@@ -50,6 +50,7 @@ type Server struct {
 	Zone      *time.Location
 	Refresh   time.Duration
 	Version   string
+	Privacy   *Privacy // nil when the configuration does not give it
 	// Insecure is set only by the demonstration, served on this machine
 	// without HTTPS.
 	Insecure bool
@@ -62,7 +63,7 @@ type Server struct {
 // Handler builds the HTTP handler.
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
-	for _, name := range []string{"overview", "customize", "view", "search", "login", "display", "help", "message"} {
+	for _, name := range []string{"overview", "customize", "view", "search", "login", "display", "help", "privacy", "message"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
 		if err != nil {
@@ -115,6 +116,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /help", func(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, http.StatusOK, "help", "help.title", nil)
 	})
+	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if s.user(r) == "" {
 			next := "/login"
@@ -316,11 +318,17 @@ func (s *Server) showLogin(w http.ResponseWriter, r *http.Request, status int, p
 	s.render(w, r, status, "login", "login.title", p)
 }
 
-func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
-	address, _, err := net.SplitHostPort(r.RemoteAddr)
+// address returns the IP address of the reader.
+func address(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		address = r.RemoteAddr
+		return r.RemoteAddr
 	}
+	return host
+}
+
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	address := address(r)
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
 	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address, r.PostFormValue("duration") == "long")
 	if why != auth.Accepted {
@@ -686,6 +694,9 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 		_ = c.Write(line)
 	}
 	c.Flush()
+	// The file leaves Planier: say who took which table. The filter is left out,
+	// it may hold the name of a person's device.
+	slog.Info("table exported", "address", address(r), "user", s.user(r), "table", st.ID+"/"+d.ID+"/"+v.ID)
 	name := fmt.Sprintf("planier-%s-%s-%s-%s.csv", st.ID, d.ID, v.ID, l.now.In(s.Zone).Format("20060102-1504"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
