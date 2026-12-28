@@ -30,6 +30,17 @@ go run ./cmd/planier demo
 
 Then open <http://localhost:8080>. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs two real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
 
+## Install it
+
+On each machine, install the package, then answer a few questions:
+
+```sh
+apt install ./planier_0.3.0_amd64.deb     # AlmaLinux, Fedora: dnf install ./planier-0.3.0-1.x86_64.rpm
+planier setup
+```
+
+The [installation guide](docs/install.md) says where to find the packages, and what to prepare. Version 0.3.0 is not published yet.
+
 ## How it works
 
 ```

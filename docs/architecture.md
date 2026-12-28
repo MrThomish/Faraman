@@ -13,6 +13,7 @@
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
 | `internal/auth` | Accounts, groups, second factor, sessions |
 | `internal/pki` | Certificates between interface and agents |
+| `internal/setup` | Assistant that configures a machine, `planier setup` |
 | `internal/web` | Pages, texts and styles |
 | `internal/demo` | Made-up services for the demonstration |
 
@@ -34,6 +35,7 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 - **No silent failure on a customised overview.** The summary counts every service, and names those in trouble whose block was removed.
 - **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out. The accounts are one file, replaced as a whole at each change.
 - **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
+- **An assistant, not a second way to install.** `planier setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
 - **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service.
 
 ## Accounts and rights

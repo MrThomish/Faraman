@@ -1,0 +1,488 @@
+package setup
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MrThomish/planier/internal/config"
+	"github.com/MrThomish/planier/internal/modules"
+	"github.com/MrThomish/planier/internal/pki"
+)
+
+func TestMain(m *testing.M) {
+	startDelay = 0
+	os.Exit(m.Run())
+}
+
+// machine is an empty system, with someone who types the answers.
+type machine struct {
+	*Setup
+	t         *testing.T
+	out       *bytes.Buffer
+	passwords []string
+	commands  []string
+	admins    int
+	fail      func(command string) error
+}
+
+func newMachine(t *testing.T) *machine {
+	if runtime.GOOS == "windows" {
+		t.Skip("the assistant only runs on Linux")
+	}
+	m := &machine{t: t, out: &bytes.Buffer{}, fail: func(string) error { return nil }}
+	root := t.TempDir()
+	m.Setup = &Setup{Out: m.out, Root: root, Authority: filepath.Join(root, "root/planier-authority"), Program: "/usr/bin/planier",
+		Password: func(string) (string, error) {
+			if len(m.passwords) == 0 {
+				return "", errors.New("no password expected")
+			}
+			p := m.passwords[0]
+			m.passwords = m.passwords[1:]
+			return p, nil
+		},
+		Admin: func(conf string) error {
+			m.admins++
+			if _, err := os.Stat(conf); err != nil {
+				t.Error("the administrator is created before the configuration")
+			}
+			return m.fail("admin")
+		},
+		System: func(name string, args ...string) error {
+			c := strings.ReplaceAll(name+" "+strings.Join(args, " "), root, "")
+			m.commands = append(m.commands, c)
+			return m.fail(c)
+		}}
+	return m
+}
+
+func (m *machine) run(file string, answers ...string) error {
+	m.t.Helper()
+	m.In = bufio.NewReader(strings.NewReader(strings.Join(answers, "\n") + "\n"))
+	err := m.Run(file)
+	if rest, _ := m.In.ReadString(0); err == nil && rest != "" {
+		m.t.Errorf("answers left: %q\n%s", rest, m.out)
+	}
+	return err
+}
+
+func (m *machine) put(path, content string, mode fs.FileMode) {
+	m.t.Helper()
+	full := m.at(path)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(full), 0o755), os.WriteFile(full, []byte(content), mode)); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+func (m *machine) read(path string) string {
+	m.t.Helper()
+	b, err := os.ReadFile(m.at(path))
+	if err != nil {
+		m.t.Fatalf("%v\n%s", err, m.out)
+	}
+	return string(b)
+}
+
+// files lists what exists, except the folder of the tests itself.
+func (m *machine) files() (list []string) {
+	_ = filepath.WalkDir(m.Root, func(path string, d fs.DirEntry, _ error) error {
+		if !d.IsDir() {
+			list = append(list, strings.TrimPrefix(path, m.Root))
+		}
+		return nil
+	})
+	return list
+}
+
+// moved gives a configuration whose paths are those of the test.
+func (m *machine) moved(path string) string {
+	text := m.read(path)
+	for _, folder := range []string{"/etc/planier/", "/var/lib/"} {
+		text = strings.ReplaceAll(text, `"`+folder, `"`+m.Root+folder)
+	}
+	out := filepath.Join(m.t.TempDir(), "moved.json")
+	if err := os.WriteFile(out, []byte(text), 0o600); err != nil {
+		m.t.Fatal(err)
+	}
+	return out
+}
+
+func (m *machine) web() *config.Interface {
+	m.t.Helper()
+	c, err := config.LoadInterface(m.moved("/etc/planier/planier.json"))
+	if err != nil {
+		m.t.Fatalf("%v\n%s", err, m.read("/etc/planier/planier.json"))
+	}
+	return c
+}
+
+func contains(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(text, p) {
+			t.Errorf("%q is missing from:\n%s", p, text)
+		}
+	}
+}
+
+// Every module can be chosen in the assistant.
+func TestKinds(t *testing.T) {
+	for name := range modules.Builtin {
+		if kindOf(name) == nil {
+			t.Errorf("the assistant does not know the module %s", name)
+		}
+	}
+	for _, k := range kinds {
+		if modules.Builtin[k.module] == nil {
+			t.Errorf("the module %s does not exist", k.module)
+		}
+	}
+}
+
+// Enter is enough for everything that has a usual answer.
+func TestInterfaceAndAgent(t *testing.T) {
+	m := newMachine(t)
+	if err := os.MkdirAll(m.at("/etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../usr/share/zoneinfo/Europe/Paris", m.at("/etc/localtime")); err != nil {
+		t.Fatal(err)
+	}
+	err := m.run("",
+		"",                            // role: interface
+		"planier.example.org", "", "", // address, port, time zone
+		"1", "127.0.0.1", "", "y", // Kea
+		"2", "vpn.example.org", "Gate & door", "", // OpenVPN
+		"", "", "", // options
+		"", // write
+		"") // start
+	if err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	c := m.web()
+	if c.Listen != ":8443" || c.Timezone != "Europe/Paris" || c.Mail != nil || c.Privacy != nil || c.Support != "" || m.admins != 1 {
+		t.Errorf("unexpected configuration: %+v", c)
+	}
+	if len(c.Sources) != 2 || c.Sources[0].ID != "dhcp" || c.Sources[0].Name != "DHCP server" || c.Sources[0].URL != "https://127.0.0.1:9443" ||
+		c.Sources[1].ID != "vpn" || c.Sources[1].Name != "Gate & door" || c.Sources[1].URL != "https://vpn.example.org:9443" {
+		t.Errorf("unexpected sources: %+v", c.Sources)
+	}
+	contains(t, m.read("/etc/planier/planier.json"), "Gate & door")
+	if got := strings.Join(m.commands, "\n"); got != "systemctl enable --now planier\nsystemctl is-active --quiet planier" {
+		t.Errorf("unexpected commands: %s", got)
+	}
+	for path, mode := range map[string]fs.FileMode{
+		"/etc/planier/planier.json": 0o640, "/etc/planier/web.key": 0o640, "/etc/planier/planier-interface.key": 0o640,
+		"/root/planier-authority/ca.key": 0o600, "/root/planier-authority/dhcp.planier": 0o600,
+	} {
+		if info, err := os.Stat(m.at(path)); err != nil || info.Mode().Perm() != mode {
+			t.Errorf("%s: %v %v", path, info, err)
+		}
+	}
+	if info, err := os.Stat(m.Authority); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("the folder of the authority is open: %v %v", info, err)
+	}
+	contains(t, m.out.String(), "scp "+m.Authority+"/dhcp.planier root@127.0.0.1:/root/", "planier setup /root/vpn.planier")
+
+	// The file made for the agent goes to its machine.
+	a := newMachine(t)
+	a.put("/root/dhcp.planier", m.read("/root/planier-authority/dhcp.planier"), 0o600)
+	a.put("/etc/kea/kea-dhcp4.conf", "{}", 0o640)
+	a.put("/var/lib/kea/kea-leases4.csv", "", 0o644)
+	old := groupOf
+	defer func() { groupOf = old }()
+	groupOf = func(fs.FileInfo) string { return "_kea" }
+	if err := a.run(a.at("/root/dhcp.planier"), "", "", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, a.out)
+	}
+	got, err := config.LoadAgent(a.moved("/etc/planier/agent.json"))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, a.read("/etc/planier/agent.json"))
+	}
+	if got.Name != "dhcp" || got.Listen != "127.0.0.1:9443" || len(got.Runners) != 1 || got.Runners[0].Type != "kea-dhcp4" {
+		t.Errorf("unexpected agent: %+v", got)
+	}
+	contains(t, a.read(dropIn), "[Service]\nSupplementaryGroups=_kea\n")
+	contains(t, strings.Join(a.commands, "\n"), "runuser -u planier -g planier -G _kea -- /usr/bin/planier agent -config /etc/planier/agent.json -check",
+		"systemctl daemon-reload\nsystemctl enable --now planier-agent")
+	if _, err := os.Stat(a.at("/root/dhcp.planier")); err == nil {
+		t.Error("the file of the agent is still there")
+	}
+
+	// The two sides recognise each other, and nobody else.
+	pool, cert, err := pki.Load(got.TLS.CA, got.TLS.Cert, got.TLS.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := tls.Listen("tcp", "127.0.0.1:0", pki.AgentTLS(pool, cert, got.ClientName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("hello"))
+			_ = c.Close()
+		}
+	}()
+	pool, client, err := pki.Load(c.AgentTLS.CA, c.AgentTLS.Cert, c.AgentTLS.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hello := func(conf *tls.Config) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		conn, err := (&tls.Dialer{NetDialer: &net.Dialer{}, Config: conf}).DialContext(ctx, "tcp", l.Addr().String())
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		_, err = conn.Read(make([]byte, 5))
+		return err
+	}
+	if err := hello(pki.ClientTLS(pool, client)); err != nil {
+		t.Errorf("the interface cannot read the agent: %v", err)
+	}
+	if err := hello(pki.ClientTLS(pool, cert)); err == nil {
+		t.Error("an agent can read another one")
+	}
+}
+
+func TestOptions(t *testing.T) {
+	m := newMachine(t)
+	m.put("/etc/systemd/journald@planier.conf", "[Journal]\nMaxRetentionSec=90day\n", 0o644)
+	m.put("/root/pve.pem", "", 0o644)
+	ca, err := pki.NewAuthority(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.put("/root/pve.pem", string(ca.Cert), 0o644)
+	const token = "planier@pve!web=00000000-0000-4000-8000-000000000000"
+	m.passwords = []string{"not a token", token, "mail secret"}
+	err = m.run("",
+		"1", "planier.example.org,192.0.2.1", "443", "9000", "Mars/Olympus", "Europe/Paris",
+		"1,3", "3", "192.0.2.30", "/nowhere", m.at("/root/pve.pem"), "", "",
+		"y", "mail.example.org", "none", "tls", "not an address", "planier@example.org", "planier", // mail
+		"yes", "Example Company", "privacy@example.org",
+		"help desk, extension 4242",
+		"y", "y")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	c := m.web()
+	if c.Listen != ":9000" || c.Support != "help desk, extension 4242" || c.AgentTLS != (config.TLS{}) {
+		t.Errorf("unexpected configuration: %+v", c)
+	}
+	if c.Mail == nil || c.Mail.Port != 465 || c.Mail.URL != "https://planier.example.org:9000" || c.Mail.From != "planier@example.org" {
+		t.Errorf("unexpected mail server: %+v", c.Mail)
+	}
+	if c.Privacy == nil || c.Privacy.Controller != "Example Company" || c.Privacy.LogDays != 90 {
+		t.Errorf("unexpected privacy: %+v", c.Privacy)
+	}
+	if len(c.Sources) != 1 || c.Sources[0].ID != "pve" || len(c.Sources[0].Runners) != 1 {
+		t.Errorf("unexpected sources: %+v", c.Sources)
+	}
+	if m.read("/etc/planier/pve-token") != token+"\n" || m.read("/etc/planier/mail-password") != "mail secret\n" || m.read("/etc/planier/pve-root-ca.pem") != string(ca.Cert) {
+		t.Error("a file named by the configuration is wrong")
+	}
+	block, _ := pem.Decode([]byte(m.read("/etc/planier/web.crt")))
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil || cert.VerifyHostname("planier.example.org") != nil || cert.VerifyHostname("192.0.2.1") != nil {
+		t.Errorf("the certificate does not fit the addresses: %v", err)
+	}
+	for _, hidden := range []string{token, "mail secret"} {
+		if strings.Contains(m.out.String(), hidden) || strings.Contains(m.read("/etc/planier/planier.json"), hidden) {
+			t.Errorf("%q is shown", hidden)
+		}
+	}
+	contains(t, m.out.String(), "a machine of its own", "from 1024 to 65535", "This is not a token", "accepted for a server on this machine only")
+}
+
+// Giving up, or stopping in the middle, leaves nothing behind.
+func TestNothingWritten(t *testing.T) {
+	answers := []string{"1", "planier.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "n"}
+	for n := range len(answers) + 1 {
+		m := newMachine(t)
+		if err := m.run("", answers[:n]...); err == nil {
+			t.Errorf("no error after %d answers", n)
+		}
+		if left := m.files(); len(left) > 0 || len(m.commands) > 0 || m.admins > 0 {
+			t.Errorf("after %d answers: %v %v", n, left, m.commands)
+		}
+	}
+}
+
+func TestNeverReplaces(t *testing.T) {
+	yes := []string{"1", "planier.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "y", "y"}
+	for _, path := range []string{"/etc/planier/planier.json", "/etc/planier/web.key", "/etc/planier/ca.crt", "/root/planier-authority/dhcp.planier"} {
+		m := newMachine(t)
+		m.put(path, "mine", 0o600)
+		if err := m.run("", yes...); err == nil || !strings.Contains(err.Error(), path) {
+			t.Errorf("%s: %v", path, err)
+		}
+		if left := m.files(); len(left) != 1 || m.read(path) != "mine" {
+			t.Errorf("%s: %v", path, left)
+		}
+	}
+}
+
+// A second configuration can use an authority that already exists.
+func TestExistingAuthority(t *testing.T) {
+	m := newMachine(t)
+	ca, err := pki.NewAuthority(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.put("/root/planier-authority/ca.crt", string(ca.Cert), 0o600)
+	m.put("/root/planier-authority/ca.key", string(ca.Key), 0o600)
+	if err := m.run("", "1", "planier.example.org", "", "UTC", "2", "192.0.2.20", "", "", "", "", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	if m.read("/etc/planier/ca.crt") != string(ca.Cert) || m.read("/root/planier-authority/ca.key") != string(ca.Key) {
+		t.Error("the authority changed")
+	}
+}
+
+func TestFailures(t *testing.T) {
+	answers := []string{"1", "planier.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", ""}
+	m := newMachine(t)
+	tries := 0
+	m.fail = func(c string) error {
+		if c == "admin" {
+			if tries++; tries < 3 {
+				return errors.New("wrong code")
+			}
+		}
+		if strings.Contains(c, "is-active") {
+			return errors.New("inactive")
+		}
+		return nil
+	}
+	if err := m.run("", append(answers, "", "y", "")...); err == nil || !strings.Contains(err.Error(), "stopped at once") || tries != 3 {
+		t.Errorf("%d tries, %v", tries, err)
+	}
+	m = newMachine(t)
+	m.fail = func(string) error { return errors.New("wrong code") }
+	if err := m.run("", append(answers, "n")...); err == nil || !strings.Contains(err.Error(), "planier user init") {
+		t.Errorf("no way to go on: %v", err)
+	}
+}
+
+func invite(t *testing.T, change func(*invitation), kinds ...string) string {
+	t.Helper()
+	ca, err := pki.NewAuthority(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := pki.NewServer(ca, "both", []string{"192.0.2.10"}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := &invitation{Version: invitationVersion, Name: "both", Host: "192.0.2.10", Port: 9443, Modules: kinds, CA: string(ca.Cert), Cert: string(p.Cert), Key: string(p.Key)}
+	change(i)
+	raw, err := encode(i, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "both.planier")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// One agent for Kea and two OpenVPN servers, with files that nobody can open.
+func TestAgentWithSeveralServices(t *testing.T) {
+	m := newMachine(t)
+	old := groupOf
+	defer func() { groupOf = old }()
+	groupOf = func(fs.FileInfo) string { return "" } // that of root
+	m.put("/etc/kea/kea-dhcp4.conf", "{}", 0o640)
+	m.put("/run/openvpn-server/status-tcp.log", "", 0o600)
+	m.put("/run/openvpn-server/status-udp.log", "", 0o600)
+	file := invite(t, func(*invitation) {}, "kea-dhcp4", "openvpn")
+	err := m.run(file, "", "", "n", "relative", "/var/lib/kea/leases.csv", "y", "", "y", "n", "n")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	got, err := config.LoadAgent(m.moved("/etc/planier/agent.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range got.Runners {
+		ids = append(ids, r.ID)
+	}
+	if strings.Join(ids, " ") != "dhcp vpn vpn-2" || got.Listen != ":9443" {
+		t.Errorf("unexpected agent: %v %+v", ids, got)
+	}
+	contains(t, m.read(tmpfilesRule), "d /run/openvpn-server 0710 root planier -\nf /run/openvpn-server/status-tcp.log 0640 root planier -\nf /run/openvpn-server/status-udp.log 0640 root planier -\n")
+	contains(t, m.out.String(), "Only root can open /etc/kea/kea-dhcp4.conf", "To start it later")
+	if _, err := os.Stat(m.at(dropIn)); err == nil {
+		t.Error("the agent joins a group for nothing")
+	}
+	contains(t, strings.Join(m.commands, "\n"), "systemd-tmpfiles --create "+tmpfilesRule)
+	if _, err := os.Stat(file); err != nil {
+		t.Error("the file of the agent was deleted without asking")
+	}
+}
+
+func TestWrongInvitation(t *testing.T) {
+	for name, change := range map[string]func(*invitation){
+		"made by another version": func(i *invitation) { i.Version = 2 },
+		"was not made by":         func(i *invitation) { i.Version = 0 },
+		"is damaged":              func(i *invitation) { i.Name = "../x" },
+		"asks for the module":     func(i *invitation) { i.Modules = []string{"proxmox"} },
+		"tls":                     func(i *invitation) { i.Key = i.Cert },
+		"no certificate":          func(i *invitation) { i.CA = "" },
+	} {
+		m := newMachine(t)
+		if err := m.run(invite(t, change, "openvpn")); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if left := m.files(); len(left) > 0 {
+			t.Errorf("%s: %v", name, left)
+		}
+	}
+	// Another authority than that of the file.
+	other := invite(t, func(*invitation) {}, "openvpn")
+	i, err := readInvitation(other, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readInvitation(other, time.Now().Add(-48*time.Hour)); err == nil || !strings.Contains(err.Error(), "clock") {
+		t.Errorf("a certificate of the future is accepted: %v", err)
+	}
+	if _, err := readInvitation(invite(t, func(n *invitation) { n.CA = i.CA }, "openvpn"), time.Now()); err == nil {
+		t.Error("the certificate of another authority is accepted")
+	}
+}
+
+func TestHosts(t *testing.T) {
+	for _, good := range []string{"planier", "planier.example.org", "192.0.2.1", "2001:db8::1", "a-b.example"} {
+		if err := isHost(good); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, bad := range []string{"", "https://planier", "planier:8443", "192.0.2", "192.0.2.300", "a b", "-a", "a..b", "a/b"} {
+		if isHost(bad) == nil {
+			t.Errorf("%q is accepted", bad)
+		}
+	}
+}

@@ -12,8 +12,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -30,6 +32,7 @@ import (
 	"github.com/MrThomish/planier/internal/demo"
 	"github.com/MrThomish/planier/internal/pki"
 	"github.com/MrThomish/planier/internal/qr"
+	"github.com/MrThomish/planier/internal/setup"
 	"github.com/MrThomish/planier/internal/web"
 )
 
@@ -40,6 +43,7 @@ const usage = `Planier: a read-only web view of your infrastructure.
 
 Usage:
   planier demo                              try it with made-up data
+  planier setup [-qr=false] [FILE]          configure this machine with a few questions
   planier serve -config FILE [-check]       run the web interface
   planier agent -config FILE [-check]       run an agent
   planier user init -config FILE            create the first administrator, or let it in again
@@ -66,7 +70,11 @@ func main() {
 		err = runServe(ctx, args)
 	case "agent":
 		err = runAgent(ctx, args)
+	case "setup":
+		askable()
+		err = runSetup(args)
 	case "user":
+		askable()
 		err = runUser(args)
 	case "pki":
 		err = runPKI(args)
@@ -82,6 +90,27 @@ func main() {
 		fmt.Fprintln(os.Stderr, "planier:", err)
 		os.Exit(1)
 	}
+}
+
+// stdin is shared by all the questions: a second reader would miss what the
+// first one has already taken.
+var stdin = bufio.NewReader(os.Stdin)
+
+// askable lets Ctrl+C end a question, which would otherwise wait for its
+// answer. What is typed is shown again if a password was being asked.
+func askable() {
+	fd := int(os.Stdin.Fd()) // #nosec G115 -- a file descriptor fits
+	state, err := term.GetState(fd)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		if err == nil {
+			_ = term.Restore(fd, state)
+		}
+		fmt.Println()
+		os.Exit(130)
+	}()
 }
 
 func describe() string {
@@ -330,6 +359,36 @@ func reportAccounts(users *auth.Users) error {
 	return nil
 }
 
+func runSetup(args []string) error {
+	f := flag.NewFlagSet("setup", flag.ExitOnError)
+	authority := f.String("authority", "/root/planier-authority", "folder of the private authority, on the machine of the interface")
+	showQR := f.Bool("qr", true, "also show a QR code for the first administrator; -qr=false suits screen readers")
+	_ = f.Parse(args)
+	if runtime.GOOS != "linux" {
+		return errors.New("setup: Planier is hosted on Linux. To try it here: planier demo")
+	}
+	if os.Geteuid() != 0 {
+		return errors.New("setup: this must be run as root, for example with sudo")
+	}
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	s := &setup.Setup{In: stdin, Out: os.Stdout, Password: readPassword, Authority: *authority, Program: program,
+		Admin: func(conf string) error {
+			return runUser([]string{"init", "-config", conf, fmt.Sprintf("-qr=%t", *showQR)})
+		},
+		System: func(name string, args ...string) error {
+			c := exec.Command(name, args...) // #nosec G204 -- names and arguments are chosen by the assistant
+			c.Stdout, c.Stderr = os.Stdout, os.Stderr
+			if err := c.Run(); err != nil {
+				return fmt.Errorf("%s: %w", c, err)
+			}
+			return nil
+		}}
+	return s.Run(f.Arg(0))
+}
+
 func runUser(args []string) error {
 	if len(args) == 0 {
 		return errors.New("user: init, add, remove or list is expected")
@@ -484,15 +543,14 @@ func addUser(users *auth.Users, name string, groups []string, showQR bool) error
 
 // askCredentials returns the hash of the password and the second factor secret.
 func askCredentials(user *auth.User, showQR bool) (password, secret string, err error) {
-	in := bufio.NewReader(os.Stdin)
 	fmt.Printf("At least %d characters. Under 20, mix three kinds: lower case, upper case, digits, others.\n", user.Minimum())
-	if password, err = readPassword(in, "Password: "); err != nil {
+	if password, err = readPassword("Password: "); err != nil {
 		return "", "", err
 	}
 	if err := user.CheckPassword(password); err != nil {
 		return "", "", err
 	}
-	again, err := readPassword(in, "Same password again: ")
+	again, err := readPassword("Same password again: ")
 	if err != nil {
 		return "", "", err
 	}
@@ -510,7 +568,7 @@ func askCredentials(user *auth.User, showQR bool) (password, secret string, err 
 		fmt.Printf("Scan this code, or type the key below it.\n\n%s\n", code)
 	}
 	fmt.Printf("  Key: %s\n  Link: %s\n\nKeep them secret: they give your codes to whoever has them.\nCode it shows now: ", secret, link)
-	code, err := in.ReadString('\n')
+	code, err := stdin.ReadString('\n')
 	if err != nil {
 		return "", "", err
 	}
@@ -520,14 +578,14 @@ func askCredentials(user *auth.User, showQR bool) (password, secret string, err 
 	return auth.HashPassword(password), secret, nil
 }
 
-func readPassword(in *bufio.Reader, prompt string) (string, error) {
+func readPassword(prompt string) (string, error) {
 	fmt.Print(prompt)
 	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) { // #nosec G115 -- a file descriptor fits
 		b, err := term.ReadPassword(fd)
 		fmt.Println()
 		return string(b), err
 	}
-	s, err := in.ReadString('\n')
+	s, err := stdin.ReadString('\n')
 	return strings.TrimRight(s, "\r\n"), err
 }
 

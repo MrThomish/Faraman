@@ -8,6 +8,7 @@ on:
     paths:
       - packaging/**
       - docs/install.md
+      - internal/setup/**
       - scripts/build-*.sh
       - scripts/systemd-test.sh
       - scripts/vm-test.sh

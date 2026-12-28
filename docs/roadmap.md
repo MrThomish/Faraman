@@ -9,13 +9,14 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | Kea DHCPv4 and OpenVPN modules | Tried on one real installation, with version 0.1.0 |
 | Proxmox VE module | Written from the official source code, tested with made-up answers, not yet tried on a real server |
 | Accounts, groups and sessions in the interface | Tested with made-up accounts, with and without a browser, not yet on a real installation |
+| Packages and assistant, `planier setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
 | QR code at account creation | Read back by a program, not yet tried with a phone |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
 
 ## Next
 
 - [x] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. See [releasing.md](releasing.md).
-- [ ] Configure a machine with a few questions in the terminal, `planier setup`: its role, then its module, then the options, which are off by default.
+- [ ] Publish a container image of the interface alone, for those who already use Docker or Podman. Agents stay in packages: they read files of the machine where their service runs.
 - [ ] Try the Proxmox VE module on a real server, then replace the written test answer with a recorded one, without real names.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [ ] Add a module for the state of an administration machine: file integrity reports, Ansible runs, backups. Its content is still to be defined.
