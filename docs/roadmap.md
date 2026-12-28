@@ -24,6 +24,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   - The code already compiles for ARM without any change, but it has never been run there.
   - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for this, free of charge for public repositories.
   - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o planier ./cmd/planier`
+- [ ] Keep the layout of the overview with the account rather than in the browser, once accounts are managed from the web, so that it follows the reader from one device to another.
 
 ## Before the repository becomes public
 

@@ -4,6 +4,10 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
+### Added
+
+- The overview can be customised: which services it shows, in which order, and the first 10 rows of any table as a block of its own. The browser keeps the choice, as it does for the theme. A service in trouble is still announced when its block was removed, and a service added to the configuration appears by itself.
+
 ### Changed
 
 - The menu shows each service as a list that folds and unfolds. The service of the current page is always unfolded, and the browser remembers the others.

@@ -62,7 +62,7 @@ type Server struct {
 // Handler builds the HTTP handler.
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
-	for _, name := range []string{"overview", "view", "search", "login", "display", "help", "message"} {
+	for _, name := range []string{"overview", "customize", "view", "search", "login", "display", "help", "message"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
 		if err != nil {
@@ -86,6 +86,8 @@ func (s *Server) Handler() (http.Handler, error) {
 
 	private := http.NewServeMux()
 	private.HandleFunc("GET /{$}", s.overview)
+	private.HandleFunc("GET /customize", s.customize)
+	private.HandleFunc("POST /customize", s.saveCustomize)
 	private.HandleFunc("GET /s/{source}/{doc}/{view}", s.view)
 	private.HandleFunc("GET /s/{source}/{doc}/{view}/csv", s.csv)
 	private.HandleFunc("GET /search", s.search)
@@ -380,6 +382,19 @@ func pref(r *http.Request, name string) string {
 	return c.Value
 }
 
+// keep remembers a choice in the browser. It holds nothing secret.
+func (s *Server) keep(w http.ResponseWriter, name, value string) {
+	// #nosec G124 -- Secure except in the local demonstration
+	http.SetCookie(w, &http.Cookie{Name: "planier-" + name, Value: value, Path: "/", MaxAge: 365 * 24 * 3600,
+		HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteLaxMode})
+}
+
+func (s *Server) forget(w http.ResponseWriter, name string) {
+	// #nosec G124 -- Secure except in the local demonstration
+	http.SetCookie(w, &http.Cookie{Name: "planier-" + name, Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteLaxMode})
+}
+
 type displayPage struct {
 	Languages []Language
 	Themes    []string
@@ -400,9 +415,7 @@ func (s *Server) saveDisplay(w http.ResponseWriter, r *http.Request) {
 	}
 	for name, allowed := range map[string][]string{"lang": codes, "theme": themes, "size": sizes, "spacing": spacings} {
 		if v := r.PostFormValue(name); slices.Contains(allowed, v) {
-			// #nosec G124 -- Secure except in the local demonstration
-			http.SetCookie(w, &http.Cookie{Name: "planier-" + name, Value: v, Path: "/", MaxAge: 365 * 24 * 3600,
-				HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteLaxMode})
+			s.keep(w, name, v)
 		}
 	}
 	http.Redirect(w, r, "/display?saved", http.StatusSeeOther)
@@ -474,8 +487,16 @@ func (l locale) health(st *collector.State, d *collector.Document) health {
 type overviewPage struct {
 	Summary string
 	Good    bool
-	Sources []overviewSource
-	Demo    []demoSource
+	Blocks  []overviewBlock
+	// Unseen names the services in trouble that the reader removed.
+	Unseen string
+	Demo   []demoSource
+}
+
+// overviewBlock is a service or the beginning of a table.
+type overviewBlock struct {
+	Service *overviewSource
+	Table   *overviewTable
 }
 
 type overviewSource struct {
@@ -496,36 +517,46 @@ type demoSource struct {
 	Situations []choice
 }
 
+func (l locale) overviewSource(st *collector.State) (o overviewSource, good bool) {
+	o, good = overviewSource{ID: st.ID, Name: st.Name}, true
+	for j := range st.Documents {
+		d := &st.Documents[j]
+		od := overviewDocument{ID: d.ID, Health: l.health(st, d), Service: strings.TrimSpace(d.Service.Name + " " + d.Service.Version)}
+		od.Title, od.Lang = l.text(d.Title)
+		good = good && od.Health.Status == "ok"
+		for k := range d.Views {
+			v := &d.Views[k]
+			link := menuLink{Link: viewPath(st.ID, d.ID, v.ID), Count: len(v.Rows)}
+			link.Title, link.Lang = l.text(v.Title)
+			od.Views = append(od.Views, link)
+		}
+		o.Documents = append(o.Documents, od)
+	}
+	if len(st.Documents) == 0 {
+		h := l.health(st, nil)
+		o.Health, good = &h, false
+	}
+	return o, good
+}
+
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	l := s.locale(r)
 	states := s.Collector.States()
+	y := readLayout(r, states)
 	p := overviewPage{}
 	bad := 0
+	services := map[string]*overviewSource{}
+	var unseen []string
 	for i := range states {
 		st := &states[i]
-		o := overviewSource{ID: st.ID, Name: st.Name}
-		good := true
-		for j := range st.Documents {
-			d := &st.Documents[j]
-			od := overviewDocument{ID: d.ID, Health: l.health(st, d), Service: strings.TrimSpace(d.Service.Name + " " + d.Service.Version)}
-			od.Title, od.Lang = l.text(d.Title)
-			good = good && od.Health.Status == "ok"
-			for k := range d.Views {
-				v := &d.Views[k]
-				link := menuLink{Link: viewPath(st.ID, d.ID, v.ID), Count: len(v.Rows)}
-				link.Title, link.Lang = l.text(v.Title)
-				od.Views = append(od.Views, link)
-			}
-			o.Documents = append(o.Documents, od)
-		}
-		if len(st.Documents) == 0 {
-			h := l.health(st, nil)
-			o.Health, good = &h, false
-		}
+		o, good := l.overviewSource(st)
+		services[st.ID] = &o
 		if !good {
 			bad++
+			if !slices.Contains(y.Shown, st.ID) {
+				unseen = append(unseen, st.Name)
+			}
 		}
-		p.Sources = append(p.Sources, o)
 		if s.Demo != nil {
 			all, current := s.Demo.Situations(st.ID)
 			ds := demoSource{ID: st.ID, Name: st.Name}
@@ -535,6 +566,14 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 			p.Demo = append(p.Demo, ds)
 		}
 	}
+	for _, id := range y.Shown {
+		if b := locate(id, states); b.isTable() {
+			p.Blocks = append(p.Blocks, overviewBlock{Table: l.overviewTable(b)})
+		} else {
+			p.Blocks = append(p.Blocks, overviewBlock{Service: services[id]})
+		}
+	}
+	p.Unseen = strings.Join(unseen, ", ")
 	p.Good = bad == 0
 	p.Summary = l.T("overview.all", "n", len(states))
 	if bad > 0 {
