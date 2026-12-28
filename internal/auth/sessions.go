@@ -60,6 +60,7 @@ type Auth struct {
 	mu       sync.Mutex
 	sessions map[[32]byte]*session
 	failures map[string]*failures
+	asks     map[string]*failures // messages asked for, see MayAsk
 	lastCode map[string]int64
 }
 
@@ -80,7 +81,7 @@ func New(users *Users) *Auth {
 	}
 	return &Auth{
 		users: users, now: time.Now, dummy: dummy, forms: forms, hashing: make(chan struct{}, 1),
-		sessions: map[[32]byte]*session{}, failures: map[string]*failures{}, lastCode: map[string]int64{},
+		sessions: map[[32]byte]*session{}, failures: map[string]*failures{}, asks: map[string]*failures{}, lastCode: map[string]int64{},
 	}
 }
 
@@ -276,6 +277,11 @@ func (a *Auth) clean(now time.Time, all *Accounts) {
 	for k, s := range a.sessions {
 		if s.over(now) || all != nil && !s.valid(all) {
 			delete(a.sessions, k)
+		}
+	}
+	for k, f := range a.asks {
+		if now.After(f.until) {
+			delete(a.asks, k)
 		}
 	}
 	for k, f := range a.failures {

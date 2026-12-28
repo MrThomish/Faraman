@@ -13,6 +13,9 @@ import (
 // LinkLife is how long an access link can be used.
 const LinkLife = 24 * time.Hour
 
+// RecoveryLife is shorter: the person is waiting for the message.
+const RecoveryLife = time.Hour
+
 // Refusal says why a change of accounts is refused. The interface translates it.
 type Refusal string
 
@@ -54,9 +57,9 @@ func (a *Auth) manage(actor string, change func(*Accounts) error) error {
 	})
 }
 
-func newLink(now time.Time) (token string, link *Link) {
+func newLink(now time.Time, life time.Duration) (token string, link *Link) {
 	token = rand.Text()
-	return token, &Link{Hash: linkHash(token), Until: now.Add(LinkLife).UTC().Truncate(time.Second)}
+	return token, &Link{Hash: linkHash(token), Until: now.Add(life).UTC().Truncate(time.Second)}
 }
 
 func linkHash(token string) string {
@@ -84,7 +87,7 @@ func (a *Auth) Create(actor, name string, role Role, groups []string, email stri
 	if !CheckEmail(email) {
 		return "", BadEmail
 	}
-	token, link := newLink(a.now())
+	token, link := newLink(a.now(), LinkLife)
 	return token, a.manage(actor, func(all *Accounts) error {
 		if all.User(name) != nil {
 			return NameTaken
@@ -108,6 +111,9 @@ func (a *Auth) Update(actor, name string, role Role, groups []string, email stri
 			return KeepBuiltIn
 		case role != u.Role && name == actor:
 			return Yourself
+		}
+		if u.Email != email {
+			u.Recovery = nil // sent to the previous address
 		}
 		u.Role, u.Groups, u.Email = role, keepKnown(all, groups), email
 		return nil
@@ -157,7 +163,7 @@ func (a *Auth) Remove(actor, name string) error {
 // Reset forgets the password, the second factor, or both. They stop working at
 // once. The link that is returned lets the person choose new ones.
 func (a *Auth) Reset(actor, name string, password, totp bool) (token string, err error) {
-	token, link := newLink(a.now())
+	token, link := newLink(a.now(), LinkLife)
 	return token, a.manage(actor, func(all *Accounts) error {
 		u, err := other(all, actor, name)
 		if err != nil {
@@ -172,7 +178,7 @@ func (a *Auth) Reset(actor, name string, password, totp bool) (token string, err
 		if u.Ready() {
 			return NothingSet
 		}
-		u.Link = link
+		u.Link, u.Recovery = link, nil
 		return nil
 	})
 }
@@ -232,15 +238,87 @@ func (a *Auth) Linked(token string) (*User, error) {
 	return linked(all, token, a.now())
 }
 
+// linked returns the account without what the link replaces.
 func linked(all *Accounts, token string, now time.Time) (*User, error) {
 	hash := linkHash(token)
-	for i := range all.Users {
-		u := &all.Users[i]
-		if u.Link != nil && u.Link.Hash == hash && now.Before(u.Link.Until) && !all.IsBlocked(u) && !u.Ready() {
-			return u, nil
+	for _, u := range all.Users { // a copy, so that nothing changes by reading
+		switch {
+		case all.IsBlocked(&u):
+		case u.Link != nil && u.Link.Hash == hash && now.Before(u.Link.Until) && !u.Ready():
+			return &u, nil
+		case u.Recovery != nil && u.Recovery.Hash == hash && now.Before(u.Recovery.Until) && u.Ready():
+			if u.Link = &u.Recovery.Link; u.Recovery.Lost == LostPassword {
+				u.Password = ""
+			} else {
+				u.TOTP = ""
+			}
+			return &u, nil
 		}
 	}
 	return nil, BadLink
+}
+
+// Recover prepares a link for a person who lost their password or their second
+// factor, and says where to send it. It tells whether there is one to send:
+// whoever asked must not learn it.
+func (a *Auth) Recover(name string, lost Lost) (token, email string, ok bool, err error) {
+	if a.users.Obstacle() != Changeable {
+		return "", "", false, CannotWrite
+	}
+	able := func(all *Accounts) *User {
+		if u := all.User(name); u != nil && u.Ready() && u.Email != "" && !all.IsBlocked(u) {
+			return u
+		}
+		return nil
+	}
+	all, err := a.users.Read()
+	if err != nil || able(all) == nil {
+		return "", "", false, err
+	}
+	token, link := newLink(a.now(), RecoveryLife)
+	err = a.users.Change(func(all *Accounts) error {
+		u := able(all)
+		if u == nil {
+			return UnknownName
+		}
+		email, u.Recovery = u.Email, &Recovery{*link, lost}
+		return nil
+	})
+	return token, email, err == nil, err
+}
+
+const (
+	asksPerAddress = 10
+	asksPerAccount = 3
+)
+
+// MayAsk counts the messages asked for, in one hour, from an address and for a
+// name. It counts names that do not exist too, and so tells nothing about them.
+func (a *Auth) MayAsk(name, address string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	if len(a.asks) > maxTracked {
+		clear(a.asks)
+	}
+	may := true
+	keys := map[string]int{"address " + address: asksPerAddress, "account " + name: asksPerAccount}
+	for k, most := range keys {
+		if f := a.asks[k]; f != nil && now.Before(f.until) && f.count >= most {
+			may = false
+		}
+	}
+	for k := range keys {
+		f := a.asks[k]
+		if f == nil || !now.Before(f.until) {
+			f = &failures{until: now.Add(time.Hour)}
+			a.asks[k] = f
+		}
+		if may {
+			f.count++
+		}
+	}
+	return may
 }
 
 // Enrol prepares a second factor. The secret travels in the form, encrypted
@@ -309,7 +387,8 @@ func (a *Auth) UseLink(token, password, secret, code, address string) (name stri
 		if now.Password != u.Password || now.TOTP != u.TOTP {
 			return BadLink
 		}
-		now.Password, now.TOTP, now.Link = hash, secret, nil
+		one := all.User(now.Name)
+		one.Password, one.TOTP, one.Link, one.Recovery = hash, secret, nil, nil
 		return nil
 	})
 	if err != nil {
@@ -361,6 +440,7 @@ func (a *Auth) SetOwn(token, password, secret, code string) (renewed string, err
 		if secret != "" {
 			u.TOTP = secret
 		}
+		u.Recovery = nil
 		mark = u.mark()
 		return nil
 	})
@@ -399,7 +479,7 @@ func (a *Auth) SetOwnEmail(token, email string) error {
 		if u == nil || all.IsBlocked(u) {
 			return NotAllowed
 		}
-		u.Email = email
+		u.Email, u.Recovery = email, nil
 		return nil
 	})
 }
@@ -424,7 +504,7 @@ func (u *Users) Install(name, password, secret string) error {
 			all.Users = append(all.Users, User{Name: name, Role: RoleAdmin, BuiltIn: true})
 			admin = &all.Users[len(all.Users)-1]
 		}
-		admin.Password, admin.TOTP, admin.Blocked, admin.Link = password, secret, false, nil
+		admin.Password, admin.TOTP, admin.Blocked, admin.Link, admin.Recovery = password, secret, false, nil, nil
 		return nil
 	})
 }
@@ -449,7 +529,7 @@ func (u *Users) Set(name, password, secret string, groups []string) error {
 				one.Groups = append(one.Groups, id)
 			}
 		}
-		one.Password, one.TOTP, one.Link = password, secret, nil
+		one.Password, one.TOTP, one.Link, one.Recovery = password, secret, nil, nil
 		return nil
 	})
 }

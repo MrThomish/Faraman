@@ -79,3 +79,30 @@ func TestPrivacy(t *testing.T) {
 		}
 	}
 }
+
+func TestMail(t *testing.T) {
+	const key = `"users_key": "k",`
+	for name, c := range map[string]struct{ key, mail, want string }{
+		"minimum":        {key, `{"host": "smtp.example.org", "from": "planier@example.org", "url": "https://planier.example.org:8443/"}`, ""},
+		"no key":         {"", `{"host": "smtp.example.org", "from": "planier@example.org", "url": "https://planier.example.org"}`, "users_key"},
+		"no address":     {key, `{"host": "smtp.example.org", "from": "planier@example.org"}`, "url"},
+		"without HTTPS":  {key, `{"host": "smtp.example.org", "from": "planier@example.org", "url": "http://planier.example.org"}`, "url"},
+		"with a path":    {key, `{"host": "smtp.example.org", "from": "planier@example.org", "url": "https://planier.example.org/x"}`, "url"},
+		"no host":        {key, `{"from": "planier@example.org", "url": "https://planier.example.org"}`, "host"},
+		"password there": {key, `{"host": "h", "from": "planier@example.org", "url": "https://planier.example.org", "password": "p"}`, "unknown field"},
+	} {
+		path := filepath.Join(t.TempDir(), "planier.json")
+		content := `{"cert": "c", "key": "k", "users_file": "u", ` + c.key + ` "support": "s", "mail": ` + c.mail + `,
+			"sources": [{"id": "pve", "module": "proxmox", "settings": {"url": "https://192.0.2.30:8006", "token_file": "t"}}]}`
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		i, err := LoadInterface(path)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err == nil && (i.Mail.URL != "https://planier.example.org:8443" || i.Mail.Port != 587) {
+			t.Errorf("%s: %+v", name, i.Mail)
+		}
+	}
+}

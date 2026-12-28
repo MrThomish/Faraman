@@ -18,6 +18,7 @@ import (
 
 	"github.com/MrThomish/planier/internal/contract"
 	"github.com/MrThomish/planier/internal/jsonc"
+	"github.com/MrThomish/planier/internal/mail"
 	"github.com/MrThomish/planier/internal/module"
 	"github.com/MrThomish/planier/internal/modules"
 )
@@ -81,9 +82,28 @@ type Interface struct {
 	Refresh  Duration `json:"refresh"`
 	AgentTLS TLS      `json:"agent_tls"`
 	Sources  []Source `json:"sources"`
-	Privacy  *Privacy `json:"privacy"`
+	// Mail lets people replace a forgotten password or a lost second factor.
+	Mail *Mail `json:"mail"`
+	// Support is whom to ask when signing in is impossible.
+	Support string   `json:"support"`
+	Privacy *Privacy `json:"privacy"`
 
 	Location *time.Location `json:"-"`
+}
+
+// Mail is the mail server, and the address of Planier to write in messages.
+type Mail struct {
+	mail.Server
+	URL string `json:"url"`
+}
+
+func (m *Mail) check() error {
+	u, err := url.Parse(m.URL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
+		return errors.New("url must be the address of Planier, like https://planier.example.org:8443")
+	}
+	m.URL = strings.TrimSuffix(m.URL, "/")
+	return m.Check()
 }
 
 // Privacy is what the page "Your data" says about this installation. It is
@@ -233,6 +253,14 @@ func LoadInterface(path string) (*Interface, error) {
 	}
 	if time.Duration(c.Refresh) < 5*time.Second {
 		return nil, errors.New("refresh: the minimum is 5s")
+	}
+	if c.Mail != nil {
+		if err := c.Mail.check(); err != nil {
+			return nil, fmt.Errorf("mail: %w", err)
+		}
+		if c.UsersKey == "" {
+			return nil, errors.New("mail: users_key is needed too, because the interface must change accounts")
+		}
 	}
 	if c.Privacy != nil {
 		if err := c.Privacy.check(); err != nil {

@@ -46,11 +46,12 @@ type Demo struct {
 	Users     *auth.Users
 	Collector *collector.Collector
 
-	hash    string // of the password written on the sign-in page
-	dir     string
-	sources []*source
-	mu      sync.Mutex // protects the files and the situations
-	world   *world
+	hash     string // of the password written on the sign-in page
+	messages [][3]string
+	dir      string
+	sources  []*source
+	mu       sync.Mutex // protects the files and the situations
+	world    *world
 }
 
 type source struct {
@@ -228,7 +229,9 @@ func (d *Demo) accounts() error {
 	}
 	return d.Users.Change(func(a *auth.Accounts) error {
 		a.Groups = []auth.Group{{ID: "remote", Name: "Remote access", Sources: []string{"vpn"}}}
-		a.Users = append(a.Users, auth.User{Name: guest, Role: auth.RoleUser, Groups: []string{"remote"}, Password: d.hash, TOTP: auth.NewSecret()})
+		a.BuiltIn().Email = user + "@example.org"
+		a.Users = append(a.Users, auth.User{Name: guest, Role: auth.RoleUser, Groups: []string{"remote"}, Email: guest + "@example.org",
+			Password: d.hash, TOTP: auth.NewSecret()})
 		return nil
 	})
 }
@@ -253,6 +256,22 @@ func (d *Demo) Accounts() [][3]string {
 		out = append(out, one)
 	}
 	return out
+}
+
+// Send implements web.Mailer. Nothing leaves this machine.
+func (d *Demo) Send(_ context.Context, to, subject, text string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.messages = slices.Insert(d.messages, 0, [3]string{to, subject, text})
+	d.messages = d.messages[:min(len(d.messages), 3)]
+	return nil
+}
+
+// Messages implements web.Demo.
+func (d *Demo) Messages() [][3]string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.messages)
 }
 
 // Situations implements web.Demo.

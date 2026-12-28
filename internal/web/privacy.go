@@ -36,12 +36,13 @@ func (s *Server) cookies() []cookie {
 
 type privacyPage struct {
 	*Privacy
+	Mailing     bool
 	ContactLink string
 	Cookies     []cookie
 }
 
 func (s *Server) privacy(w http.ResponseWriter, r *http.Request) {
-	p := privacyPage{Privacy: s.Privacy, Cookies: s.cookies()}
+	p := privacyPage{Privacy: s.Privacy, Mailing: s.mailing(), Cookies: s.cookies()}
 	if s.Privacy != nil {
 		p.ContactLink = contactLink(s.Privacy.Contact)
 	}

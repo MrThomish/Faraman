@@ -11,6 +11,22 @@
   "timezone": "Europe/Paris",
   "refresh": "30s", // time between two readings of the agents
 
+  // Whom to contact when signing in is impossible, shown on the page "Lost
+  // access". Everyone who can open the sign-in page can read it.
+  // "support": "help desk, extension 4242",
+
+  // Lets people replace a forgotten password or a lost second factor with a
+  // link sent by e-mail. Optional: without it, they ask an administrator.
+  // See "Lost access, by e-mail" in docs/install.md.
+  // "mail": {
+  //   "host": "smtp.example.org",
+  //   "security": "starttls", // or "tls"; "none" only for a server on this machine
+  //   "from": "planier@example.org",
+  //   "user": "planier@example.org",
+  //   "password_file": "/etc/planier/mail-password",
+  //   "url": "https://planier.example.org:8443" // address of Planier, for the links
+  // },
+
   // What the page "Your data" says about this installation, see docs/privacy.md.
   // Private use at home does not need it. Otherwise replace the examples and
   // take the slashes away. Everyone who can open the sign-in page can read it.

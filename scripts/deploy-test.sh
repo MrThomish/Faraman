@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs Planier as an administrator would, in a temporary folder: private
-# authority, account, two agents, the interface and an imitation of the
-# Proxmox VE API. Then checks the answers.
+# authority, account, two agents, the interface and imitations of the Proxmox VE
+# API and of a mail server. Then checks the answers.
 # Usage: scripts/deploy-test.sh PATH_TO_PLANIER [NUMBER_OF_LEASES]
 set -eu
 planier=$(realpath "$1")
@@ -26,6 +26,9 @@ cat > planier.json <<EOF
   "listen": "127.0.0.1:18443", "cert": "pki/web.crt", "key": "pki/web.key",
   "users_file": "accounts/users.json", "users_key": "users.key", "timezone": "Europe/Paris", "refresh": "5s",
   "privacy": { "controller": "Example Company", "contact": "privacy@example.org", "log_days": 180 },
+  "support": "help desk, extension 4242",
+  "mail": { "host": "localhost", "port": 18465, "security": "tls", "ca_file": "pki/ca.crt", "from": "planier@example.org",
+    "user": "planier", "password_file": "mail-password", "url": "https://localhost:18443" },
   "agent_tls": { "ca": "pki/ca.crt", "cert": "pki/planier-interface.crt", "key": "pki/planier-interface.key" },
   "sources": [
     { "id": "dhcp", "name": "DHCP", "url": "https://127.0.0.1:19443" },
@@ -97,13 +100,51 @@ server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
 EOF
 
+echo "== mail server"
+(umask 077; echo 'made-up password' > mail-password)
+python3 - 2> smtp.log <<'EOF' & pids="$pids $!"
+import base64, email, email.policy, socketserver, ssl
+class Mail(socketserver.StreamRequestHandler):
+    def say(self, text): self.wfile.write((text + "\r\n").encode())
+    def handle(self):
+        self.say("220 localhost ESMTP")
+        signed_in, to = False, ""
+        while line := self.rfile.readline().decode().strip():
+            verb = line.split()[0].upper()
+            if verb == "EHLO": self.say("250-localhost\r\n250 AUTH PLAIN")
+            elif verb == "AUTH":
+                signed_in = base64.b64decode(line.split()[2]) == b"\0planier\0made-up password"
+                self.say("235 accepted" if signed_in else "535 refused")
+            elif verb == "QUIT": self.say("221 bye"); return
+            elif not signed_in: self.say("530 sign in first")
+            elif verb == "DATA":
+                self.say("354 go on")
+                raw = b""
+                while (part := self.rfile.readline()) != b".\r\n": raw += part
+                m = email.message_from_bytes(raw, policy=email.policy.default)
+                with open("mailbox", "a") as f: f.write("%s | %s\n%s\n" % (to, m["Subject"], m.get_content()))
+                self.say("250 kept")
+            else:
+                if verb == "RCPT": to = line
+                self.say("250 ok")
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain("pki/web.crt", "pki/web.key")
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = daemon_threads = True
+    def get_request(self):
+        s, a = super().get_request()
+        return context.wrap_socket(s, server_side=True), a
+Server(("127.0.0.1", 18465), Mail).serve_forever()
+EOF
+
 echo "== start"
 "$planier" agent -config dhcp.json -check
 "$planier" agent -config vpn.json -check
 "$planier" agent -config dhcp.json 2> dhcp.log & dhcp=$!; pids="$pids $dhcp"
 "$planier" agent -config vpn.json 2> vpn.log & vpn=$!; pids="$pids $vpn"
 sleep 1
-"$planier" serve -config planier.json -check
+"$planier" serve -config planier.json -check | tee check.txt
+grep -q "^mail: ok" check.txt && [ ! -e mailbox ]
 "$planier" serve -config planier.json 2> web.log & web=$!; pids="$pids $web"
 sleep 1
 
@@ -134,17 +175,20 @@ expect 303 -d name=Network -d source=vpn --data-urlencode "current-password=corr
   -d "current-code=$(python3 "$src/account.py" code "$admin" 30)" $base/admin/new-group
 group=$(get $base/admin/groups | sed -n 's|.*/admin/groups/\([a-z0-9-]*\)".*|\1|p' | head -n 1)
 expect 200 -d name=claire -d role=user -d "group=$group" $base/admin/new-user
-link=$(sed -n 's|.*value="\(https://localhost:18443/access?key=[A-Z2-7]*\)".*|\1|p' answer.html)
+shown() { sed -n 's|.*value="\(https://localhost:18443/access?key=[A-Z2-7]*\)".*|\1|p' answer.html; }
+field() { sed -n "s|.*name=\"$1\" value=\"\([^\"]*\)\".*|\1|p" answer.html; }
+secret() { sed -n 's|.*<strong class="key">\([A-Z2-7 ]*\)</strong>.*|\1|p' answer.html | tr -d ' '; }
+link=$(shown)
 jar=claire
 expect 200 "$link"
-field() { sed -n "s|.*name=\"$1\" value=\"\([^\"]*\)\".*|\1|p" answer.html; }
-claire=$(sed -n 's|.*<strong class="key">\([A-Z2-7 ]*\)</strong>.*|\1|p' answer.html | tr -d ' ')
+claire=$(secret)
 expect 303 -d "key=${link#*=}" --data-urlencode "sealed=$(field sealed)" --data-urlencode "new-password=Tr0uble in Paris" \
   --data-urlencode "again=Tr0uble in Paris" -d "code=$(python3 "$src/account.py" code "$claire")" $base/access
 expect 303 -d name=claire --data-urlencode "password=Tr0uble in Paris" -d "code=$(python3 "$src/account.py" code "$claire" 30)" $base/login
 expect 200 $base/s/vpn/vpn/sessions
 expect 404 $base/s/dhcp/dhcp/leases
 expect 404 $base/admin/users
+
 jar=admin
 expect 303 -X POST $base/admin/users/claire/block
 jar=claire
@@ -152,6 +196,28 @@ expect 303 $base/
 jar=admin
 "$planier" user list -config planier.json
 [ "$(stat -c %a accounts/users.json)" = 600 ]
+
+echo "== lost second factor"
+expect 200 -d name=dora -d role=user -d email=dora@example.org $base/admin/new-user
+link=$(shown)
+jar=dora
+expect 200 "$link"
+expect 303 -d "key=${link#*=}" --data-urlencode "sealed=$(field sealed)" --data-urlencode "new-password=Tr0uble in Paris" \
+  --data-urlencode "again=Tr0uble in Paris" -d "code=$(python3 "$src/account.py" code "$(secret)")" $base/access
+get $base/forgot | grep -q "extension 4242"
+expect 303 -d name=nobody -d lost=code $base/forgot
+expect 303 -H "Host: other.example.org" -d name=dora -d lost=code $base/forgot
+# recipients prints whom the mail server received a message for, and its title.
+recipients() { sleep 1; grep '^RCPT' mailbox; }
+[ "$(recipients)" = "RCPT TO:<dora@example.org> | Planier: set up a new second factor" ]
+link=$(grep -o 'https://localhost:18443/access?key=[A-Z2-7]*' mailbox)
+expect 200 "$link"
+expect 303 -d "key=${link#*=}" --data-urlencode "sealed=$(field sealed)" --data-urlencode "current-password=Tr0uble in Paris" \
+  -d "code=$(python3 "$src/account.py" code "$(secret)" 30)" $base/access
+recipients | tail -n 1 | grep -q 'dora@example.org> | Planier: your second factor was changed'
+grep -q 'message sent' web.log
+if grep -qE "dora@|${link#*=}|made-up" web.log; then echo "the log says too much"; exit 1; fi
+jar=admin
 
 # An agent refuses anyone without the certificate of the interface.
 if get https://127.0.0.1:19443/v1/documents >/dev/null 2>&1; then echo "the agent answers anyone"; exit 1; fi

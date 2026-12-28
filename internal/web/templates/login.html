@@ -19,6 +19,7 @@
   <button>{{$p.T "login.button"}}</button>
   <p class="hint">{{$p.T "login.recorded"}} <a href="/privacy">{{$p.T "privacy.title"}}</a></p>
 </form>
+<p><a href="/forgot">{{$p.T "login.forgot"}}</a></p>
 {{if .Demo}}<section class="panel"><h2>{{$p.T "demo.login"}}</h2>{{range .Demo}}<p>{{template "demo-account" (dict "page" $p "account" .)}}</p>{{end}}<p>{{$p.T "demo.reload"}}</p></section>{{end}}
 </div>
 {{end}}{{end}}

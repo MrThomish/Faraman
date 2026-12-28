@@ -16,6 +16,8 @@ What changes for those who use or install Planier, most recent version first. Th
 - Groups say which sources their members see. Everything else is hidden from them, in every page and export. Existing accounts keep seeing everything.
 - Administrators see the open sessions, with their address and duration, and can end them.
 - "Account" page: everyone can change their password, second factor and e-mail address, see their sessions, and download what Planier keeps about them.
+- People who forgot their password or lost their second factor can replace it by themselves, with a link sent by e-mail and the factor they still have. This is an option: add the section `mail` to `/etc/planier/planier.json`, see "Lost access, by e-mail" in the [installation guide](docs/install.md). Without it, the page says to ask an administrator. The setting `support` says whom to contact.
+- With a mail server, people who gave an address receive a message each time their access changes.
 - `planier user init` creates the first administrator and the key of the accounts, and lets this administrator in again when nobody else can sign in. The account is let in by itself when no other administrator is left.
 - `planier user` accepts `-config` instead of `-file`, and `planier user list` shows the rights and the state of each account.
 - The overview can be customised: which services it shows, in which order, and the first 10 rows of any table as a block of its own. The browser keeps the choice, as it does for the theme. A service in trouble is still announced when its block was removed, and a service added to the configuration appears by itself.

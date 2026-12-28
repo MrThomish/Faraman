@@ -225,17 +225,30 @@ func runServe(ctx context.Context, args []string) error {
 			}
 			fmt.Printf("%s: %s\n", s.ID, state)
 		}
+		if c.Mail != nil {
+			if err := c.Mail.Test(ctx); err != nil {
+				fmt.Println("mail:", err)
+				problems++
+			} else {
+				fmt.Println("mail: ok (nothing was sent)")
+			}
+		}
 		if problems > 0 {
-			return fmt.Errorf("%d source(s) cannot be read", problems)
+			return fmt.Errorf("%d problem(s) found", problems)
 		}
 		return nil
 	}
 	accounts := auth.New(users)
-	handler, err := (&web.Server{Collector: col, Auth: accounts, Zone: c.Location,
-		Refresh: time.Duration(c.Refresh), Version: describe(), Privacy: (*web.Privacy)(c.Privacy)}).Handler()
+	site := &web.Server{Collector: col, Auth: accounts, Zone: c.Location, Refresh: time.Duration(c.Refresh), Version: describe(), Support: c.Support,
+		Privacy: (*web.Privacy)(c.Privacy)}
+	if c.Mail != nil {
+		site.Mail, site.MailURL = c.Mail, c.Mail.URL
+	}
+	handler, err := site.Handler()
 	if err != nil {
 		return err
 	}
+	site.Start(ctx)
 	accounts.Start(ctx)
 	col.Start(ctx)
 	server := agent.Server(handler)
@@ -260,13 +273,14 @@ func runDemo(ctx context.Context, args []string) error {
 	defer d.Close()
 	accounts := auth.New(d.Users)
 	accounts.Start(ctx)
-	handler, err := (&web.Server{Collector: d.Collector, Auth: accounts, Zone: time.Local,
-		Refresh: 10 * time.Second, Version: describe(), Insecure: true, Demo: d,
-		Privacy: &web.Privacy{Controller: "Example Company", Contact: "privacy@example.org", DPO: "dpo@example.org",
-			LegalBasis: "legitimate-interests", LogDays: 180, Authority: "Example Authority", NoticeURL: "https://example.org/privacy"}}).Handler()
+	site := &web.Server{Collector: d.Collector, Auth: accounts, Zone: time.Local, Refresh: 10 * time.Second, Version: describe(),
+		Insecure: true, Demo: d, Mail: d, Privacy: &web.Privacy{Controller: "Example Company", Contact: "privacy@example.org", DPO: "dpo@example.org",
+			LegalBasis: "legitimate-interests", LogDays: 180, Authority: "Example Authority", NoticeURL: "https://example.org/privacy"}}
+	handler, err := site.Handler()
 	if err != nil {
 		return err
 	}
+	site.Start(ctx)
 	// The demonstration has a public password: it never leaves this machine.
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil {

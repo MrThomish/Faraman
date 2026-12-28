@@ -50,6 +50,23 @@ type User struct {
 	TOTP     string `json:"totp,omitempty"`
 	Blocked  bool   `json:"blocked,omitempty"`
 	Link     *Link  `json:"link,omitempty"`
+	// Recovery is a link that the person asked for by e-mail. Until it is
+	// used, nothing changes for the account.
+	Recovery *Recovery `json:"recovery,omitempty"`
+}
+
+// Lost is the factor that a person does not have any more.
+type Lost string
+
+const (
+	LostPassword Lost = "password"
+	LostCode     Lost = "code"
+)
+
+// Recovery lets a person replace one factor by proving the other, once.
+type Recovery struct {
+	Link
+	Lost Lost `json:"lost"`
 }
 
 // Link lets a person choose what is missing in the account, once.
@@ -213,7 +230,8 @@ func (a *Accounts) check() error {
 		if !CheckEmail(u.Email) {
 			return bad("invalid e-mail address")
 		}
-		if u.Link != nil && !hashPattern.MatchString(u.Link.Hash) {
+		if u.Link != nil && !hashPattern.MatchString(u.Link.Hash) ||
+			u.Recovery != nil && (!hashPattern.MatchString(u.Recovery.Hash) || u.Recovery.Lost != LostPassword && u.Recovery.Lost != LostCode) {
 			return bad("invalid link")
 		}
 	}
