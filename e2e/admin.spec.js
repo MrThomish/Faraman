@@ -15,7 +15,7 @@ const test = base.extend({
 test.describe.configure({ mode: "parallel" });
 test.use({ actionTimeout: 10_000 });
 
-const passes = async (page) => expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+const rules = async (page) => expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
 
 // Gives the password and the next code again, as a change asks.
 async function confirm(page, name, used) {
@@ -27,6 +27,7 @@ async function confirm(page, name, used) {
 for (const javaScriptEnabled of [true, false]) {
   test(`an administrator creates, limits and removes an account, JavaScript ${javaScriptEnabled ? "on" : "off"}`, async ({ browser, site }) => {
     test.setTimeout(120_000);
+    const passes = javaScriptEnabled ? rules : async () => {}; // the checker is a script
     const context = await browser.newContext({ locale: "fr-FR", javaScriptEnabled });
     const page = await context.newPage();
     const used = await signIn(page, site);
@@ -75,7 +76,7 @@ for (const javaScriptEnabled of [true, false]) {
     await expect(other).toHaveURL(/\/login/);
     await expect(other.locator(".saved")).toContainText("prêt");
     await other.goto(link);
-    await expect(other.locator("h1")).toContainText("lien");
+    await expect(other.locator("h1")).toContainText("Lien non valable");
     await passes(other);
 
     // Someone else, whose code can be read here, is blocked while signed in.
