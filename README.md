@@ -12,7 +12,7 @@ Planier is named after a French lighthouse.
 - Shows the guests, hosts, storage and network cards of **Proxmox VE**.
 - Finds a device by its name, IP or MAC address across all services.
 - Sorts, filters and exports every table as CSV.
-- Lets each reader choose the blocks of the overview and their order.
+- Lets each reader add, move and remove the blocks of the overview.
 - Shows each person the services of their groups only. Administrators manage accounts, groups and open sessions in the pages; everyone signs in with a second factor.
 - Lets people replace a forgotten password or a lost second factor by e-mail, if you give it a mail server.
 - Says how old each piece of data is, and explains failures in plain words.

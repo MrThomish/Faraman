@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MrThomish/planier/internal/collector"
@@ -86,31 +87,24 @@ func parseLayout(text string, states []collector.State) layout {
 	return y
 }
 
-// choose keeps the order of the blocks that stay, and adds the others last.
-func (y layout) choose(wanted []string, states []collector.State) layout {
-	var next []string
-	for _, id := range append(slices.Clone(y.Shown), wanted...) {
-		if slices.Contains(wanted, id) {
-			next = append(next, id)
-		}
-	}
-	for i := range states {
-		if id := states[i].ID; !slices.Contains(wanted, id) {
-			next = append(next, "-"+id)
-		}
-	}
-	// The wanted blocks come from a form, so they are checked like a cookie.
-	return parseLayout(strings.Join(next, "."), states)
+// place puts a block at a position, wherever it was before.
+func (y *layout) place(id string, at int) {
+	y.take(id)
+	y.Shown = slices.Insert(y.Shown, min(max(at, 0), len(y.Shown)), id)
 }
 
-// move exchanges a block with the one before (-1) or after it (1).
-func (y layout) move(id string, by int) bool {
-	i := slices.Index(y.Shown, id)
-	if i < 0 || i+by < 0 || i+by >= len(y.Shown) {
-		return false
+// remove takes a block away. Only a service has to be remembered as removed:
+// a table is shown when it was asked for.
+func (y *layout) remove(id string) {
+	y.take(id)
+	if !strings.Contains(id, "/") {
+		y.Removed = append(y.Removed, id)
 	}
-	y.Shown[i], y.Shown[i+by] = y.Shown[i+by], y.Shown[i]
-	return true
+}
+
+func (y *layout) take(id string) {
+	is := func(other string) bool { return other == id }
+	y.Shown, y.Removed = slices.DeleteFunc(y.Shown, is), slices.DeleteFunc(y.Removed, is)
 }
 
 // block is a block of the overview with what it shows. Document and View are
@@ -184,112 +178,152 @@ func (l locale) overviewTable(b block) *overviewTable {
 	return t
 }
 
-// --- page ----------------------------------------------------------------------
-
-type customizePage struct {
-	Saved, Full bool
-	Rows        int
-	Services    []customizeService
-	Order       []customizeBlock
-	// Moved tells what the last change of order did.
-	Moved string
+// label names a block in a sentence or for a screen reader.
+func (l locale) label(b block) string {
+	title, _ := l.name(b)
+	if b.isTable() {
+		title += " (" + b.State.Name + ")"
+	}
+	return title
 }
 
-type customizeService struct {
-	ID, Name string
-	Shown    bool
-	Tables   []customizeTable
-}
+// --- changes -------------------------------------------------------------------
 
-type customizeTable struct {
-	ID, Title, Lang string
-	Document        string // set when the service has several
-	Shown, Unread   bool
-}
-
-type customizeBlock struct {
-	ID, Title, Lang string
-	Source          string // set for a table
-	First, Last     bool
-	// Focus is the button that takes the focus: "up", "down" or nothing.
-	Focus string
-}
-
-func (s *Server) customize(w http.ResponseWriter, r *http.Request) {
-	l, q := s.locale(r), r.URL.Query()
+// arrange changes one block, then shows the overview again. The address says
+// what was done, for overview to tell it and to put the focus back.
+func (s *Server) arrange(w http.ResponseWriter, r *http.Request) {
 	states := s.states(r)
 	y := readLayout(r, states)
-	p := customizePage{Saved: q.Has("saved"), Full: q.Has("full"), Rows: excerptRows}
+	do, id := r.PostFormValue("do"), r.PostFormValue("block")
+	at := slices.Index(y.Shown, id)
+	to, err := strconv.Atoi(r.PostFormValue("to"))
+	if err != nil {
+		to = len(y.Shown)
+	}
+	done := url.Values{"did": {do}, "block": {id}}
+	switch {
+	case do == "reset":
+		s.forget(w, "overview")
+		http.Redirect(w, r, "/?did=reset", http.StatusSeeOther)
+		return
+	case do == "add" && at < 0, do == "move" && at >= 0:
+		y.place(id, to)
+	case do == "before" && at >= 0:
+		y.place(id, at-1)
+	case do == "after" && at >= 0:
+		y.place(id, at+1)
+	case do == "remove" && at >= 0:
+		y.remove(id)
+		done.Set("at", strconv.Itoa(at))
+	default: // the block was changed in another window
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	// The block comes from a form, so it is checked like a cookie.
+	if !s.writeLayout(w, parseLayout(y.String(), states)) {
+		done = url.Values{"did": {"full"}}
+	}
+	if height, err := strconv.ParseUint(r.PostFormValue("y"), 10, 31); err == nil {
+		done.Set("y", strconv.FormatUint(height, 10))
+	}
+	http.Redirect(w, r, "/?"+done.Encode(), http.StatusSeeOther)
+}
+
+// notice tells what the last change did.
+type notice struct {
+	Text string
+	Bad  bool
+	// Undo is the block to put back at the position UndoAt.
+	Undo   string
+	UndoAt int
+}
+
+// notice reads the address. It says nothing that the layout contradicts.
+func (l locale) notice(q url.Values, y layout, states []collector.State) *notice {
+	did, id := q.Get("did"), q.Get("block")
+	at := slices.Index(y.Shown, id)
+	switch did {
+	case "full":
+		return &notice{Text: l.T("arrange.full"), Bad: true}
+	case "reset":
+		return &notice{Text: l.T("arrange.was-reset")}
+	case "add", "move", "before", "after":
+		if at < 0 {
+			return nil
+		}
+		key := "arrange.placed"
+		if did == "add" {
+			key = "arrange.added"
+		}
+		return &notice{Text: l.T(key, "name", l.label(locate(id, states)), "n", at+1, "total", len(y.Shown))}
+	case "remove":
+		// Read as if it came back, the identifier is checked like a cookie.
+		back := y
+		back.Shown = slices.Clone(y.Shown)
+		back.Removed = slices.Clone(y.Removed)
+		n, err := strconv.Atoi(q.Get("at"))
+		if at >= 0 || err != nil {
+			return nil
+		}
+		back.place(id, n)
+		if !slices.Contains(parseLayout(back.String(), states).Shown, id) {
+			return nil
+		}
+		return &notice{Text: l.T("arrange.removed", "name", l.label(locate(id, states))), Undo: id, UndoAt: n}
+	}
+	return nil
+}
+
+// focus returns the control of a block that takes the focus after a change:
+// the one that was used, so that it can be used again, unless it is at its end.
+func focus(did string, at, last int) string {
+	switch {
+	case last == 0 || did == "move" || did == "add":
+		return "handle"
+	case did == "before" && at > 0, did == "after" && at == last:
+		return "before"
+	case did == "before" || did == "after":
+		return "after"
+	}
+	return ""
+}
+
+// addGroup lists what a service offers and the overview does not show.
+type addGroup struct {
+	Name   string
+	Blocks []addBlock
+}
+
+type addBlock struct {
+	ID, Title, Lang string
+	Document        string // set when the service has several
+}
+
+func (l locale) missing(y layout, states []collector.State) []addGroup {
+	var out []addGroup
 	for i := range states {
 		st := &states[i]
-		one := customizeService{ID: st.ID, Name: st.Name, Shown: slices.Contains(y.Shown, st.ID)}
+		g := addGroup{Name: st.Name}
+		if !slices.Contains(y.Shown, st.ID) {
+			g.Blocks = append(g.Blocks, addBlock{ID: st.ID, Title: l.T("arrange.service")})
+		}
 		for j := range st.Documents {
 			d := &st.Documents[j]
 			for k := range d.Views {
-				t := customizeTable{ID: st.ID + "/" + d.ID + "/" + d.Views[k].ID}
-				t.Title, t.Lang = l.text(d.Views[k].Title)
-				t.Shown = slices.Contains(y.Shown, t.ID)
-				if len(st.Documents) > 1 {
-					t.Document, _ = l.text(d.Title)
+				b := addBlock{ID: st.ID + "/" + d.ID + "/" + d.Views[k].ID}
+				if slices.Contains(y.Shown, b.ID) {
+					continue
 				}
-				one.Tables = append(one.Tables, t)
+				b.Title, b.Lang = l.text(d.Views[k].Title)
+				if len(st.Documents) > 1 {
+					b.Document, _ = l.text(d.Title)
+				}
+				g.Blocks = append(g.Blocks, b)
 			}
 		}
-		// A chosen table that cannot be read now must not be lost by saving.
-		for _, id := range y.Shown {
-			if b := locate(id, states); b.State.ID == st.ID && b.isTable() && b.View == nil {
-				t := customizeTable{ID: id, Shown: true, Unread: true}
-				t.Title, _ = l.name(b)
-				one.Tables = append(one.Tables, t)
-			}
+		if len(g.Blocks) > 0 {
+			out = append(out, g)
 		}
-		p.Services = append(p.Services, one)
 	}
-	for i, id := range y.Shown {
-		b := locate(id, states)
-		c := customizeBlock{ID: id, First: i == 0, Last: i == len(y.Shown)-1}
-		c.Title, c.Lang = l.name(b)
-		if b.isTable() {
-			c.Source = b.State.Name
-		}
-		up, down := q.Get("up") == id, q.Get("down") == id
-		if up || down {
-			// The same button is pressed again to go further, until the end.
-			c.Focus = "up"
-			if down && !c.Last || c.First {
-				c.Focus = "down"
-			}
-			name := c.Title
-			if c.Source != "" {
-				name += " (" + c.Source + ")"
-			}
-			p.Moved = l.T("customize.moved", "name", name, "n", i+1, "total", len(y.Shown))
-		}
-		p.Order = append(p.Order, c)
-	}
-	s.render(w, r, http.StatusOK, "customize", "customize.title", p)
-}
-
-func (s *Server) saveCustomize(w http.ResponseWriter, r *http.Request) {
-	states := s.states(r)
-	y := readLayout(r, states)
-	done := url.Values{}
-	up, down := r.PostFormValue("up"), r.PostFormValue("down")
-	switch {
-	case r.PostFormValue("reset") != "":
-		s.forget(w, "overview")
-		http.Redirect(w, r, "/customize?saved", http.StatusSeeOther)
-		return
-	case up != "" && y.move(up, -1):
-		done.Set("up", up)
-	case down != "" && y.move(down, 1):
-		done.Set("down", down)
-	case r.PostFormValue("choose") != "":
-		y = y.choose(r.PostForm["block"], states)
-		done.Set("saved", "")
-	}
-	if len(done) > 0 && !s.writeLayout(w, y) {
-		done = url.Values{"full": {""}}
-	}
-	http.Redirect(w, r, "/customize?"+done.Encode(), http.StatusSeeOther)
+	return out
 }
