@@ -15,6 +15,7 @@ At each change, on every page, in both themes, with [axe-core](https://github.co
 ## Choices
 
 - A status always has an icon with its own shape and a text. Colour only repeats it.
+- The menu folds each service with the standard `details` element of HTML, which browsers and screen readers already know. The service of the current page is always unfolded.
 - Pages do not refresh by themselves. A message offers to do it.
 - The session length is chosen at sign-in, up to 24 hours (criterion 2.2.1).
 - Sign-in allows pasting and password managers, and asks for no puzzle (criterion 3.3.8).

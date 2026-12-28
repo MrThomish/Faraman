@@ -29,7 +29,7 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 ## Choices
 
 - **Go, one file.** The interface, its texts and styles are inside the program. The only dependencies are `golang.org/x/crypto` and `golang.org/x/term`, maintained by the Go team, and `golang.org/x/sys` that they use.
-- **Pages made by the server.** They work without JavaScript, which keeps them light, robust and accessible. The only script tells the reader that a page is getting old.
+- **Pages made by the server.** They work without JavaScript, which keeps them light, robust and accessible. The only script tells the reader that a page is getting old, and remembers which services are unfolded in the menu.
 - **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out.
 - **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service.
 
