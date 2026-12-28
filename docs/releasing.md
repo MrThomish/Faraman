@@ -18,11 +18,13 @@ A published version never changes. A mistake is fixed in a new version.
 
 | File | Content |
 | --- | --- |
-| `planier-X.Y.Z-linux-amd64` | The program |
-| `SHA256SUMS` | Its SHA-256 checksum |
-| Notes of the release | The changes, copied from `CHANGELOG.md`, the checksum and the version of Go |
+| `planier_X.Y.Z_amd64.deb` | The package for Debian and Ubuntu |
+| `planier-X.Y.Z-1.x86_64.rpm` | The package for AlmaLinux and Fedora |
+| `planier-X.Y.Z-linux-amd64` | The program alone, for other systems. The packages hold this very file |
+| `SHA256SUMS` | Their SHA-256 checksums |
+| Notes of the release | The changes, copied from `CHANGELOG.md`, the checksum of the program and the version of Go |
 
-The checksum shows that a download is complete, and that an installed program is the published one. It is not a signature: someone able to replace the program on the release page could replace the checksum too. Two things limit that risk:
+A checksum shows that a download is complete, and that an installed program is the published one. It is not a signature: someone able to replace the program on the release page could replace the checksum too. Two things limit that risk:
 
 - **Anyone can build the same file again** from the source, with the same version of Go, and compare. See [install.md](install.md#or-build-it).
 - **GitHub can lock published versions.** In the settings of the repository, section "Releases", "Enable release immutability" prevents any later change of the files and of the tag. It applies to versions published after it was enabled.
@@ -30,10 +32,16 @@ The checksum shows that a download is complete, and that an installed program is
 ## Steps
 
 1. **Prepare.** In a pull request, move the lines under `Unreleased` in `CHANGELOG.md` to a new section `## [X.Y.Z] - YYYY-MM-DD`, start it with what must be done when updating, and update the links at the end of the file. Merge it once the checks pass.
-2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines of Debian and AlmaLinux included, builds the program, tries a complete installation with that very file, and creates a draft. Only the people who can write to the repository see it.
-3. **Read the draft** in the [releases](https://github.com/MrThomish/Planier/releases): number, notes, two files.
+2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines of Debian and AlmaLinux included, builds the program and the packages, tries a complete installation with that very program, and creates a draft. Only the people who can write to the repository see it.
+3. **Read the draft** in the [releases](https://github.com/MrThomish/Planier/releases): number, notes, four files.
 4. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built.
 
 To give up before the last step, delete the draft: nothing else remains. If something was merged in the meantime, delete the draft and start again from step 1 or 2.
 
-`sh scripts/build-release.sh` rehearses the build on any computer with Go. Its program calls itself `dev`, followed by its commit, and each pull request is tested with it.
+`sh scripts/build-release.sh` rehearses the build on any Linux computer with Go, `dpkg-deb` and `rpmbuild`. Its program calls itself `dev`, followed by its commit, and its packages take the number of the last version, followed by `+dev` and the commit. Each pull request is tested with them, and they can be downloaded for 30 days from its checks, under the name `planier-packages`.
+
+## The packages
+
+`scripts/build-packages.sh` makes them with `dpkg-deb` and `rpmbuild`, the tools of Debian and of Red Hat, from the files of `packaging/`. No other tool comes between the program and the machines that install it. Builds on Debian 12 and 13 gave the same `.deb`, byte for byte. The `.rpm` depends on the version of `rpmbuild`.
+
+They are not signed, and no package repository exists: `apt upgrade` and `dnf upgrade` do not know Planier, and each version is downloaded by hand.

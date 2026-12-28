@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Planier
+Source: https://github.com/MrThomish/Planier
+
+Files: *
+Copyright: 2026 The authors of Planier
+License: not-chosen-yet
+ No licence has been chosen yet, so no right to reuse the code is granted for
+ now.

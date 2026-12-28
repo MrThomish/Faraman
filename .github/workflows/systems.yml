@@ -1,5 +1,6 @@
 name: Systems
-# The installation guide in real virtual machines, restart included. Longer
+# The installation guide in real virtual machines, with the packages, a restart,
+# an update and a removal. Longer
 # than the other checks, so only when what it tests changes, once a month
 # because the systems change too, and before each version.
 on:
@@ -7,6 +8,7 @@ on:
     paths:
       - packaging/**
       - docs/install.md
+      - scripts/build-*.sh
       - scripts/systemd-test.sh
       - scripts/vm-test.sh
       - .github/workflows/systems.yml
@@ -31,9 +33,15 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.x"
-      - run: CGO_ENABLED=0 go build -trimpath -o planier ./cmd/planier
-      - run: |
+      - name: Build the packages, and those of a later version to try an update
+        run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
-      - name: Installation, then restart
-        run: sudo sh scripts/vm-test.sh ${{ matrix.system }} ./planier
+          sudo apt-get install -qy --no-install-recommends rpm
+          sh scripts/build-release.sh
+          install -D dist/planier-dev-*-linux-amd64 next/planier
+          sh scripts/build-packages.sh next/planier 9.0.0 2026-12-28
+      - run: sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - name: Installation, restart, update, removal
+        run: |
+          case ${{ matrix.system }} in debian-*) type=deb ;; *) type=rpm ;; esac
+          sudo sh scripts/vm-test.sh ${{ matrix.system }} dist/*.$type next/*.$type

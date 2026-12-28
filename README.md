@@ -66,7 +66,7 @@ Planier is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Rea
 | AlmaLinux 9 | Tried, without SELinux | 2.6.5, from EPEL | 2.5.11 |
 | Fedora 45 | Tried, without SELinux | 3.2.1 | 2.7.10 |
 
-"Checked" means that GitHub Actions regularly follows the installation guide on a new virtual machine, with the packages of that system and made-up clients. "Tried" means that the same was done once by hand, in a container, in December 2026. [Tests](docs/testing.md#systems) says exactly what is done, and when.
+There is a package for each of them, `.deb` or `.rpm`. "Checked" means that GitHub Actions regularly follows the installation guide on a new virtual machine, with the packages of that system and made-up clients. "Tried" means that the same was done once by hand, in a container, in December 2026. [Tests](docs/testing.md#systems) says exactly what is done, and when.
 
 Hosting Planier on macOS or Windows is not planned: create a Linux virtual machine there. Only the demonstration is checked on Windows.
 

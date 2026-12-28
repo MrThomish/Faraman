@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds the files of a version in dist/: the program for Linux, its SHA-256
-# checksum, and the notes taken from CHANGELOG.md.
+# Builds the files of a version in dist/: the program for Linux, the packages
+# that hold it, their SHA-256 checksums, and the notes taken from CHANGELOG.md.
 # Usage: scripts/build-release.sh [final]
 # Without "final" it is a rehearsal: the program calls itself "dev" and names
 # its commit, so that it can never pass for a published version.
@@ -14,13 +14,19 @@ heading=$(grep '^## ' CHANGELOG.md | grep -Fvx '## [Unreleased]' | head -n 1)
 version=$(printf '%s\n' "$heading" |
   sed -n 's/^## \[\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\] - [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$/\1/p')
 [ -n "$version" ] || fail "\"$heading\" in CHANGELOG.md must look like: ## [1.2.3] - 2026-12-31"
+date=${heading##* }
+package=$version
 
 case "${1-}" in
   final)
     waiting=$(awk '/^## / { on = ($0 == "## [Unreleased]"); next } on && NF' CHANGELOG.md)
     [ -z "$waiting" ] || fail "changes are still under Unreleased in CHANGELOG.md: move them to a version"
     ;;
-  "") version=dev-$(git rev-parse --short=7 HEAD) ;;
+  "")
+    commit=$(git rev-parse --short=7 HEAD)
+    version=dev-$commit
+    package=$package+dev.$commit # a package needs a number: just after the last version
+    ;;
   *) fail "unknown argument: $1" ;;
 esac
 
@@ -34,22 +40,25 @@ mkdir dist
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false \
   -ldflags "-s -w -X main.version=$version" -o "dist/$file" ./cmd/planier
 go=$(go version "dist/$file" | sed 's/.*: //')
-(cd dist && sha256sum "$file" > SHA256SUMS)
-
 if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
   said=$("dist/$file" version)
   [ "$said" = "planier $version" ] || fail "the program says \"$said\" instead of \"planier $version\""
 fi
+
+sh scripts/build-packages.sh "dist/$file" "$package" "$date"
+(cd dist && sha256sum planier* > SHA256SUMS)
 
 {
   awk -v heading="$heading" '$0 == heading { on = 1; next } /^## / || /^\[[^]]*\]: / { on = 0 } on' CHANGELOG.md | sed '/./,$!d'
   cat <<NOTES
 ### Files
 
-- \`$file\`: the program, for Linux on a 64-bit Intel or AMD processor. Built with $go.
-- \`SHA256SUMS\`: its checksum, \`$(cut -d ' ' -f 1 dist/SHA256SUMS)\`
+- \`planier_${package}_amd64.deb\`: the package for Debian and Ubuntu.
+- \`planier-$package-1.x86_64.rpm\`: the package for AlmaLinux and Fedora.
+- \`$file\`: the program alone, for other systems. The packages hold this very file. Built with $go.
+- \`SHA256SUMS\`: their checksums. That of the program is \`$(sed -n "s/  $file\$//p" dist/SHA256SUMS)\`
 
-The installation guide, \`docs/install.md\`, says how to check the program, install it, update it and go back.
+All are for Linux on a 64-bit Intel or AMD processor. The installation guide, \`docs/install.md\`, says how to check a file, install it, update it and go back.
 NOTES
 } > dist/notes.md
 echo "$version" > dist/version

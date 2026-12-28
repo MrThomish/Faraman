@@ -32,7 +32,10 @@ jobs:
           go-version: "1.27.x"
           check-latest: true
           cache: false
-      - run: sh scripts/build-release.sh final
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends rpm
+          sh scripts/build-release.sh final
       - name: Complete installation, with the program to publish
         run: sh scripts/deploy-test.sh dist/planier-*-linux-amd64 1000
       - uses: actions/upload-artifact@v7
@@ -66,4 +69,4 @@ jobs:
           fi
           (cd dist && sha256sum --check SHA256SUMS)
           gh release create "v$version" --draft --target "$GITHUB_SHA" --title "Planier $version" \
-            --notes-file dist/notes.md "dist/planier-$version-linux-amd64" dist/SHA256SUMS
+            --notes-file dist/notes.md dist/planier* dist/SHA256SUMS

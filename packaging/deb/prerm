@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+[ "$1" = remove ] || exit 0
+
+for unit in planier.service planier-agent.service; do
+  # A service installed by hand is not ours to stop.
+  if ! grep -qs /usr/local/bin/planier "/etc/systemd/system/$unit"; then
+    systemctl disable --now "$unit" || true
+  fi
+done

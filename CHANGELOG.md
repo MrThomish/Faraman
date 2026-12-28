@@ -4,14 +4,17 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
-**To do when updating from 0.2.0**, on the machine of the interface. Agents have nothing to do.
+**To do when updating from 0.2.0:**
 
-1. Follow "From 0.2.0 to the next version: accounts" in the [installation guide](docs/install.md). It moves the accounts to `/var/lib/planier`, creates their key and the first administrator, and replaces `/etc/systemd/system/planier.service`. Without this step everything works as before, but accounts can only be managed from the command line.
-2. Unless you use Planier privately at home, add the section `privacy` to `/etc/planier/planier.json`, as in `packaging/planier.json`, and read `docs/privacy.md`.
-3. Copy `packaging/journald@planier.conf` to `/etc/systemd/`, which limits how long the log is kept. With the new file of the service, the log is read with `journalctl --namespace=planier`. Lines written before stay in the log of the machine.
+1. On each machine, preferably change to the package: follow "From a manual installation to the package" in the [installation guide](docs/install.md). The next updates then take one command. An installation by hand still works, and agents then have nothing else to do than replace the program.
+2. On the machine of the interface, follow "From 0.2.0 to the next version: accounts" in the same guide. It moves the accounts to `/var/lib/planier`, and creates their key and the first administrator. Without this step everything works as before, but accounts can only be managed from the command line.
+3. Unless you use Planier privately at home, add the section `privacy` to `/etc/planier/planier.json`, as in the example `planier.json`, and read `docs/privacy.md`.
+
+The log of the interface is now kept apart and deleted after 180 days. Read it with `journalctl --namespace=planier`. Lines written before stay in the log of the machine.
 
 ### Added
 
+- Packages for Debian and Ubuntu (`.deb`), AlmaLinux and Fedora (`.rpm`). One command installs the program, its user, its folders and its services, and another one updates or removes them. A package starts nothing before you have configured it, and never replaces your configuration.
 - Administrators manage accounts in the interface: create, block, reset a password or a second factor, delete. A new person receives a link, valid once for 24 hours, to choose a password and scan a QR code.
 - Groups say which sources their members see. Everything else is hidden from them, in every page and export. Existing accounts keep seeing everything.
 - Administrators see the open sessions, with their address and duration, and can end them.

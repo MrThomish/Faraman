@@ -23,7 +23,7 @@ This page is for the person who installs Planier. It says what the program holds
 | Data | Where | How long | To erase it |
 | --- | --- | --- | --- |
 | Name of the account, role, groups, e-mail address if one is given, password hashed with Argon2id, key of the second factor. The address and the key are encrypted | `/var/lib/planier/users.json`, readable by the interface only | Until the account is deleted | **Administration**, or `planier user remove` |
-| Date, name of the account and IP address of each sign-in, each table saved as CSV and each change of an account | Log of the interface | 180 days with the files of `packaging/`; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
+| Date, name of the account and IP address of each sign-in, each table saved as CSV and each change of an account | Log of the interface | 180 days with the package or the files of `packaging/`; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
 | IP address of a refused sign-in or of a connection that fails | Log of the interface | The same | The same |
 | Date and name of the account of each message sent, IP address of each request for a link. Never the e-mail address nor the link | Log of the interface, if a mail server is configured | The same | The same |
 | Open sessions: name of the account, IP address, times | Memory of the interface | Until they end, 24 hours at most | **Administration**, or a restart |
@@ -49,7 +49,7 @@ Planier contacts no third party but the mail server, if you configure one. This 
 
    Everyone who can open the sign-in page can read this: prefer a shared address to a personal one.
 
-2. **Limit how long the log is kept.** Copy `packaging/journald@planier.conf` to `/etc/systemd/`, with the unit `packaging/planier.service`. CNIL recommends [six months to one year](https://cnil.fr/fr/securite-tracer-les-operations) for such logs, and says [six months at most](https://www.cnil.fr/fr/les-outils-informatiques-au-travail) for the sign-ins of staff. Hence 180 days. systemd deletes when it writes, so if nobody uses Planier, the last lines can stay longer.
+2. **Limit how long the log is kept.** The package does it, with `/etc/systemd/journald@planier.conf`. Without the package, copy this file and the unit `planier.service` from the folder `packaging/`. CNIL recommends [six months to one year](https://cnil.fr/fr/securite-tracer-les-operations) for such logs, and says [six months at most](https://www.cnil.fr/fr/les-outils-informatiques-au-travail) for the sign-ins of staff. Hence 180 days. systemd deletes when it writes, so if nobody uses Planier, the last lines can stay longer.
 
 3. **Give few accounts, one for each person, and only the rights they need.** The groups say which services an account sees. The e-mail address is optional, and only serves people who lost their password or their second factor: leave it out without a mail server. Delete the account when the person leaves.
 
