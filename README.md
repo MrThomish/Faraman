@@ -39,7 +39,7 @@ apt install ./planier_0.3.0_amd64.deb     # AlmaLinux, Fedora: dnf install ./pla
 planier setup
 ```
 
-The interface can also run [in a container](docs/container.md), for those who already use Docker or Podman. The [installation guide](docs/install.md) says where to find the packages, and what to prepare. Version 0.3.0 is not published yet.
+The interface can also run [in a container](docs/container.md), for those who already use Docker or Podman. The [installation guide](docs/install.md) says where to find the packages, and what to prepare.
 
 ## How it works
 

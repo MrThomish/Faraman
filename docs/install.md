@@ -433,7 +433,7 @@ systemctl enable --now planier-agent                                            
 
 Once you are sure to stay: `rm -r /root/planier-manual`
 
-### From 0.2.0 to the next version: accounts
+### From 0.2.0 to 0.3.0: accounts
 
 The new program reads the files of version 0.2.0 as they are. Everyone keeps their password, their second factor and what they see. Until the steps below are done, accounts can be seen in the interface but not changed, and nobody is an administrator.
 

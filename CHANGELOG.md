@@ -4,10 +4,14 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+Packages and an assistant to install Planier, and accounts managed in the interface.
+
 **To do when updating from 0.2.0:**
 
 1. On each machine, preferably change to the package: follow "From a manual installation to the package" in the [installation guide](docs/install.md). The next updates then take one command. An installation by hand still works, and agents then have nothing else to do than replace the program.
-2. On the machine of the interface, follow "From 0.2.0 to the next version: accounts" in the same guide. It moves the accounts to `/var/lib/planier`, and creates their key and the first administrator. Without this step everything works as before, but accounts can only be managed from the command line.
+2. On the machine of the interface, follow "From 0.2.0 to 0.3.0: accounts" in the same guide. It moves the accounts to `/var/lib/planier`, and creates their key and the first administrator. Without this step everything works as before, but accounts can only be managed from the command line.
 3. Unless you use Planier privately at home, add the section `privacy` to `/etc/planier/planier.json`, as in the example `planier.json`, and read `docs/privacy.md`.
 
 The log of the interface is now kept apart and deleted after 180 days. Read it with `journalctl --namespace=planier`. Lines written before stay in the log of the machine.
@@ -79,5 +83,6 @@ First published version.
 
 First prototype, built by hand and never published: Kea DHCPv4 and OpenVPN modules, web interface in English and French, accounts with a second factor, global search and CSV export.
 
-[Unreleased]: https://github.com/MrThomish/Planier/compare/v0.2.0...main
+[Unreleased]: https://github.com/MrThomish/Planier/compare/v0.3.0...main
+[0.3.0]: https://github.com/MrThomish/Planier/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MrThomish/Planier/releases/tag/v0.2.0
