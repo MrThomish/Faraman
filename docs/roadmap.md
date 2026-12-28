@@ -1,0 +1,40 @@
+# Roadmap
+
+What is planned, and what is left out on purpose. The order can change; nothing here has a date.
+
+## Where the project stands
+
+| Part | State |
+| --- | --- |
+| Kea DHCPv4 and OpenVPN modules | Tried on one real installation, with version 0.1.0 |
+| Proxmox VE module | Written from the official source code, tested with made-up answers, not yet tried on a real server |
+| QR code at account creation | Read back by a program, not yet tried with a phone |
+| Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
+
+## Next
+
+- [ ] Publish numbered versions: a build with its SHA-256 checksum and a changelog, so that an installation can say what it runs.
+- [ ] Try the Proxmox VE module on a real server, then replace the written test answer with a recorded one, without real names.
+- [ ] Confirm that the agent still reads OpenVPN sessions after a restart of the machine.
+- [ ] Test the pages with screen readers, and review them against the RGAA grid.
+- [ ] Add a module for the state of an administration machine: file integrity reports, Ansible runs, backups. Its content is still to be defined.
+- [ ] Add a generic module, set by configuration, for simple JSON APIs.
+
+## Before the repository becomes public
+
+- [ ] Choose a licence and add `LICENSE`. Without one, nobody has the right to reuse the code.
+- [ ] Check that the name is free: similar projects, trademarks, package names.
+- [ ] Read again everything that becomes visible: code, whole history, branches, pull requests, issues, and logs of GitHub Actions.
+- [ ] Add `SECURITY.md`, with a private way to report a flaw, and decide who answers.
+- [ ] Add `CONTRIBUTING.md` and a code of conduct.
+- [ ] Protect `main`: required checks, no direct push.
+- [ ] Have someone who has never seen Planier follow the installation guide.
+
+## Later, if a use appears
+
+- History of the data. It would reveal the habits of the people on the network, so it needs its own study.
+- SNMP and syslog sources.
+
+## Left out
+
+- Changing a service, sending alerts, and drawing measures over time. Other tools do this well.
