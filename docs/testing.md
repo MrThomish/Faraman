@@ -21,6 +21,24 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 
 To support a new version, produce the same files with it and add its number to the tests.
 
+## Systems
+
+The [list of systems](../README.md#supported-systems) comes from two kinds of tests. Both follow [install.md](install.md) with the service files of `packaging/`, a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session.
+
+| | At each change | By hand, in December 2026 |
+| --- | --- | --- |
+| Systems | Ubuntu 24.04 and 26.04 | Debian 12 and 13, AlmaLinux 9 and 10, Fedora 45 |
+| Where | A new virtual machine of GitHub Actions | One container per system, started with systemd |
+| Restart | Only the folder of OpenVPN is created again, as when the machine starts | The whole container, then the same checks |
+
+Neither covers SELinux or the restart of a real machine.
+
+`scripts/systemd-test.sh` is the first one. It installs services and replaces the configuration of Kea, so run it only on a Debian or Ubuntu machine made for tests:
+
+```sh
+sudo TEST_MACHINE=yes sh scripts/systemd-test.sh ./planier
+```
+
 ## Targets
 
 | Measure | Target | Prototype, 1,000 leases |

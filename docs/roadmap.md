@@ -15,7 +15,8 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 - [ ] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. Everything is ready, see [releasing.md](releasing.md).
 - [ ] Try the Proxmox VE module on a real server, then replace the written test answer with a recorded one, without real names.
-- [ ] Confirm that the agent still reads OpenVPN sessions after a restart of the machine.
+- [ ] Confirm on a real machine that the agent still reads OpenVPN sessions after a restart. It does in containers, see [testing.md](testing.md#systems).
+- [ ] Try the service files on AlmaLinux or Fedora with SELinux enabled.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [ ] Add a module for the state of an administration machine: file integrity reports, Ansible runs, backups. Its content is still to be defined.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
@@ -45,4 +46,5 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 ## Left out
 
+- Hosting Planier on macOS or Windows. Any browser can already read it, Kea does [not run on Windows](https://kea.readthedocs.io/en/latest/arm/intro.html), and a Linux virtual machine does the job.
 - Changing a service, sending alerts, and drawing measures over time. Other tools do this well.
