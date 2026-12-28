@@ -9,7 +9,7 @@ test("everything can be done with the keyboard", async ({ browser, site, session
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.locator(".heading a")).toBeFocused();
+  await expect(page.locator(".heading a").first()).toBeFocused();
 
   // Search, open the table, sort it, scroll it.
   await page.goto(site + "/");
@@ -67,6 +67,44 @@ test("services fold and unfold in the menu, and stay so", async ({ browser, site
   await expect(service("VPN-DEMO").getByRole("link", { name: "Sessions" })).toBeVisible();
   await page.goto(site + "/");
   await expect(service("VPN-DEMO")).not.toHaveAttribute("open");
+  await context.close();
+});
+
+test("the overview is customised with the keyboard, without JavaScript", async ({ browser, site, session }) => {
+  const context = await browser.newContext({ storageState: session, javaScriptEnabled: false, locale: "fr-FR" });
+  const page = await context.newPage();
+  const titles = () => page.locator(".sources h2").allInnerTexts();
+  await page.goto(site + "/");
+  expect(await titles()).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
+
+  // Choose the blocks.
+  await page.getByRole("link", { name: "Personnaliser" }).press("Enter");
+  await page.getByRole("group", { name: "VPN-DEMO" }).getByLabel("Sessions").press("Space");
+  await page.getByRole("group", { name: "PVE-DEMO" }).getByLabel("État du service").press("Space");
+  await page.getByRole("button", { name: "Enregistrer" }).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Vos choix sont enregistrés" })).toBeVisible();
+
+  // Move the table to the first place. The focus follows it, so that the same
+  // key can be pressed again, then goes to the only button that still works.
+  const up = page.getByRole("button", { name: "Monter – Sessions, VPN-DEMO" });
+  await up.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#moved")).toContainText("position 2 sur 3");
+  await expect(up).toBeFocused();
+  await expect(up).toHaveAccessibleDescription(/position 2 sur 3/);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#moved")).toContainText("position 1 sur 3");
+  await expect(up).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Descendre – Sessions, VPN-DEMO" })).toBeFocused();
+
+  await page.getByRole("link", { name: "Revenir à la vue d’ensemble" }).press("Enter");
+  expect(await titles()).toEqual(["Sessions VPN-DEMO", "DHCP-DEMO", "VPN-DEMO"]);
+  await expect(page.getByRole("region", { name: "Sessions VPN-DEMO" }).first()).toContainText("phone-bob");
+
+  await page.goto(site + "/customize");
+  await page.getByRole("button", { name: "Rétablir la vue d’origine" }).press("Enter");
+  await page.goto(site + "/");
+  expect(await titles()).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
   await context.close();
 });
 

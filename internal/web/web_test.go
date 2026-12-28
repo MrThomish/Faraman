@@ -95,7 +95,7 @@ func (s *site) has(body string, texts ...string) {
 
 func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
 	s := open(t)
-	for _, path := range []string{"/", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything"} {
+	for _, path := range []string{"/", "/customize", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything"} {
 		resp, body := s.send("GET", path, nil)
 		if resp.Request.URL.Path != "/login" {
 			t.Errorf("%s leads to %s", path, resp.Request.URL.Path)
@@ -278,7 +278,7 @@ func TestCSV(t *testing.T) {
 
 func TestForeignRequestsAreRefused(t *testing.T) {
 	s := open(t).signIn()
-	for _, path := range []string{"/logout", "/display", "/demo", "/login"} {
+	for _, path := range []string{"/logout", "/display", "/customize", "/demo", "/login"} {
 		resp, _ := s.send("POST", path, url.Values{}, "Sec-Fetch-Site", "cross-site")
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s: %d", path, resp.StatusCode)

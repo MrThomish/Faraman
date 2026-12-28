@@ -35,3 +35,7 @@
 </tbody></table>
 </div>
 {{end}}{{end}}
+
+{{define "facts"}}{{$p := .page}}{{with .table}}{{$row := index .Rows 0}}
+<dl class="facts">{{range $i, $c := .Columns}}<div><dt{{with $c.Lang}} lang="{{.}}"{{end}}>{{$c.Title}}</dt><dd>{{template "cell" (dict "page" $p "cell" (index $row $i))}}</dd></div>{{end}}</dl>
+{{end}}{{end}}

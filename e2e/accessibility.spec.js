@@ -8,8 +8,13 @@ const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
   "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network", "/search?q=nas", "/search?q=alice", "/search?q=x",
-  "/display?saved", "/help", "/missing",
+  "/customize?saved", "/customize?full", "/customize?down=dhcp", "/display?saved", "/help", "/missing",
 ];
+
+// An overview with a service, long and short tables, one that cannot be read,
+// and none at all.
+const layouts = ["dhcp/dhcp/leases.vpn.vpn/vpn/sessions.pve/pve/guests.vpn/vpn/gone.-dhcp", "-dhcp.-vpn.-pve"];
+const choose = (context, site, value) => context.addCookies([{ name: "planier-overview", value, url: site }]);
 
 // Everything in the menu is unfolded, so that its links are checked too.
 async function unfold(page) {
@@ -34,6 +39,15 @@ for (const colorScheme of ["light", "dark"]) {
         await check(page);
         await expect(page.locator("h1")).toHaveCount(1);
         await expect(page).toHaveTitle(/ – Planier$/);
+      });
+    }
+    for (const layout of layouts) {
+      await test.step(layout, async () => {
+        await choose(context, site, layout);
+        for (const path of ["/", "/customize"]) {
+          await page.goto(site + path);
+          await check(page);
+        }
       });
     }
     await context.close();
@@ -87,12 +101,15 @@ test("pages fit a narrow screen and very large text", async ({ browser, site, se
     await page.goto(site + "/display");
     await page.check(`input[name=size][value=${size}]`);
     await page.click("main button");
-    for (const path of pages) {
+    const fits = async (path, name) => {
       await page.goto(site + path);
       await unfold(page);
       const excess = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(excess, `${path}, ${size} text`).toBeLessThanOrEqual(0);
-    }
+      expect(excess, `${name}, ${size} text`).toBeLessThanOrEqual(0);
+    };
+    for (const path of pages) await fits(path, path);
+    await choose(context, site, layouts[0]);
+    for (const path of ["/", "/customize"]) await fits(path, "customised " + path);
   }
   await context.close();
 });
@@ -101,6 +118,7 @@ test("targets are large enough", async ({ browser, site, session }) => {
   // WCAG 2.5.8: 24 by 24 px, except for links inside a sentence.
   const context = await browser.newContext({ storageState: session, locale: "fr-FR" });
   const page = await context.newPage();
+  await choose(context, site, layouts[0]);
   for (const path of pages) {
     await page.goto(site + path);
     await unfold(page);
@@ -110,8 +128,8 @@ test("targets are large enough", async ({ browser, site, session }) => {
         .map((e) => [e.outerHTML.slice(0, 80), e.getBoundingClientRect()])
         .filter(([, r]) => r.width < 24 || r.height < 24 && r.height > 0)
         .map(([html, r]) => `${html} ${r.width}x${r.height}`));
-    // A radio button counts with its label, which is 44 px high.
-    expect(small.filter((s) => !s.includes('type="radio"')), path).toEqual([]);
+    // A radio button or a check box counts with its label, which is 44 px high.
+    expect(small.filter((s) => !/type="(radio|checkbox)"/.test(s)), path).toEqual([]);
   }
   await context.close();
 });
