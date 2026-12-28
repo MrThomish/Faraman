@@ -95,7 +95,7 @@ func (s *site) has(body string, texts ...string) {
 
 func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
 	s := open(t)
-	for _, path := range []string{"/", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything"} {
+	for _, path := range []string{"/", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything", "/account", "/account/password", "/admin/users", "/admin/sessions", "/admin/new-user"} {
 		resp, body := s.send("GET", path, nil)
 		if resp.Request.URL.Path != "/login" {
 			t.Errorf("%s leads to %s", path, resp.Request.URL.Path)
@@ -103,6 +103,9 @@ func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
 		if strings.Contains(body, "10.77.") || strings.Contains(body, "DHCP-DEMO") {
 			t.Errorf("%s shows data", path)
 		}
+	}
+	if resp, body := s.send("GET", "/access?key=x", nil); resp.StatusCode != http.StatusNotFound || strings.Contains(body, "demo.") {
+		t.Errorf("/access with a wrong key: %d", resp.StatusCode)
 	}
 	for _, path := range []string{"/help", "/display", "/healthz"} {
 		if body := s.get(path); strings.Contains(body, "DHCP-DEMO") {
