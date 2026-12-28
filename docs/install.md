@@ -55,14 +55,16 @@ The agent must be allowed to read the files of the service, and nothing else.
 SupplementaryGroups=_kea
 ```
 
-**OpenVPN.** The server creates its status file with mode 0600, in a folder that only root can enter. Let systemd create both first, with the right group. OpenVPN then keeps them as they are, because it opens an existing file without changing its mode. In `/etc/tmpfiles.d/planier-openvpn.conf`, for a server named `server`:
+**OpenVPN.** The server creates its status file with mode 0600, in a folder that only root can enter. Let systemd create both first, with the right group. OpenVPN then keeps them as they are, because it opens an existing file without changing its mode. In `/etc/tmpfiles.d/10-planier-openvpn.conf`, for a server named `server`:
 
 ```
 d /run/openvpn-server 0710 root planier -
 f /run/openvpn-server/status-server.log 0640 root planier -
 ```
 
-Apply it with `systemd-tmpfiles --create /etc/tmpfiles.d/planier-openvpn.conf`. OpenVPN is neither changed nor restarted.
+Keep the `10-` prefix. The Debian package already sets this folder in `openvpn.conf`, and systemd only keeps the first line for a path, in the order of file names. With a later name, the agent would lose its access at the next restart of the machine.
+
+Apply it with `systemd-tmpfiles --create /etc/tmpfiles.d/10-planier-openvpn.conf`. OpenVPN is neither changed nor restarted.
 
 Check, as the user of the agent, then start:
 
@@ -112,6 +114,6 @@ To go back, copy `planier.previous` over `planier` and restart. Planier stores n
 ```sh
 systemctl disable --now planier-agent   # or planier
 rm -r /etc/planier /usr/local/bin/planier /etc/systemd/system/planier*
-rm -f /etc/tmpfiles.d/planier-openvpn.conf
+rm -f /etc/tmpfiles.d/10-planier-openvpn.conf
 userdel planier
 ```
