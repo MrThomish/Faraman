@@ -92,9 +92,9 @@ func TestEveryCookieIsExplained(t *testing.T) {
 	}
 	// Those that sign-in and display choices really set.
 	s := open(t)
-	user, password, code := s.demo.Account()
+	first := s.demo.Accounts()[0]
 	for path, form := range map[string]map[string][]string{
-		"/login":   {"name": {user}, "password": {password}, "code": {code}},
+		"/login":   {"name": {first[0]}, "password": {first[1]}, "code": {first[2]}},
 		"/display": {"lang": {"fr"}, "theme": {"dark"}, "size": {"large"}, "spacing": {"wide"}},
 	} {
 		s.send("POST", path, form)

@@ -17,6 +17,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"text/tabwriter"
 	"time"
 
 	"golang.org/x/term"
@@ -41,7 +42,8 @@ Usage:
   planier demo                              try it with made-up data
   planier serve -config FILE [-check]       run the web interface
   planier agent -config FILE [-check]       run an agent
-  planier user add|remove|list -file FILE [-name NAME]
+  planier user init -config FILE            create the first administrator, or let it in again
+  planier user add|remove|list -config FILE [-name NAME] [-groups LIST]
   planier pki init|agent|interface|web -dir DIR [-name NAME] [-hosts LIST]
   planier version
 
@@ -177,7 +179,7 @@ func runServe(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	users, err := auth.OpenUsers(c.UsersFile)
+	users, err := openAccounts(c.UsersFile, c.UsersKey)
 	if err != nil {
 		return err
 	}
@@ -199,6 +201,9 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	col := collector.New(sources, agents, time.Duration(c.Refresh))
 	if check {
+		if err := reportAccounts(users); err != nil {
+			return err
+		}
 		if c.Privacy == nil {
 			fmt.Println("privacy: not given, so the page \"Your data\" names nobody. Except for private use at home, see docs/privacy.md")
 		}
@@ -225,11 +230,13 @@ func runServe(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
-	handler, err := (&web.Server{Collector: col, Auth: auth.New(users), Zone: c.Location,
+	accounts := auth.New(users)
+	handler, err := (&web.Server{Collector: col, Auth: accounts, Zone: c.Location,
 		Refresh: time.Duration(c.Refresh), Version: describe(), Privacy: (*web.Privacy)(c.Privacy)}).Handler()
 	if err != nil {
 		return err
 	}
+	accounts.Start(ctx)
 	col.Start(ctx)
 	server := agent.Server(handler)
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
@@ -251,7 +258,9 @@ func runDemo(ctx context.Context, args []string) error {
 		return err
 	}
 	defer d.Close()
-	handler, err := (&web.Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.Local,
+	accounts := auth.New(d.Users)
+	accounts.Start(ctx)
+	handler, err := (&web.Server{Collector: d.Collector, Auth: accounts, Zone: time.Local,
 		Refresh: 10 * time.Second, Version: describe(), Insecure: true, Demo: d,
 		Privacy: &web.Privacy{Controller: "Example Company", Contact: "privacy@example.org", DPO: "dpo@example.org",
 			LegalBasis: "legitimate-interests", LogDays: 180, Authority: "Example Authority", NoticeURL: "https://example.org/privacy"}}).Handler()
@@ -263,84 +272,238 @@ func runDemo(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("%w (choose another port with: planier demo -port 8081)", err)
 	}
-	user, password, _ := d.Account()
+	first := d.Accounts()[0]
 	fmt.Printf("Planier demonstration, with made-up data only.\n\n"+
-		"  Open    http://localhost:%d\n  User    %s\n  Password %s\n  Code    shown on the sign-in page\n\n"+
-		"Close this window or press Ctrl+C to stop.\n", l.Addr().(*net.TCPAddr).Port, user, password)
+		"  Open      http://localhost:%d\n  User      %s\n  Password  %s\n  Code      shown on the sign-in page\n\n"+
+		"Close this window or press Ctrl+C to stop.\n", l.Addr().(*net.TCPAddr).Port, first[0], first[1])
 	return serve(ctx, agent.Server(handler), l)
+}
+
+func openAccounts(file, keyFile string) (*auth.Users, error) {
+	var key *auth.Key
+	if keyFile != "" {
+		var err error
+		if key, err = auth.ReadKey(keyFile); err != nil {
+			return nil, fmt.Errorf("%w (planier user init creates the accounts and their key)", err)
+		}
+	}
+	users, err := auth.OpenUsers(file, key)
+	if errors.Is(err, os.ErrNotExist) {
+		err = fmt.Errorf("%w (planier user init creates the accounts and their key)", err)
+	}
+	return users, err
+}
+
+// reportAccounts says who can sign in and what the interface may do.
+func reportAccounts(users *auth.Users) error {
+	all, err := users.Read()
+	if err != nil {
+		return err
+	}
+	admins := 0
+	for i := range all.Users {
+		if u := &all.Users[i]; u.Role == auth.RoleAdmin && u.Ready() && !all.IsBlocked(u) {
+			admins++
+		}
+	}
+	fmt.Printf("accounts: %d, of which %d can manage them\n", len(all.Users), admins)
+	switch users.Obstacle() {
+	case auth.NoKey:
+		fmt.Println("  the interface shows them but cannot change them: users_key is not set")
+	case auth.ReadOnly:
+		fmt.Println("  the interface shows them but cannot change them: users_file is read-only for this user")
+	}
+	return nil
 }
 
 func runUser(args []string) error {
 	if len(args) == 0 {
-		return errors.New("user: add, remove or list is expected")
+		return errors.New("user: init, add, remove or list is expected")
 	}
 	f := flag.NewFlagSet("user "+args[0], flag.ExitOnError)
-	file := f.String("file", "", "accounts file")
+	conf := f.String("config", "", "configuration of the interface, which names the accounts file and its key")
+	file := f.String("file", "", "accounts file, instead of -config")
+	keyFile := f.String("key", "", "key of the accounts file, with -file")
 	name := f.String("name", "", "user name")
-	showQR := f.Bool("qr", true, "with add, also show the account as a QR code; -qr=false suits screen readers")
+	groups := f.String("groups", "", "with add, groups of the account, separated by commas; "+auth.EveryoneGroup+" sees everything")
+	showQR := f.Bool("qr", true, "with init and add, also show a QR code; -qr=false suits screen readers")
 	_ = f.Parse(args[1:])
+	if *conf != "" {
+		var err error
+		if *file, *keyFile, err = config.LoadAccounts(*conf); err != nil {
+			return err
+		}
+	}
 	if *file == "" {
-		return errors.New("-file is required")
+		return errors.New("-config is required")
+	}
+	if args[0] == "init" {
+		if *name == "" {
+			*name = "admin"
+		}
+		if err := makeKey(*file, *keyFile); err != nil {
+			return err
+		}
 	}
 	if args[0] != "list" {
 		if err := auth.CheckName(*name); err != nil {
 			return err
 		}
 	}
+	var key *auth.Key
+	if *keyFile != "" {
+		var err error
+		if key, err = auth.ReadKey(*keyFile); err != nil {
+			return err
+		}
+	}
+	users := auth.UsersAt(*file, key)
 	switch args[0] {
 	case "list":
-		names, err := auth.ListUsers(*file)
-		for _, n := range names {
-			fmt.Println(n)
-		}
-		return err
+		return listUsers(users)
 	case "remove":
-		return auth.RemoveUser(*file, *name)
+		return users.Delete(*name)
+	case "init":
+		all, err := users.Read()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err == nil && all.BuiltIn() != nil {
+			*name = all.BuiltIn().Name
+			fmt.Printf("%s already exists. It gets a new password and a new second factor, and can sign in again.\n", *name)
+		}
+		fmt.Printf("Built-in administrator: %s\n", *name)
+		password, secret, err := askCredentials(&auth.User{Name: *name, Role: auth.RoleAdmin}, *showQR)
+		if err != nil {
+			return err
+		}
+		if err := users.Install(*name, password, secret); err != nil {
+			return err
+		}
+		fmt.Println("Account saved. Use it to create a personal administrator in the interface, then block it there.\nIt is let in again by itself if no other administrator can sign in.")
+		return nil
 	case "add":
-		return addUser(*file, *name, *showQR)
+		return addUser(users, *name, strings.FieldsFunc(*groups, func(r rune) bool { return r == ',' || r == ' ' }), *showQR)
 	}
 	return fmt.Errorf("user: unknown action %q", args[0])
 }
 
-func addUser(file, name string, showQR bool) error {
-	in := bufio.NewReader(os.Stdin)
-	password, err := readPassword(in, "Password: ")
+// makeKey creates the key at the first installation. A key that is missing
+// while accounts need it was lost: a new one would not help.
+func makeKey(file, keyFile string) error {
+	if keyFile == "" {
+		return nil
+	}
+	if _, err := os.Stat(keyFile); !errors.Is(err, os.ErrNotExist) { // #nosec G703 -- path given by the administrator
+		return err
+	}
+	if _, err := auth.OpenUsers(file, nil); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s is missing: %w", keyFile, err)
+	}
+	if err := auth.CreateKey(keyFile); err != nil {
+		return err
+	}
+	fmt.Printf("New key: %s. Back it up apart from the accounts, which cannot be read without it.\n", keyFile)
+	return nil
+}
+
+func listUsers(users *auth.Users) error {
+	all, err := users.Read()
 	if err != nil {
 		return err
 	}
-	if err := auth.CheckPassword(password); err != nil {
+	t := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(t, "NAME\tROLE\tSOURCES\tSTATE")
+	for i := range all.Users {
+		u := &all.Users[i]
+		state := "active"
+		switch {
+		case all.IsBlocked(u):
+			state = "blocked"
+		case !u.Ready():
+			state = "waiting for its link to be used"
+		case all.Rescued(u):
+			state = "active, because no other administrator can sign in"
+		}
+		role := string(u.Role)
+		if u.BuiltIn {
+			role = "admin (built-in)"
+		}
+		sources := strings.Join(all.Sources(u), ",")
+		switch sources {
+		case "":
+			sources = "none"
+		case auth.Everything:
+			sources = "all"
+		}
+		fmt.Fprintf(t, "%s\t%s\t%s\t%s\n", u.Name, role, sources, state)
+	}
+	return t.Flush()
+}
+
+func addUser(users *auth.Users, name string, groups []string, showQR bool) error {
+	user := &auth.User{Name: name, Role: auth.RoleUser}
+	all, err := users.Read()
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
 		return err
+	default:
+		if old := all.User(name); old != nil {
+			user = old
+			fmt.Printf("%s already exists. It gets a new password and a new second factor, and keeps its rights.\n", name)
+		}
+	}
+	password, secret, err := askCredentials(user, showQR)
+	if err != nil {
+		return err
+	}
+	if err := users.Set(name, password, secret, groups); err != nil {
+		return err
+	}
+	fmt.Println("Account saved.")
+	if all, err = users.Read(); err == nil && len(all.Sources(all.User(name))) == 0 {
+		fmt.Println("It sees nothing yet: an administrator gives it groups in the interface, or start again with -groups " + auth.EveryoneGroup + ".")
+	}
+	return err
+}
+
+// askCredentials returns the hash of the password and the second factor secret.
+func askCredentials(user *auth.User, showQR bool) (password, secret string, err error) {
+	in := bufio.NewReader(os.Stdin)
+	fmt.Printf("At least %d characters. Under 20, mix three kinds: lower case, upper case, digits, others.\n", user.Minimum())
+	if password, err = readPassword(in, "Password: "); err != nil {
+		return "", "", err
+	}
+	if err := user.CheckPassword(password); err != nil {
+		return "", "", err
 	}
 	again, err := readPassword(in, "Same password again: ")
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if again != password {
-		return errors.New("the two passwords differ")
+		return "", "", errors.New("the two passwords differ")
 	}
-	secret := auth.NewSecret()
-	link := auth.SecretURL(name, secret)
+	secret = auth.NewSecret()
+	link := auth.SecretURL(user.Name, secret)
 	fmt.Println("\nAdd this account to your authenticator application.")
 	if fd := int(os.Stdout.Fd()); showQR && term.IsTerminal(fd) { // #nosec G115 -- a file descriptor fits
 		code, err := qr.Terminal(link)
 		if err != nil {
-			return err
+			return "", "", err
 		}
 		fmt.Printf("Scan this code, or type the key below it.\n\n%s\n", code)
 	}
 	fmt.Printf("  Key: %s\n  Link: %s\n\nKeep them secret: they give your codes to whoever has them.\nCode it shows now: ", secret, link)
 	code, err := in.ReadString('\n')
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	if !auth.CheckCode(secret, code, time.Now()) {
-		return errors.New("wrong code: nothing was saved. Check the clock of this machine and start again")
+		return "", "", errors.New("wrong code: nothing was saved. Check the clock of this machine and start again")
 	}
-	if err := auth.SetUser(file, auth.User{Name: name, Password: auth.HashPassword(password), TOTP: secret}); err != nil {
-		return err
-	}
-	fmt.Println("Account saved.")
-	return nil
+	return auth.HashPassword(password), secret, nil
 }
 
 func readPassword(in *bufio.Reader, prompt string) (string, error) {

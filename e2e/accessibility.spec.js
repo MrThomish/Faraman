@@ -9,6 +9,10 @@ const pages = [
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
   "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network", "/search?q=nas", "/search?q=alice", "/search?q=x",
   "/customize?saved", "/customize?full", "/customize?down=dhcp", "/display?saved", "/help", "/privacy", "/missing",
+  "/account", "/account/password", "/account/code", "/account/email",
+  "/admin/users", "/admin/users?done=saved", "/admin/groups", "/admin/sessions", "/admin/new-user", "/admin/new-group",
+  "/admin/users/demo", "/admin/users/guest", "/admin/users/guest/edit", "/admin/users/guest/block", "/admin/users/guest/reset",
+  "/admin/users/guest/delete", "/admin/groups/remote", "/admin/groups/remote/delete", "/admin/sessions/none/end",
 ];
 
 // An overview with a service, long and short tables, one that cannot be read,
@@ -28,7 +32,7 @@ async function check(page) {
 
 for (const colorScheme of ["light", "dark"]) {
   test(`every page passes the rules, ${colorScheme} theme`, async ({ browser, site, session }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(180_000);
     const context = await browser.newContext({ storageState: session, colorScheme, locale: "fr-FR" });
     const page = await context.newPage();
     for (const path of pages) {

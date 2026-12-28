@@ -5,27 +5,5 @@
 {{with .Note.Text}}<p class="note"{{with $.Body.Note.Lang}} lang="{{.}}"{{end}}>{{.}}</p>{{end}}
 {{if .Facts}}
 {{template "facts" (dict "page" $p "table" .Table)}}
-{{else}}{{with .Table}}
-{{if .Total}}
-<form class="filters" action="{{.Path}}" aria-label="{{$p.T "table.filter"}}">
-  {{if .Sort}}<input type="hidden" name="sort" value="{{.Sort}}">{{if .Dir}}<input type="hidden" name="dir" value="{{.Dir}}">{{end}}{{end}}
-  <div><label for="contains">{{$p.T "table.contains"}}</label><input id="contains" name="q" type="search" value="{{.Contains}}" autocomplete="off" spellcheck="false"></div>
-  {{range .Filters}}<div><label for="{{.ID}}">{{.Title}}</label><select id="{{.ID}}" name="{{.ID}}"><option value="">{{$p.T "table.any"}}</option>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-  {{end}}<button>{{$p.T "table.apply"}}</button>
-  {{if .Filtered}}<a class="button plain" href="{{.Path}}">{{$p.T "table.clear"}}</a>{{end}}
-</form>
-<div class="above"><p class="total">{{if .Filtered}}{{$p.T "table.filtered" "n" .Matching "total" .Total}}{{else}}{{$p.T "table.count" "n" .Total}}{{end}}</p>
-  <a href="{{.CSV}}">{{$p.T "table.csv"}}</a></div>
-{{if .Matching}}{{template "table" (dict "page" $p "table" .)}}{{else}}<p class="nothing">{{$p.T "table.no-match"}}</p>{{end}}
-{{if gt .Pages 1}}
-<nav class="pages" aria-label="{{$p.T "table.pages"}}">
-  {{if .All}}<a class="button plain" href="{{.Toggle}}">{{$p.T "table.paged"}}</a>{{else}}
-  {{with .Previous}}<a class="button plain" href="{{.}}">{{$p.T "table.previous"}}</a>{{end}}
-  <p>{{$p.T "table.page" "page" .Page "pages" .Pages}}</p>
-  {{with .Next}}<a class="button plain" href="{{.}}">{{$p.T "table.next"}}</a>{{end}}
-  <a class="button plain" href="{{.Toggle}}">{{$p.T "table.all"}}</a>{{end}}
-</nav>
-{{end}}
-{{else}}<p class="nothing">{{$p.T "table.empty"}}</p>{{end}}
-{{end}}{{end}}
+{{else}}{{template "browse" (dict "page" $p "table" .Table)}}{{end}}
 {{end}}{{end}}

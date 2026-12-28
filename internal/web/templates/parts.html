@@ -22,16 +22,17 @@
 {{- else if .Short}}<span class="short">{{.Text}}</span>
 {{- else}}{{.Text}}{{end}}{{end}}{{end}}
 
-{{define "table"}}{{$p := .page}}{{with .table}}
+{{define "table"}}{{$p := .page}}{{with .table}}{{$t := .}}
 <div class="scroll" role="region" aria-label="{{.Caption}}" tabindex="0">
 <table>
 <caption class="hidden">{{.Caption}}</caption>
 <thead><tr>{{range .Columns}}
 <th scope="col"{{if .Numeric}} class="number"{{end}}{{with .Sort}} aria-sort="{{.}}"{{end}}{{with .Lang}} lang="{{.}}"{{end}}>
-{{- if .Link}}<a href="{{.Link}}">{{.Title}}<svg class="arrow {{.Sort}}" viewBox="0 0 10 14" width="10" height="14" aria-hidden="true" focusable="false"><path class="up" d="m5 0 4 5H1z"/><path class="down" d="m5 14 4-5H1z"/></svg><span class="hidden">, {{.LinkHint}}</span></a>{{else}}{{.Title}}{{end}}</th>{{end}}
+{{- if .Link}}<a href="{{.Link}}">{{.Title}}<svg class="arrow {{.Sort}}" viewBox="0 0 10 14" width="10" height="14" aria-hidden="true" focusable="false"><path class="up" d="m5 0 4 5H1z"/><path class="down" d="m5 14 4-5H1z"/></svg><span class="hidden">, {{.LinkHint}}</span></a>{{else}}{{.Title}}{{end}}</th>{{end}}{{if .Action}}
+<th scope="col">{{$p.T "table.action"}}</th>{{end}}
 </tr></thead>
-<tbody>{{range .Rows}}
-<tr>{{range $i, $c := .}}{{if eq $i 0}}<th scope="row">{{template "cell" (dict "page" $p "cell" $c)}}</th>{{else}}<td{{if $c.Numeric}} class="number"{{end}}>{{template "cell" (dict "page" $p "cell" $c)}}</td>{{end}}{{end}}</tr>{{end}}
+<tbody>{{range $r, $row := .Rows}}
+<tr>{{range $i, $c := $row}}{{if eq $i 0}}<th scope="row">{{template "cell" (dict "page" $p "cell" $c)}}</th>{{else}}<td{{if $c.Numeric}} class="number"{{end}}>{{template "cell" (dict "page" $p "cell" $c)}}</td>{{end}}{{end}}{{if $t.Action}}<td>{{with index $t.Links $r}}<a class="act" href="{{.}}">{{$t.Action}}<span class="hidden"> – {{(index $row 0).Text}}</span></a>{{else}}<span class="detail">{{$t.NoLink}}</span>{{end}}</td>{{end}}</tr>{{end}}
 </tbody></table>
 </div>
 {{end}}{{end}}
@@ -39,3 +40,33 @@
 {{define "facts"}}{{$p := .page}}{{with .table}}{{$row := index .Rows 0}}
 <dl class="facts">{{range $i, $c := .Columns}}<div><dt{{with $c.Lang}} lang="{{.}}"{{end}}>{{$c.Title}}</dt><dd>{{template "cell" (dict "page" $p "cell" (index $row $i))}}</dd></div>{{end}}</dl>
 {{end}}{{end}}
+
+{{define "browse"}}{{$p := .page}}{{with .table}}
+{{if .Total}}
+<form class="filters" action="{{.Path}}" aria-label="{{$p.T "table.filter"}}">
+  {{if .Sort}}<input type="hidden" name="sort" value="{{.Sort}}">{{if .Dir}}<input type="hidden" name="dir" value="{{.Dir}}">{{end}}{{end}}
+  <div><label for="contains">{{$p.T "table.contains"}}</label><input id="contains" name="q" type="search" value="{{.Contains}}" autocomplete="off" spellcheck="false"></div>
+  {{range .Filters}}<div><label for="{{.ID}}">{{.Title}}</label><select id="{{.ID}}" name="{{.ID}}"><option value="">{{$p.T "table.any"}}</option>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+  {{end}}<button>{{$p.T "table.apply"}}</button>
+  {{if .Filtered}}<a class="button plain" href="{{.Path}}">{{$p.T "table.clear"}}</a>{{end}}
+</form>
+<div class="above"><p class="total">{{if .Filtered}}{{$p.T "table.filtered" "n" .Matching "total" .Total}}{{else}}{{$p.T "table.count" "n" .Total}}{{end}}</p>
+  {{with .CSV}}<a href="{{.}}">{{$p.T "table.csv"}}</a>{{end}}</div>
+{{if .Matching}}{{template "table" (dict "page" $p "table" .)}}{{else}}<p class="nothing">{{$p.T "table.no-match"}}</p>{{end}}
+{{if gt .Pages 1}}
+<nav class="pages" aria-label="{{$p.T "table.pages"}}">
+  {{if .All}}<a class="button plain" href="{{.Toggle}}">{{$p.T "table.paged"}}</a>{{else}}
+  {{with .Previous}}<a class="button plain" href="{{.}}">{{$p.T "table.previous"}}</a>{{end}}
+  <p>{{$p.T "table.page" "page" .Page "pages" .Pages}}</p>
+  {{with .Next}}<a class="button plain" href="{{.}}">{{$p.T "table.next"}}</a>{{end}}
+  <a class="button plain" href="{{.Toggle}}">{{$p.T "table.all"}}</a>{{end}}
+</nav>
+{{end}}
+{{else}}<p class="nothing">{{$p.T "table.empty"}}</p>{{end}}
+{{end}}{{end}}
+
+{{define "demo-account"}}{{$p := .page}}{{with .account}}{{if index . 1}}{{$p.T "demo.login.text" "user" (index . 0) "password" (index . 1) "code" (index . 2)}}{{else}}{{$p.T "demo.login.code" "user" (index . 0) "code" (index . 2)}}{{end}}{{end}}{{end}}
+
+{{define "done"}}{{with .text}}<p class="saved" role="status">{{template "tone" "good"}} {{.}}</p>{{end}}{{end}}
+
+{{define "obstacle"}}{{if .why}}<p class="warn">{{template "tone" "warning"}} <span>{{.page.T (print "obstacle." .why)}}</span></p>{{end}}{{end}}

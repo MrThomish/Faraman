@@ -1,8 +1,12 @@
 package auth
 
 import (
+	"cmp"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
@@ -12,14 +16,20 @@ import (
 const (
 	ShortSession = 2 * time.Hour
 	LongSession  = 24 * time.Hour
+	// Confirmation is how long a person who has just given the password and a
+	// code again can change accounts without giving them once more.
+	Confirmation = 10 * time.Minute
 )
 
 type session struct {
-	user    string
-	mark    [32]byte
-	idle    time.Duration
-	last    time.Time
-	created time.Time
+	id        string // names the session in pages; it gives no access
+	user      string
+	mark      [32]byte
+	address   string
+	idle      time.Duration
+	last      time.Time
+	created   time.Time
+	confirmed time.Time
 }
 
 // Failure explains a refused sign-in.
@@ -30,6 +40,8 @@ const (
 	Wrong       Failure = "wrong"
 	TooMany     Failure = "too-many"
 	Unavailable Failure = "unavailable"
+	// Blocked is only told to someone who gave the right password and code.
+	Blocked Failure = "blocked"
 )
 
 // Auth checks sign-ins and sessions. Everything but accounts is in memory:
@@ -42,6 +54,8 @@ type Auth struct {
 	// memory that sign-in attempts can use.
 	hashing chan struct{}
 	dummy   hash
+	// forms protects what a form carries between two requests.
+	forms *Key
 
 	mu       sync.Mutex
 	sessions map[[32]byte]*session
@@ -58,8 +72,14 @@ type failures struct {
 // New uses the accounts given.
 func New(users *Users) *Auth {
 	dummy, _ := parseHash(HashPassword(rand.Text()))
+	raw := make([]byte, keyBytes)
+	_, _ = rand.Read(raw)
+	forms, err := makeKey(raw)
+	if err != nil {
+		panic(err) // the size of the key is right
+	}
 	return &Auth{
-		users: users, now: time.Now, dummy: dummy, hashing: make(chan struct{}, 1),
+		users: users, now: time.Now, dummy: dummy, forms: forms, hashing: make(chan struct{}, 1),
 		sessions: map[[32]byte]*session{}, failures: map[string]*failures{}, lastCode: map[string]int64{},
 	}
 }
@@ -68,62 +88,125 @@ const (
 	freeTriesPerAddress = 5
 	freeTriesPerAccount = 10
 	maxTracked          = 10_000
-	maxSessions         = 1_000
+	maxSessions         = 10_000
 )
 
-// SignIn checks the three elements together and never says which is wrong.
-func (a *Auth) SignIn(name, password, code, address string, long bool) (token string, f Failure) {
+// verify checks a password and a code together, and never says which is wrong.
+// When it accepts them, a.mu is held and the caller must release it.
+func (a *Auth) verify(name, password, code, address string) (*Accounts, *User, Failure) {
 	keys := map[string]int{"address " + address: freeTriesPerAddress, "account " + name: freeTriesPerAccount}
-	if a.blocked(keys) {
-		return "", TooMany
+	if a.waiting(keys) {
+		return nil, nil, TooMany
 	}
-	user, known, err := a.users.find(name)
+	all, err := a.users.Read()
 	if err != nil {
-		return "", Unavailable
+		return nil, nil, Unavailable
 	}
+	user := all.User(name)
+	known := user != nil && user.Ready()
 	h := a.dummy
 	if known {
 		if h, err = parseHash(user.Password); err != nil {
-			return "", Unavailable
+			return nil, nil, Unavailable
 		}
 	}
+	right, late := a.matches(h, password, keys)
+	if late {
+		return nil, nil, TooMany
+	}
+	a.mu.Lock()
+	now := a.now()
+	// A code is accepted once, even while it is still valid.
+	if !known || !right || !a.useCode(name, user.TOTP, code, now) {
+		a.fail(keys, now)
+		a.mu.Unlock()
+		return nil, nil, Wrong
+	}
+	for k := range keys {
+		delete(a.failures, k)
+	}
+	return all, user, Accepted
+}
+
+// matches computes one password at a time. Tries sent together wait here:
+// they are counted one after the other.
+func (a *Auth) matches(h hash, password string, keys map[string]int) (right, late bool) {
 	if len(password) > 4*MaxPassword {
 		password = ""
 	}
 	a.hashing <- struct{}{}
 	defer func() { <-a.hashing }()
-	// Tries sent at the same time waited here: count them one after the other.
-	if a.blocked(keys) {
-		return "", TooMany
+	if a.waiting(keys) {
+		return false, true
 	}
-	right := h.matches(password)
+	return h.matches(password), false
+}
 
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	now := a.now()
-	step := verifyCode(user.TOTP, code, now)
-	// A code is accepted once, even while it is still valid.
-	if !known || !right || step == 0 || step <= a.lastCode[name] {
-		a.fail(keys, now)
-		return "", Wrong
+// useCode accepts a code once. a.mu must be held.
+func (a *Auth) useCode(name, secret, code string, now time.Time) bool {
+	step := verifyCode(secret, code, now)
+	if step == 0 || step <= a.lastCode[name] {
+		return false
 	}
 	a.lastCode[name] = step
-	delete(a.failures, "address "+address)
-	delete(a.failures, "account "+name)
-	a.clean(now)
+	return true
+}
+
+// SignIn opens a session.
+func (a *Auth) SignIn(name, password, code, address string, long bool) (token string, f Failure) {
+	all, user, f := a.verify(name, password, code, address)
+	if f != Accepted {
+		return "", f
+	}
+	defer a.mu.Unlock()
+	if all.IsBlocked(user) {
+		return "", Blocked
+	}
+	if all.Rescued(user) {
+		slog.Warn("the built-in administrator is let in: no other administrator can sign in", "user", name)
+	}
+	now := a.now()
+	a.clean(now, all)
 	if len(a.sessions) >= maxSessions {
 		return "", Unavailable
 	}
-	token = rand.Text() + rand.Text()
-	s := &session{user: name, mark: user.mark(), idle: ShortSession, last: now, created: now}
+	s := &session{id: rand.Text(), user: name, mark: user.mark(), address: address, idle: ShortSession, last: now, created: now}
 	if long {
 		s.idle = LongSession
 	}
-	a.sessions[sha256.Sum256([]byte(token))] = s
-	return token, Accepted
+	return a.open(s), Accepted
 }
 
-func (a *Auth) blocked(keys map[string]int) bool {
+// open gives a new token to a session. a.mu must be held.
+func (a *Auth) open(s *session) string {
+	token := rand.Text() + rand.Text()
+	a.sessions[sha256.Sum256([]byte(token))] = s
+	return token
+}
+
+// Confirm asks again for the password and a code before a change of accounts.
+// The session gets a new token, so that one stolen earlier gains nothing.
+func (a *Auth) Confirm(token, password, code, address string) (renewed string, f Failure) {
+	v, ok := a.Session(token)
+	if !ok {
+		return "", Unavailable
+	}
+	_, _, f = a.verify(v.Name, password, code, address)
+	if f != Accepted {
+		return "", f
+	}
+	defer a.mu.Unlock()
+	key := sha256.Sum256([]byte(token))
+	s := a.sessions[key]
+	if s == nil {
+		return "", Unavailable
+	}
+	delete(a.sessions, key)
+	s.confirmed = a.now()
+	return a.open(s), Accepted
+}
+
+func (a *Auth) waiting(keys map[string]int) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for k := range keys {
@@ -154,9 +237,44 @@ func (a *Auth) fail(keys map[string]int, now time.Time) {
 	}
 }
 
-func (a *Auth) clean(now time.Time) {
+// Start forgets in the background what is no longer needed, until ctx ends.
+func (a *Auth) Start(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				a.forget()
+			}
+		}
+	}()
+}
+
+func (a *Auth) forget() {
+	all, err := a.users.Read()
+	if err != nil {
+		all = nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.clean(a.now(), all)
+}
+
+// clean drops ended sessions, old failures and what concerns accounts that no
+// longer exist. a.mu must be held.
+func (a *Auth) clean(now time.Time, all *Accounts) {
+	if all != nil {
+		for name := range a.lastCode {
+			if all.User(name) == nil {
+				delete(a.lastCode, name)
+			}
+		}
+	}
 	for k, s := range a.sessions {
-		if s.over(now) {
+		if s.over(now) || all != nil && !s.valid(all) {
 			delete(a.sessions, k)
 		}
 	}
@@ -167,30 +285,64 @@ func (a *Auth) clean(now time.Time) {
 	}
 }
 
-func (s *session) over(now time.Time) bool {
-	return now.Sub(s.last) > s.idle || now.Sub(s.created) > LongSession
+func (s *session) end() time.Time {
+	if idle, latest := s.last.Add(s.idle), s.created.Add(LongSession); idle.Before(latest) {
+		return idle
+	}
+	return s.created.Add(LongSession)
 }
 
-// User returns the account of a session, or an empty string.
-func (a *Auth) User(token string) string {
+func (s *session) over(now time.Time) bool { return now.After(s.end()) }
+
+// Viewer is the person behind a request, with their rights at this moment.
+type Viewer struct {
+	Name    string
+	Admin   bool
+	BuiltIn bool
+	Email   string
+	Groups  []string
+	// Session names the current session, see SessionInfo.
+	Session string
+	// Confirmed is true shortly after Confirm.
+	Confirmed bool
+
+	sources []string
+}
+
+// Sees tells whether a source can be shown.
+func (v *Viewer) Sees(source string) bool {
+	return slices.Contains(v.sources, Everything) || slices.Contains(v.sources, source)
+}
+
+// Session returns the person who holds a token. Rights are read again each
+// time, so that a change applies at once.
+func (a *Auth) Session(token string) (*Viewer, bool) {
 	if token == "" {
-		return ""
+		return nil, false
 	}
 	key := sha256.Sum256([]byte(token))
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := a.sessions[key]
 	if s == nil {
-		return ""
+		return nil, false
 	}
 	now := a.now()
-	user, known, err := a.users.find(s.user)
-	if s.over(now) || err != nil || !known || user.mark() != s.mark {
+	all, err := a.users.Read()
+	if err != nil || s.over(now) || !s.valid(all) {
 		delete(a.sessions, key)
-		return ""
+		return nil, false
 	}
 	s.last = now
-	return s.user
+	user := all.User(s.user)
+	return &Viewer{Name: s.user, Admin: user.Role == RoleAdmin, BuiltIn: user.BuiltIn, Email: user.Email,
+		Groups: user.Groups, Session: s.id, Confirmed: now.Sub(s.confirmed) < Confirmation, sources: all.Sources(user)}, true
+}
+
+// valid tells whether the account still allows the session.
+func (s *session) valid(all *Accounts) bool {
+	user := all.User(s.user)
+	return user != nil && user.mark() == s.mark && !all.IsBlocked(user)
 }
 
 // SignOut ends a session.
@@ -198,4 +350,44 @@ func (a *Auth) SignOut(token string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.sessions, sha256.Sum256([]byte(token)))
+}
+
+// SessionInfo describes an open session.
+type SessionInfo struct {
+	ID, User, Address    string
+	Created, Last, Until time.Time
+}
+
+// Sessions lists the open sessions, the most recent first.
+func (a *Auth) Sessions() []SessionInfo {
+	all, err := a.users.Read()
+	if err != nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	var out []SessionInfo
+	for _, s := range a.sessions {
+		if !s.over(now) && s.valid(all) {
+			out = append(out, SessionInfo{s.id, s.user, s.address, s.created, s.last, s.end()})
+		}
+	}
+	slices.SortFunc(out, func(x, y SessionInfo) int {
+		return cmp.Or(y.Created.Compare(x.Created), cmp.Compare(x.ID, y.ID))
+	})
+	return out
+}
+
+// End closes a session named by its ID.
+func (a *Auth) End(id string) (user string, ok bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, s := range a.sessions {
+		if s.id == id {
+			delete(a.sessions, k)
+			return s.user, true
+		}
+	}
+	return "", false
 }

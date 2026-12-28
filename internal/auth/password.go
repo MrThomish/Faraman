@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -23,18 +24,112 @@ const (
 	argonSalt    = 16
 )
 
-// Password length limits, in characters.
+// Password limits, in characters. The minimums are those that ANSSI-PG-078
+// (table 3) gives for a sensitivity "medium to strong" and "strong".
 const (
-	MinPassword = 12
-	MaxPassword = 256
+	MinPassword      = 12
+	MinAdminPassword = 15
+	MaxPassword      = 256
+	// A shorter password must mix at least three kinds of characters.
+	longPassword = 20
 )
 
-// CheckPassword refuses passwords that are too short or too long.
-func CheckPassword(p string) error {
-	if n := utf8.RuneCountInString(p); n < MinPassword || n > MaxPassword {
-		return fmt.Errorf("the password must have between %d and %d characters", MinPassword, MaxPassword)
+// Weakness says why a password is refused. The interface translates it.
+type Weakness string
+
+const (
+	// TooShort also covers a password that is long but easy to guess.
+	TooShort Weakness = "short"
+	TooLong  Weakness = "long"
+	TooPlain Weakness = "plain"
+)
+
+func (w Weakness) Error() string {
+	switch w {
+	case TooShort:
+		return fmt.Sprintf("the password is too short: at least %d characters, or %d for an administrator. "+
+			"Repeated characters, sequences such as 12345 and the name of the account do not count", MinPassword, MinAdminPassword)
+	case TooLong:
+		return fmt.Sprintf("the password must have at most %d characters", MaxPassword)
+	}
+	return fmt.Sprintf("under %d characters, the password must mix at least three kinds of characters: "+
+		"lower case, upper case, digits, others", longPassword)
+}
+
+// Minimum is the length asked of an account.
+func (u *User) Minimum() int {
+	if u.Role == RoleAdmin {
+		return MinAdminPassword
+	}
+	return MinPassword
+}
+
+// CheckPassword refuses a password that is too weak for an account.
+func (u *User) CheckPassword(p string) error {
+	n := utf8.RuneCountInString(p)
+	if n > MaxPassword {
+		return TooLong
+	}
+	if solid(p, u.Name) < u.Minimum() {
+		return TooShort
+	}
+	if n < longPassword && kinds(p) < 3 {
+		return TooPlain
 	}
 	return nil
+}
+
+// rows are the sequences that people type without thinking.
+var rows = []string{"01234567890", "abcdefghijklmnopqrstuvwxyz", "azertyuiop", "qsdfghjklm", "wxcvbn", "qwertyuiop", "asdfghjkl", "zxcvbnm"}
+
+// solid counts the characters, except those that anybody would guess: the
+// names, and what continues a repetition or a sequence.
+func solid(p, name string) int {
+	p = strings.ToLower(p)
+	for _, known := range []string{name, "planier"} {
+		if len(known) > 2 {
+			p = strings.ReplaceAll(p, known, "")
+		}
+	}
+	runes := []rune(p)
+	n := 0
+	for i := range runes {
+		if i < 2 || !follows(string(runes[i-2:i+1])) {
+			n++
+		}
+	}
+	return n
+}
+
+func follows(three string) bool {
+	r := []rune(three)
+	if r[0] == r[1] && r[1] == r[2] {
+		return true
+	}
+	back := string([]rune{r[2], r[1], r[0]})
+	for _, row := range rows {
+		if strings.Contains(row, three) || strings.Contains(row, back) {
+			return true
+		}
+	}
+	return false
+}
+
+func kinds(p string) int {
+	var found [4]int
+	for _, r := range p {
+		switch {
+		case unicode.IsLower(r):
+			found[0] = 1
+		case unicode.IsUpper(r):
+			found[1] = 1
+		case unicode.IsDigit(r):
+			found[2] = 1
+		default:
+			found[3] = 1
+		}
+	}
+	return found[0] + found[1] + found[2] + found[3]
 }
 
 // HashPassword returns the PHC string to store.

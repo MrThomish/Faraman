@@ -3,7 +3,7 @@
 <p>{{$p.T "customize.intro"}}</p>
 {{if .Saved}}<p class="saved" role="status">{{template "tone" "good"}} {{$p.T "display.saved"}}</p>{{end}}
 {{if .Full}}<p class="warn bad" role="alert">{{template "tone" "bad"}} <span>{{$p.T "customize.full"}}</span></p>{{end}}
-<section aria-labelledby="choose">
+{{if .Services}}<section aria-labelledby="choose">
   <h2 id="choose">{{$p.T "customize.choose"}}</h2>
   <p>{{$p.T "customize.choose.text" "n" .Rows}}</p>
   <form method="post" action="/customize" class="choices">
@@ -16,7 +16,7 @@
     {{end}}
     <button>{{$p.T "display.save"}}</button>
   </form>
-</section>
+</section>{{else}}<p class="nothing">{{$p.T "overview.no-source"}}</p>{{end}}
 {{if .Order}}
 <section aria-labelledby="order">
   <h2 id="order">{{$p.T "customize.order"}}</h2>

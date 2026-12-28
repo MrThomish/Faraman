@@ -1,7 +1,8 @@
 #!/bin/sh
 # Follows docs/install.md on this very machine, with the service files, then
 # checks that the agent reads a lease of a real Kea and a session of a real
-# OpenVPN server, both installed from the packages of the system.
+# OpenVPN server, both installed from the packages of the system, and that the
+# interface manages its accounts within the limits of its service.
 # It changes the system and cleans nothing: only for a machine made for tests.
 # For Debian, Ubuntu and AlmaLinux, as root, with TEST_MACHINE=yes:
 #   scripts/systemd-test.sh install PATH_TO_PLANIER
@@ -94,6 +95,42 @@ services() {
   [ "$(curl -sS --cacert pki/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
 }
 
+password="correct horse battery"
+account() { python3 "$src/scripts/account.py" "$@"; }
+
+# expect CODE ARGUMENT... checks the status of a page.
+expect() {
+  want=$1; shift
+  got=$(curl -sS --cacert pki/ca.crt -b cookies -c cookies -o answer.html -w '%{http_code}' "$@")
+  [ "$got" = "$want" ] || { echo "$got instead of $want: $*"; cat answer.html; exit 1; }
+}
+
+sign_in() {
+  expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" https://localhost:8443/login
+  expect 200 https://localhost:8443/s/both/dhcp/leases
+}
+
+# The interface writes the accounts, and nothing else.
+accounts() {
+  sign_in
+  # A code works once: the next one confirms the change.
+  expect 200 -d name=claire -d role=user -d email=claire@example.org --data-urlencode "current-password=$password" \
+    -d "current-code=$(account code "$(cat admin.key)" 30)" https://localhost:8443/admin/new-user
+  grep -q 'https://localhost:8443/access?key=' answer.html
+  [ "$(stat -c '%U %a' /var/lib/planier/users.json)" = "planier 600" ]
+  if grep -q claire@ /var/lib/planier/users.json; then echo "the address is in clear"; exit 1; fi
+  if runuser -u planier -- test -w /etc/planier/users.key; then echo "the service can change its key"; exit 1; fi
+}
+
+accounts_kept() {
+  planier user list -config /etc/planier/planier.json | tee accounts.txt
+  grep -q '^claire ' accounts.txt
+  # Sign-ins are in the log of the interface, not in that of the machine.
+  journalctl --sync --namespace=planier
+  journalctl --no-pager --namespace=planier | grep 'signed in' | grep -q 'user=admin'
+  if journalctl --no-pager -u planier | grep -q 'user=admin'; then echo "the log of the machine names people"; exit 1; fi
+}
+
 # Sections 2 to 6 of the guide, for one machine that does everything.
 guide() {
   echo "== certificates"
@@ -145,14 +182,15 @@ END
   cat > /etc/planier/planier.json <<'END'
 {
   "listen": "127.0.0.1:8443", "cert": "/etc/planier/web.crt", "key": "/etc/planier/web.key",
-  "users_file": "/etc/planier/users.json",
+  "users_file": "/var/lib/planier/users.json", "users_key": "/etc/planier/users.key",
   "agent_tls": { "ca": "/etc/planier/ca.crt", "cert": "/etc/planier/planier-interface.crt", "key": "/etc/planier/planier-interface.key" },
   "sources": [ { "id": "both", "name": "Both", "url": "https://127.0.0.1:9443" } ]
 }
 END
-  echo '{ "users": [] }' > /etc/planier/users.json # accounts are tested by deploy-test.sh
   chown root:planier /etc/planier/*
   chmod 640 /etc/planier/*
+  install -d -m 700 -o planier -g planier /var/lib/planier
+  account create "$password" planier user init -config /etc/planier/planier.json > admin.key
   cat > /etc/tmpfiles.d/10-planier-openvpn.conf <<'END'
 d /run/openvpn-server 0710 root planier -
 f /run/openvpn-server/status-server.log 0640 root planier -
@@ -200,4 +238,8 @@ esac
 vpn
 check
 services
+case "$1" in
+  install) echo "== accounts"; accounts; accounts_kept ;;
+  restarted) echo "== accounts"; sign_in; accounts_kept ;;
+esac
 echo "all good"

@@ -22,10 +22,11 @@ This page is for the person who installs Planier. It says what the program holds
 
 | Data | Where | How long | To erase it |
 | --- | --- | --- | --- |
-| Name of the account, password hashed with Argon2id, key of the second factor | `users.json`, readable by the interface only | Until the account is deleted | `planier user remove` |
-| Date, name of the account and IP address of each sign-in and each table saved as CSV | Log of the interface | 180 days with the files of `packaging/`; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
+| Name of the account, role, groups, e-mail address if one is given, password hashed with Argon2id, key of the second factor. The address and the key are encrypted | `/var/lib/planier/users.json`, readable by the interface only | Until the account is deleted | **Administration**, or `planier user remove` |
+| Date, name of the account and IP address of each sign-in, each table saved as CSV and each change of an account | Log of the interface | 180 days with the files of `packaging/`; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
 | IP address of a refused sign-in or of a connection that fails | Log of the interface | The same | The same |
-| Sessions, addresses of failed sign-ins and the account names they used | Memory of the interface | Until the next restart at the latest | Restart |
+| Open sessions: name of the account, IP address, times | Memory of the interface | Until they end, 24 hours at most | **Administration**, or a restart |
+| Failed sign-ins: IP address and the name that was typed | Memory of the interface | One hour | By itself |
 | Names, IP and MAC addresses of devices, VPN accounts, times and volumes of connections, names of virtual machines | Memory of the interface, last reading only | Until the next reading or a restart | In the service itself: Planier only reads |
 | Choices of display | Cookies in the browser of the reader | One year | In the browser |
 
@@ -49,7 +50,7 @@ Planier contacts no third party, keeps no history of the services, measures no a
 
 2. **Limit how long the log is kept.** Copy `packaging/journald@planier.conf` to `/etc/systemd/`, with the unit `packaging/planier.service`. CNIL recommends [six months to one year](https://cnil.fr/fr/securite-tracer-les-operations) for such logs, and says [six months at most](https://www.cnil.fr/fr/les-outils-informatiques-au-travail) for the sign-ins of staff. Hence 180 days. systemd deletes when it writes, so if nobody uses Planier, the last lines can stay longer.
 
-3. **Give few accounts, one for each person.** Every account sees everything for now. Delete it when the person leaves.
+3. **Give few accounts, one for each person, and only the rights they need.** The groups say which services an account sees. The e-mail address is optional: leave it out if it has no use. Delete the account when the person leaves.
 
 4. **Tell the people whose devices appear**, who may not know Planier: a line in the rules of the network, the welcome pack or the notice of the VPN, with a link to the page "Your data" (article 14).
 
@@ -57,21 +58,23 @@ Planier contacts no third party, keeps no history of the services, measures no a
 
 6. **Write it in your record of processing activities** (article 30), with the entry below.
 
-7. **Treat CSV files and backups as the data itself.** Delete a file once it has served. A backup of `/etc/planier` holds the accounts: encrypt it, and delete old ones.
+7. **Treat CSV files and backups as the data itself.** Delete a file once it has served. Backups of `/var/lib/planier` and `/etc/planier` hold the accounts and their key: keep them apart, encrypt them, and delete old ones.
 
 If you want to use Planier to watch people rather than services, stop here: this needs its own legal study, probably an impact assessment (article 35), and Planier is not made for it.
 
 ## When someone uses their rights
 
-You have one month to answer (GDPR, article 12). On the machine of the interface, as root, for the account `alice`:
+You have one month to answer (GDPR, article 12). People who have an account can do most of it alone: the page "Account" shows what Planier holds about them, gives it as a file, and lets them correct their e-mail address. An administrator deletes an account in **Administration**, which ends its sessions at once.
+
+For the log, or without the interface, on the machine of the interface, as root, for the account `alice`:
 
 ```sh
-planier user list -file /etc/planier/users.json                       # does the account exist?
-journalctl --namespace=planier --no-pager | grep -w 'user=alice'      # its sign-ins and saved tables
-planier user remove -file /etc/planier/users.json -name alice         # deletes the account and ends its sessions
+planier user list -config /etc/planier/planier.json                              # does the account exist?
+journalctl --namespace=planier --no-pager | grep -wE '(user|on|by)=alice'        # its sign-ins, saved tables and changes
+planier user remove -config /etc/planier/planier.json -name alice                # deletes the account and ends its sessions
 ```
 
-- **To see the data:** give the name of the account and the lines of the log. Say that a hashed password and the key of a second factor exist, without giving them. For a device, search its name or address in Planier and save the table filtered on it. The services themselves may hold more, such as their own logs.
+- **To see the data:** give the file of the page "Account" and the lines of the log. The file says that a hashed password and the key of a second factor exist, without giving them. For a device, search its name or address in Planier and save the table filtered on it. The services themselves may hold more, such as their own logs.
 - **To correct or erase the data of a device:** do it in the service.
 - **To erase lines of the log:** a single line cannot be taken out. They disappear at the end of their time. Article 17 has exceptions, but whether one applies is for you to judge.
 
@@ -81,7 +84,7 @@ A stolen password, a lost backup or an open agent can be a personal data breach.
 
 ```sh
 journalctl --namespace=planier --no-pager --since "7 days ago"        # who signed in, from where, who saved a table
-planier user remove -file /etc/planier/users.json -name alice         # closes an account
+planier user remove -config /etc/planier/planier.json -name alice     # closes an account; blocking it in the interface keeps it
 systemctl restart planier                                             # ends every session
 ```
 
@@ -98,11 +101,11 @@ To copy and complete. It follows article 30 of the GDPR.
 | Purposes | See the state of services in order to run and secure the network; protect this access |
 | Legal basis | *to complete*, for example legitimate interests |
 | People | Holders of an account; users of the network and of the VPN |
-| Data | Account name, hashed password, second factor key, sign-in dates, IP addresses; names of devices, IP and MAC addresses, VPN accounts, times and volumes of connections |
-| Recipients | Holders of an account; administrators of the machines; *hosting provider, if any* |
+| Data | Account name, role, groups, e-mail address if given, hashed password, second factor key, sign-in dates, changes of accounts, IP addresses; names of devices, IP and MAC addresses, VPN accounts, times and volumes of connections |
+| Recipients | Holders of an account, each for the services of their groups; administrators of the machines; *hosting provider, if any* |
 | Transfers outside the European Union | None by Planier; *to complete if a machine or a reader is outside* |
 | Time limits | Account: until it is deleted. Log: 180 days. Data of the services: last reading only |
-| Security | HTTPS, mutual TLS between machines, second factor, Argon2id, growing delays, read-only access, log of sign-ins and saved tables |
+| Security | HTTPS, mutual TLS between machines, second factor, Argon2id, encrypted addresses and second factor keys, rights by group, growing delays, read-only access, log of sign-ins, saved tables and changes of accounts |
 
 Today, an organisation under 250 people is exempt only for occasional processing without risk, which running a network is not. A [regulation](https://data.consilium.europa.eu/doc/document/PE-49-2026-INIT/en/pdf) will widen this exemption to organisations under 1,000 people, except for high-risk processing. It was [reported as adopted](https://pitch.law/academy/news/2026-12-omnibus-iv-gdpr-records-exemption) on 11 December 2026 and not yet published when this page was written.
 

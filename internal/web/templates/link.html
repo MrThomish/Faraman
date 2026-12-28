@@ -1,0 +1,12 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="card wide">
+<h1>{{.Heading}}</h1>
+<p>{{$p.T "link.text" "name" .User "at" .Until}}</p>
+<div class="stacked">
+  <label for="link">{{$p.T "link.label"}}</label>
+  <input id="link" value="{{.Link}}" readonly autocomplete="off" spellcheck="false" aria-describedby="link-help">
+</div>
+<p class="warn" id="link-help">{{template "tone" "warning"}} <span>{{$p.T "link.once"}}</span></p>
+<p><a href="/admin/users">{{$p.T "users.back"}}</a></p>
+</div>
+{{end}}{{end}}

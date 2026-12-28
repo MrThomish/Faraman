@@ -38,7 +38,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var missing []string
-	for _, st := range s.Collector.States() {
+	for _, st := range s.states(r) {
 		if len(st.Documents) == 0 {
 			missing = append(missing, st.Name)
 		}

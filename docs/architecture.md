@@ -11,7 +11,7 @@
 | `internal/modules` | List of the modules built in |
 | `internal/agent` | Serves the documents of the modules |
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
-| `internal/auth` | Accounts, second factor, sessions |
+| `internal/auth` | Accounts, groups, second factor, sessions |
 | `internal/pki` | Certificates between interface and agents |
 | `internal/web` | Pages, texts and styles |
 | `internal/demo` | Made-up services for the demonstration |
@@ -30,17 +30,31 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 
 - **Go, one file.** The interface, its texts and styles are inside the program. The only dependencies are `golang.org/x/crypto` and `golang.org/x/term`, maintained by the Go team, and `golang.org/x/sys` that they use.
 - **Pages made by the server.** They work without JavaScript, which keeps them light, robust and accessible. The only script tells the reader that a page is getting old, and remembers which services are unfolded in the menu.
-- **Choices of display in cookies.** Theme, language, unfolded menu and layout of the overview stay in the browser of the reader, so the interface has nothing to write. A layout holds only the identifiers of services and tables. It is checked at each reading, and never gives access to anything: a block is looked up among what the reader can see.
+- **Choices of display in cookies.** Theme, language, unfolded menu and layout of the overview stay in the browser of the reader, so they are not part of the accounts. A layout holds only the identifiers of services and tables. It is checked at each reading, and never gives access to anything: a block is looked up among what the reader can see.
 - **No silent failure on a customised overview.** The summary counts every service, and names those in trouble whose block was removed.
-- **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out.
+- **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out. The accounts are one file, replaced as a whole at each change.
+- **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
 - **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service.
+
+## Accounts and rights
+
+- **Rights by group.** A group holds sources; an account sees those of its groups. An administrator sees everything and manages the accounts. What an account may not see does not exist for it: the menu, the search, the pages, the exports and the overview never name it, and its address answers "not found". The filter is in one place, `Server.states`, and a test refuses a page that goes round it.
+- **Hidden by default.** A new account and a new source are given to nobody but the administrators.
+- **Read at each request.** A change of rights, a block or a removal applies to the open sessions at once.
+- **An account for emergencies.** The first administrator comes from the command line. It cannot be removed, only blocked, and the block has no effect while no other administrator can sign in. This is computed at each sign-in, not written, so nothing can be forgotten.
+- **Nobody knows the password of someone else.** An administrator gives a link instead, which works once, for 24 hours at most. Only its hash is kept. After a reset of the password alone, the link also asks for the second factor, and the other way round.
+- **Asked again before a change.** Changing an account needs the password and a new code, then nothing more for 10 minutes. The session gets a new token at that moment. This follows the advice of OWASP on [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [second factors](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
+- **Passwords.** 12 characters at least, 15 for an administrator, with three kinds of characters under 20. Long sentences are welcome. The lengths follow the [ANSSI guide](https://messervices.cyber.gouv.fr/guides/recommandations-relatives-lauthentification-multifacteur-et-aux-mots-de-passe). The name of the account, sequences and repetitions do not count.
+- **Encryption.** E-mail addresses and second factors are encrypted with AES-256-GCM, each value being tied to its account. The key is in a file of its own that the interface can read but not change.
+- **A trace of each change.** The system log says who changed which account, from which address. It never holds an e-mail address, a link, or what was typed in a sign-in that failed.
 
 ## Personal data
 
-What is held about people, for how long, and where the law comes in is in [privacy.md](privacy.md). Two choices follow from it:
+What is held about people, for how long, and where the law comes in is in [privacy.md](privacy.md). Three choices follow from it:
 
 - **The log is kept apart.** It is the only place where Planier leaves a trace of people over time. The systemd unit gives it a [journal namespace](https://manpages.debian.org/trixie/systemd/systemd-journald.service.8.en.html), so that it has its own time limit without changing the log of the machine.
 - **Nothing is guessed about the installation.** The page "Your data" states what the program does. Who is responsible comes from the configuration, and the page says so when it was not given.
+- **People see and correct their own data.** The page "Account" shows all that the accounts file and the memory hold about its reader, and gives it as a file. The e-mail address is optional. Deleting an account removes all of it at once. Ended sessions leave the memory within a minute, failed tries after an hour.
 
 ## Reading Kea
 
@@ -67,17 +81,23 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | --- | --- |
 | Someone reads an agent | Mutual TLS 1.3. The agent requires a certificate from the private authority, valid for a client and named `planier-interface`. |
 | An agent is compromised | Its certificate identifies a server only: it cannot read other agents. Its answers are checked and escaped. |
-| The interface is compromised | The attacker sees what it shows and can read the agents. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
+| The interface is compromised | The attacker sees what it shows, can read the agents, and can change the accounts of Planier. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
 | The token of Proxmox VE is stolen | It can read the settings of the guests and of the hosts, not change them. It is kept in a file of its own, sent only to a server whose certificate is trusted, and can be revoked in Proxmox VE. |
 | A secret of the configuration leaks | The module decodes only the fields it shows, and error messages never quote the file. Values of DHCP options are shown: do not store a secret there. |
 | A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. |
-| A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. |
+| A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. It does not suffice to change an account, and an administrator can end it. |
+| The accounts file leaks, for example in a backup | Passwords are hashed, second factors and e-mail addresses are encrypted. The key is not in the same folder. |
+| An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
+| Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
 | Someone takes data away as a file | Each table saved as CSV is written in the log, with the account and the IP address. |
 | A device gives itself a hostile name | Names are escaped in pages. In CSV files, formulas are neutralised. |
 
 Known limits:
 
-- The second factor secret is stored in clear in `users.json`, because the server needs it to check codes. The file must be readable by the interface only.
+- Who can read both the accounts file and its key, as the interface does, can compute the codes of everyone.
+- The minimum length of a password is checked when it is chosen. An account that becomes administrator later keeps a password that may be shorter than 15 characters.
+- Planier cannot know that a phone was lost. The first administrator is let in again when the others are blocked, removed or reset, not when they cannot find their phone: `planier user init` is the way back.
+- Planier sends no e-mail. A link has to be sent by another means.
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
 - An expired certificate is reported only once it has expired.

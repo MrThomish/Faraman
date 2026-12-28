@@ -13,10 +13,11 @@ Planier is named after a French lighthouse.
 - Finds a device by its name, IP or MAC address across all services.
 - Sorts, filters and exports every table as CSV.
 - Lets each reader choose the blocks of the overview and their order.
+- Shows each person the services of their groups only. Administrators manage accounts, groups and open sessions in the pages; everyone signs in with a second factor.
 - Says how old each piece of data is, and explains failures in plain words.
 - Speaks English and French, in a light or dark theme, and is designed for WCAG 2.2 AA.
 
-It never changes a service. It sends no alerts, keeps no history and contacts no third party. A page tells people what it holds about them.
+It never changes a service: the only thing it writes is its own accounts file. It sends no alerts, keeps no history and contacts no third party. A page tells people what it holds about them.
 
 ## Try it
 
@@ -26,7 +27,7 @@ You need [Go](https://go.dev/dl/) 1.27.
 go run ./cmd/planier demo
 ```
 
-Then open <http://localhost:8080>. The sign-in page shows the account to use. The demonstration runs two real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
+Then open <http://localhost:8080>. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs two real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
 
 ## How it works
 

@@ -19,6 +19,9 @@ At each change, on every page, in both themes, with [axe-core](https://github.co
 - The blocks of the overview are ordered with buttons, without dragging (criterion 2.5.7). The focus stays on the button that was pressed, so that a block can be moved several times in a row. The order on the screen is the order of the page.
 - Pages do not refresh by themselves. A message offers to do it.
 - The session length is chosen at sign-in, up to 24 hours (criterion 2.2.1).
+- The QR code of a second factor always comes with its key in letters, in groups of four.
+- A form that is refused keeps what was typed, except passwords and codes, and says why at its top. The title of the page then starts with "Error". The QR code stays the same, so that it is not scanned twice.
+- Removing or blocking an account has a page of its own, which says what will happen before it does (criterion 3.3.4).
 - Sign-in allows pasting and password managers, and asks for no puzzle (criterion 3.3.8).
 - Theme, text size and row spacing can be chosen. The contrast and forced colours settings of the device are followed, and nothing moves.
 

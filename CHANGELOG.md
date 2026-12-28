@@ -4,13 +4,20 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
-**To do when updating:** nothing is required, and an unchanged configuration still works. Unless you use Planier privately at home, do two things on the machine of the interface, described in `docs/privacy.md`:
+**To do when updating from 0.2.0**, on the machine of the interface. Agents have nothing to do.
 
-1. Add the section `privacy` to `/etc/planier/planier.json`, as in `packaging/planier.json`.
-2. Limit how long the log is kept: copy the new `packaging/planier.service` to `/etc/systemd/system/` and `packaging/journald@planier.conf` to `/etc/systemd/`, then run `systemctl daemon-reload` and `systemctl restart planier`. The log is then read with `journalctl --namespace=planier`. Lines written before stay in the log of the machine.
+1. Follow "From 0.2.0 to the next version: accounts" in the [installation guide](docs/install.md). It moves the accounts to `/var/lib/planier`, creates their key and the first administrator, and replaces `/etc/systemd/system/planier.service`. Without this step everything works as before, but accounts can only be managed from the command line.
+2. Unless you use Planier privately at home, add the section `privacy` to `/etc/planier/planier.json`, as in `packaging/planier.json`, and read `docs/privacy.md`.
+3. Copy `packaging/journald@planier.conf` to `/etc/systemd/`, which limits how long the log is kept. With the new file of the service, the log is read with `journalctl --namespace=planier`. Lines written before stay in the log of the machine.
 
 ### Added
 
+- Administrators manage accounts in the interface: create, block, reset a password or a second factor, delete. A new person receives a link, valid once for 24 hours, to choose a password and scan a QR code.
+- Groups say which sources their members see. Everything else is hidden from them, in every page and export. Existing accounts keep seeing everything.
+- Administrators see the open sessions, with their address and duration, and can end them.
+- "Account" page: everyone can change their password, second factor and e-mail address, see their sessions, and download what Planier keeps about them.
+- `planier user init` creates the first administrator and the key of the accounts, and lets this administrator in again when nobody else can sign in. The account is let in by itself when no other administrator is left.
+- `planier user` accepts `-config` instead of `-file`, and `planier user list` shows the rights and the state of each account.
 - The overview can be customised: which services it shows, in which order, and the first 10 rows of any table as a block of its own. The browser keeps the choice, as it does for the theme. A service in trouble is still announced when its block was removed, and a service added to the configuration appears by itself.
 - A page "Your data", open without an account and linked from every page. It says what Planier holds about people, for how long, which cookies it uses, and who is responsible if the configuration gives it.
 - The log says who saved which table as CSV, and from which IP address. The filter in use is not written.
@@ -18,6 +25,10 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ### Changed
 
+- E-mail addresses and second factors are encrypted in the accounts file, with a key kept in another file.
+- New passwords under 20 characters must mix three kinds of characters, and those of administrators need at least 15. Existing passwords still work.
+- An account made with `planier user add` sees nothing until it belongs to a group. Add `-groups all-agents` to let it see everything, as before.
+- The interface now writes one file, its accounts. The service only lets it write to `/var/lib/planier`.
 - The menu shows each service as a list that folds and unfolds. The service of the current page is always unfolded, and the browser remembers the others.
 
 ### Fixed

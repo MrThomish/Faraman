@@ -23,9 +23,10 @@
     </form>
     {{end}}
     <nav class="links" aria-label="{{.T "nav.account"}}"><ul>
+      {{if .Admin}}<li><a href="/admin/users"{{if eq .Section "admin"}} aria-current="true"{{end}}>{{.T "nav.admin"}}</a></li>{{end}}
       <li><a href="/display"{{if eq .Path "/display"}} aria-current="page"{{end}}>{{.T "nav.display"}}</a></li>
       <li><a href="/help"{{if eq .Path "/help"}} aria-current="page"{{end}}>{{.T "nav.help"}}</a></li>
-      {{if .User}}<li class="account"><span>{{.T "signed-in" "user" .User}}</span>
+      {{if .User}}<li class="account"><a href="/account"{{if eq .Section "account"}} aria-current="true"{{end}}>{{.T "nav.own" "user" .User}}</a>
         <form method="post" action="/logout"><button class="plain">{{.T "sign-out"}}</button></form></li>{{end}}
     </ul></nav>
   </div>

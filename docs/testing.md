@@ -4,7 +4,7 @@
 go vet ./...
 go test -race ./...                              # modules, agents, accounts, pages
 go build -o planier ./cmd/planier
-sh scripts/deploy-test.sh ./planier 1000         # complete installation and measures
+sh scripts/deploy-test.sh ./planier 1000         # complete installation, accounts and measures
 cd e2e && npm ci && npx playwright test          # browser and accessibility
 ```
 
@@ -23,7 +23,7 @@ To support a new version, produce the same files with it and add its number to t
 
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with the service files of `packaging/`, a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session.
+The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with the service files of `packaging/`, a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
 
 | | Ubuntu 24.04 and 26.04 | Debian 13, AlmaLinux 10 | Debian 12, AlmaLinux 9, Fedora 45 |
 | --- | --- | --- | --- |
@@ -31,6 +31,7 @@ The [list of systems](../README.md#supported-systems) comes from three kinds of 
 | Where | The machine that GitHub Actions provides | A virtual machine made from the official image of the system | A container started with systemd |
 | SELinux | Not used by this system | Enabled on AlmaLinux | Not covered |
 | Restart | Only the folder of OpenVPN is created again | The whole machine | The container |
+| Accounts | Yes | Yes, also after the restart | In a second test of the interface alone, with the update from 0.2.0 and the return |
 
 `scripts/systemd-test.sh` does the installation and the checks. It installs services and replaces the configuration of Kea, so run it only on a machine made for tests:
 
@@ -46,7 +47,7 @@ With SELinux enabled, Planier works without any setting. SELinux does not confin
 
 | Measure | Target | Prototype, 1,000 leases |
 | --- | --- | --- |
-| Memory of the interface | under 100 MiB | 25 MiB, peak 56 MiB |
+| Memory of the interface | under 100 MiB | 26 MiB, peak 76 MiB |
 | Memory of an agent | under 30 MiB | 18 MiB (DHCP), 13 MiB (VPN) |
 | Table of 1,000 leases | under 1 s | 0.1 s |
 

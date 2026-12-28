@@ -1,6 +1,7 @@
 {{define "content"}}{{$p := .}}{{with .Body}}
 <div class="heading"><h1>{{$p.T "overview.title"}}</h1>
-  <p class="actions"><a class="button" href="/customize">{{$p.T "overview.customize"}}</a> <a class="button" href="/">{{$p.T "refresh"}}</a></p></div>
+  <p class="actions">{{if not .Nothing}}<a class="button" href="/customize">{{$p.T "overview.customize"}}</a> {{end}}<a class="button" href="/">{{$p.T "refresh"}}</a></p></div>
+{{if .Nothing}}<p class="nothing">{{$p.T "overview.no-source"}}</p>{{else}}
 <p class="summary">{{if .Good}}{{template "tone" "good"}}{{else}}{{template "tone" "warning"}}{{end}} {{.Summary}}</p>
 {{with .Unseen}}<p class="warn">{{template "tone" "warning"}} <span>{{$p.T "overview.unseen" "list" .}}</span></p>{{end}}
 {{if .Blocks}}<div class="sources">
@@ -33,6 +34,7 @@
 {{end}}
 </div>
 {{else}}<p class="nothing">{{$p.T "overview.none"}}</p>{{end}}
+{{end}}
 {{if .Demo}}
 <section class="panel" aria-labelledby="demo-title">
   <h2 id="demo-title">{{$p.T "demo.title"}}</h2>

@@ -36,6 +36,25 @@ func TestSources(t *testing.T) {
 	}
 }
 
+// Access must be recoverable while another part of the configuration is wrong.
+func TestLoadAccounts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "planier.json")
+	for content, want := range map[string][3]string{
+		`{"users_file": "u", "users_key": "k", "sources": [{"id": "broken"}]}`: {"u", "k", ""},
+		`{"users_file": "u"}`: {"u", "", ""},
+		`{"users_key": "k"}`:  {"", "", "users_file is required"},
+		`{"user_file": "u"}`:  {"", "", "unknown field"},
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		file, key, err := LoadAccounts(path)
+		if file != want[0] || key != want[1] || (err == nil) != (want[2] == "") || err != nil && !strings.Contains(err.Error(), want[2]) {
+			t.Errorf("%s: %q, %q, %v", content, file, key, err)
+		}
+	}
+}
+
 func TestPrivacy(t *testing.T) {
 	for name, c := range map[string]struct{ privacy, want string }{
 		"minimum": {`{"controller": "Example", "contact": "privacy@example.org"}`, ""},

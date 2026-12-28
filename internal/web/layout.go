@@ -217,7 +217,7 @@ type customizeBlock struct {
 
 func (s *Server) customize(w http.ResponseWriter, r *http.Request) {
 	l, q := s.locale(r), r.URL.Query()
-	states := s.Collector.States()
+	states := s.states(r)
 	y := readLayout(r, states)
 	p := customizePage{Saved: q.Has("saved"), Full: q.Has("full"), Rows: excerptRows}
 	for i := range states {
@@ -271,7 +271,7 @@ func (s *Server) customize(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) saveCustomize(w http.ResponseWriter, r *http.Request) {
-	states := s.Collector.States()
+	states := s.states(r)
 	y := readLayout(r, states)
 	done := url.Values{}
 	up, down := r.PostFormValue("up"), r.PostFormValue("down")

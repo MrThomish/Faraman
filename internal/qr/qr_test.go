@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -74,6 +75,42 @@ func TestTerminal(t *testing.T) {
 		}
 	}
 	if _, err := Terminal(strings.Repeat("a", 231)); !errors.Is(err, ErrTooLong) {
+		t.Fatalf("too long: %v", err)
+	}
+}
+
+// The drawing for a page has the same modules as the one for a terminal.
+func TestPath(t *testing.T) {
+	side, path, err := Path(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _ := encode(link)
+	if side != g.size+2*quiet {
+		t.Fatalf("side %d", side)
+	}
+	drawn := make([][]bool, side)
+	for i := range drawn {
+		drawn[i] = make([]bool, side)
+	}
+	for _, run := range strings.Split(strings.TrimPrefix(path, "M"), "M") {
+		var x, y, n, back int
+		if _, err := fmt.Sscanf(run, "%d %dh%dv1h%dz", &x, &y, &n, &back); err != nil || back != -n {
+			t.Fatalf("%q: %v", run, err)
+		}
+		for i := range n {
+			drawn[y][x+i] = true
+		}
+	}
+	for y := range side {
+		for x := range side {
+			inside := x >= quiet && y >= quiet && x < quiet+g.size && y < quiet+g.size
+			if want := inside && g.dark[y-quiet][x-quiet]; drawn[y][x] != want {
+				t.Fatalf("module %d, %d: %v", x, y, drawn[y][x])
+			}
+		}
+	}
+	if _, _, err := Path(strings.Repeat("a", 231)); !errors.Is(err, ErrTooLong) {
 		t.Fatalf("too long: %v", err)
 	}
 }

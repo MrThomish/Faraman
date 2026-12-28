@@ -35,6 +35,11 @@ type table struct {
 	CSV      string
 	// Hidden repeats the sort order when filters are applied.
 	Sort, Dir string
+	// Action is the text of a link at the end of each row, and Links are
+	// their addresses. NoLink replaces a link that is empty. Only the
+	// interface's own tables have them.
+	Action, NoLink string
+	Links          []string
 }
 
 type column struct {
@@ -159,7 +164,7 @@ func (l locale) selectRows(v *contract.View, q url.Values) (rows [][]string, sor
 }
 
 func (l locale) rowContains(v *contract.View, row []string, contains, mac string) bool {
-	for i, raw := range row {
+	for i, raw := range row[:len(v.Columns)] {
 		if raw == "" {
 			continue
 		}
@@ -297,6 +302,20 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 	}
 	t.CSV = strings.Replace(link("page", ""), path, path+"/csv", 1)
 	t.Rows = l.format(v, rows)
+	for _, row := range rows {
+		if len(row) > len(v.Columns) {
+			t.Links = append(t.Links, row[len(v.Columns)])
+		}
+	}
+	return t
+}
+
+// ownTable is for the tables of the interface itself: each row holds one more
+// value than there are columns, the address of what the action opens.
+func (l locale) ownTable(v *contract.View, path string, q url.Values, action string) table {
+	t := l.table(v, path, q)
+	t.CSV = ""
+	t.Action = action
 	return t
 }
 
@@ -316,8 +335,8 @@ func (l locale) excerpt(v *contract.View, path, source string, rows [][]string) 
 func (l locale) format(v *contract.View, rows [][]string) [][]cell {
 	out := make([][]cell, len(rows))
 	for i, row := range rows {
-		out[i] = make([]cell, len(row))
-		for j := range row {
+		out[i] = make([]cell, len(v.Columns))
+		for j := range v.Columns {
 			out[i][j] = l.cell(&v.Columns[j], row[j])
 		}
 	}
