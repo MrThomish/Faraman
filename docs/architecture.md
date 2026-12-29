@@ -7,7 +7,7 @@
 | `cmd/faraman` | Command line |
 | `internal/contract` | Document exchanged between modules and interface, and its checks |
 | `internal/module` | What a module is, and how it is isolated |
-| `internal/module/kea`, `internal/module/linux`, `internal/module/openvpn`, `internal/module/proxmox` | The modules, which share `internal/module/view` |
+| `internal/module/chrony`, `internal/module/kea`, `internal/module/linux`, `internal/module/openvpn`, `internal/module/proxmox` | The modules, which share `internal/module/view` |
 | `internal/modules` | List of the modules built in |
 | `internal/agent` | Serves the documents of the modules |
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
@@ -39,7 +39,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
 - **An assistant, not a second way to install.** `faraman setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
 - **The interface alone in the image.** It only needs the network and three folders. An agent needs the files of a service and the groups of its machine, which a container would have to be given one by one: it would be longer to install, and no better kept apart than by systemd. The image starts from nothing and adds the program and the public authorities, so it has no system to update.
-- **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service. For the state of a Linux machine, files do not say everything: see [below](#reading-a-linux-machine).
+- **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service. For chrony and the state of a Linux machine, files do not say everything: see [below](#reading-chrony).
 
 ## Accounts and rights
 
@@ -72,6 +72,23 @@ Files do not say whether Kea is running. A quiet network and a stopped server lo
 ## Reading OpenVPN
 
 OpenVPN rewrites its status file in place. The module reads it until two readings are identical, and checks that the end marker is there. When the file is no longer updated, the document says so.
+
+## Reading chrony
+
+chrony writes no file that says whether the clock is right. Its program `chronyc` can ask it in two ways, and only one of them is harmless:
+
+| Way | Who can use it | What it allows |
+| --- | --- | --- |
+| The local port, UDP 323 | Any program of the machine | A few questions. A command that would change something is refused, as [its manual](https://chrony-project.org/doc/4.8/chronyc.html) says and as we checked |
+| The Unix socket, in `/run/chrony` | root and the user of chrony | Everything, for example stepping the clock |
+
+The agent uses the first one, with `-h 127.0.0.1,::1` so that `chronyc` never tries the second. It asks for `tracking`, `sources` and `sourcename`, whose form chrony [calls stable](https://chrony-project.org/doc/4.8/chrony.conf.html) from one version to another, and reads the output made for programs.
+
+- **The clients need another way.** The local port refuses to list them. The setting `opencommands` would open this list, but it exists only since chrony 4.7, which Debian 13 and Ubuntu 24.04 do not have, asks to change the configuration of chrony, and opens the list to every program of the machine. So systemd listens on a socket reserved to the group `faraman`, and starts for each connection a `chronyc` that asks this only question, as the user of chrony, without network nor any other right. Nothing sent to this socket is read. If this service were taken over, it could change the clock: this is why its command is fixed, and why the agent is not given the user of chrony.
+- **A list cut short is refused.** `chronyc` prints no end mark. A second question, whose answer has another number of fields, serves as one.
+- **Synchronised, or not any more.** chrony calls itself synchronised long after its last source stopped answering, because its clock stays right for a while. The module says so when no source is selected.
+- **The largest possible error** follows the formula of the manual: offset, plus root dispersion, plus half of the root delay.
+- **Names.** The sources are shown with the name written in the configuration, asked from chrony and not from the DNS. The addresses of the clients are not turned into names either: the search finds the same address in the DHCP leases.
 
 ## Reading a Linux machine
 
@@ -123,7 +140,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
 | Someone takes data away as a file | Each table saved as CSV is written in the log, with the account and the IP address. |
-| Someone uses the agent to run a program | The agent accepts one request without parameter. The programs and their arguments are written in the code, except the names of packages given back to `rpm`, which come from dnf and are passed without a shell. |
+| Someone uses the agent to run a program | The agent accepts one request without parameter. The programs and their arguments are written in the code, except the names of packages given back to `rpm`, which come from dnf, and the addresses of the sources given back to `chronyc`, whose form is checked. No shell is used. |
 | A device gives itself a hostile name | Names are escaped in pages. In CSV files, formulas are neutralised. |
 
 Known limits:

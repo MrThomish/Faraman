@@ -164,7 +164,11 @@ func (d *Demo) start(ctx context.Context, version string) error {
 	if err != nil {
 		return err
 	}
-	if err := start("linux", []string{ok, down}, []*module.Runner{machine}); err != nil {
+	clock, err := d.chrony()
+	if err != nil {
+		return err
+	}
+	if err := start("linux", []string{ok, down}, []*module.Runner{machine, clock}); err != nil {
 		return err
 	}
 

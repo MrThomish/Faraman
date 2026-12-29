@@ -4,13 +4,14 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Faraman is named after a French lighthouse, in the Camargue. Up to version 0.3.0, it was called Planier.
 
-> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). The one for Linux machines has not.
+> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). Those for Linux machines and chrony have not.
 
 ## What it does
 
 - Shows subnets, leases, reservations and options of a **Kea** DHCPv4 server, and the sessions of an **OpenVPN** server.
 - Shows the guests, hosts, storage and network cards of **Proxmox VE**.
 - Shows the state of **Linux machines**: updates that wait, restart needed, services that failed, disks, certificates about to expire.
+- Shows whether the clock of a **chrony** time server is right, its sources, and the machines that take their time from it.
 - Finds a device by its name, IP or MAC address across all services.
 - Sorts, filters and exports every table as CSV.
 - Lets each reader add, move and remove the blocks of the overview.
@@ -48,6 +49,7 @@ The interface can also run [in a container](docs/container.md), for those who al
   browser ──HTTPS──▶ interface ──mutual TLS──▶ agent beside Kea      ──▶ files
                                ──mutual TLS──▶ agent beside OpenVPN  ──▶ files
                                ──mutual TLS──▶ agent on Linux        ──▶ files, systemd, apt or dnf
+                               ──mutual TLS──▶ agent beside chrony   ──▶ its local port
                                ──HTTPS, read-only token──▶ API of Proxmox VE
 ```
 
@@ -103,7 +105,11 @@ Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machi
 | AlmaLinux 10 | dnf 4.20 | systemd 257 |
 | Fedora 45 | dnf 5.4 | systemd 262 |
 
-These four were tried with real packages, in containers. An unknown format is shown as "not supported", never guessed.
+| Time server | Tested versions |
+| --- | --- |
+| chrony | 4.5, 4.6.1, 4.8, 4.9 |
+
+Linux and chrony were tried on these four systems with real packages, in containers. An unknown format is shown as "not supported", never guessed.
 
 ## Licence
 

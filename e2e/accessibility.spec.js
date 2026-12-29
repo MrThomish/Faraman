@@ -9,6 +9,7 @@ const pages = [
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
   "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network",
   "/s/linux/linux/machine", "/s/linux/linux/updates", "/s/linux/linux/services", "/s/linux/linux/disks", "/s/linux/linux/certificates",
+  "/s/linux/time/clock", "/s/linux/time/sources", "/s/linux/time/clients",
   "/search?q=nas", "/search?q=alice", "/search?q=x",
   "/?did=full", "/?did=remove&block=dhcp/dhcp/leases&at=1", "/?did=before&block=vpn", "/display?saved", "/help", "/privacy", "/forgot", "/forgot?sent", "/missing",
   "/account", "/account/password", "/account/code", "/account/email",

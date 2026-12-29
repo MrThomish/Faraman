@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -37,6 +38,10 @@ const (
 	tmpfilesRule  = "/etc/tmpfiles.d/10-faraman-openvpn.conf"
 	dropIn        = "/etc/systemd/system/faraman-agent.service.d/setup.conf"
 	linuxDropIn   = "/etc/systemd/system/faraman-agent.service.d/linux.conf"
+	chronyDropIn  = "/etc/systemd/system/faraman-agent.service.d/chrony.conf"
+	chronySocket  = "/etc/systemd/system/faraman-chrony.socket"
+	chronyService = "/etc/systemd/system/faraman-chrony@.service"
+	chronyClients = "/run/faraman-chrony.sock" // as in packaging/faraman-chrony.socket
 )
 
 // reading is what the agent of this machine reads, and what it needs for it.
@@ -48,6 +53,8 @@ type reading struct {
 	groups, closed []string
 	// linux tells that the state of the machine is read too.
 	linux bool
+	// chrony is the user of chrony, when its clients are read.
+	chrony string
 }
 
 // agent configures a machine whose services are read by an agent.
@@ -83,6 +90,8 @@ func (s *Setup) agent(from string) error {
 			err = s.openvpn(r)
 		case "linux":
 			err = s.linux(r)
+		case "chrony":
+			err = s.chrony(r)
 		}
 		if err != nil {
 			return err
@@ -105,6 +114,9 @@ func (s *Setup) agent(from string) error {
 			s.say("  reads the updates, services and disks of this machine, and the certificates %s", cmp.Or(strings.Join(list, ", "), "of nothing"))
 		}
 	}
+	if slices.ContainsFunc(r.modules, func(m agentModule) bool { return m.Type == "chrony" }) {
+		s.say("  asks chrony for the state of its clock and its sources")
+	}
 	if len(r.groups) > 0 {
 		s.say("To read them, its service joins the group %s. It cannot write to them.", strings.Join(r.groups, ", "))
 	}
@@ -113,6 +125,9 @@ func (s *Setup) agent(from string) error {
 	}
 	if r.linux {
 		s.say("So that it can ask systemd and apt or dnf, its service gets three more rights, in %s. Its user still has no right to change anything.", linuxDropIn)
+	}
+	if r.chrony != "" {
+		s.say("So that it can read the clients of chrony, and only them, systemd opens %s to the group faraman. chrony is neither changed nor restarted.", chronyClients)
 	}
 	for _, c := range r.closed {
 		s.say("Only root can open %s: the agent will not see it until you give the group faraman the right to read it.", c)
@@ -129,6 +144,15 @@ func (s *Setup) agent(from string) error {
 		}
 	}
 
+	if err := s.System("systemctl", "daemon-reload"); err != nil {
+		return err
+	}
+	if r.chrony != "" {
+		if err := s.System("systemctl", "enable", "--now", filepath.Base(chronySocket)); err != nil {
+			return err
+		}
+	}
+
 	s.title("Check, with the rights of the agent")
 	check := []string{"-u", "faraman", "-g", "faraman"}
 	for _, g := range r.groups {
@@ -139,9 +163,6 @@ func (s *Setup) agent(from string) error {
 		if len(r.status) > 0 {
 			s.say("If the file of OpenVPN is only empty, wait: a server fills it one minute after its start.")
 		}
-	}
-	if err := s.System("systemctl", "daemon-reload"); err != nil {
-		return err
 	}
 	if err := s.start("faraman-agent"); err != nil {
 		return err
@@ -257,6 +278,37 @@ func (s *Setup) linux(r *reading) error {
 	r.modules = append(r.modules, agentModule{r.freeModule("linux"), "linux", map[string]any{"certificates": list}})
 	// No group is joined for them: it would often open private keys as well.
 	return nil
+}
+
+func (s *Setup) chrony(r *reading) error {
+	s.say("Faraman shows whether the clock is right, and the sources that chrony follows.")
+	clients, err := s.yes("Also show the machines that ask chrony for the time, with their addresses?", false)
+	if err != nil {
+		return err
+	}
+	settings := map[string]any{}
+	if clients {
+		if r.chrony, err = s.chronyUser(); err != nil {
+			return err
+		}
+		settings["clients_socket"] = chronyClients
+	}
+	r.modules = append(r.modules, agentModule{r.freeModule("time"), "chrony", settings})
+	return nil
+}
+
+// chronyUser finds the user of chrony, whose name depends on the distribution.
+func (s *Setup) chronyUser() (string, error) {
+	users, err := os.ReadFile(s.at("/etc/passwd"))
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.Lines(string(users)) {
+		if name, _, _ := strings.Cut(line, ":"); name == "_chrony" || name == "chrony" {
+			return name, nil
+		}
+	}
+	return "", errors.New("chrony is not installed on this machine: install it first, then start the assistant again")
 }
 
 // system is the contrary of at.
@@ -375,6 +427,10 @@ func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {
 	}
 	if r.linux {
 		files = append(files, public(s.at(linuxDropIn), faraman.AgentLinux))
+	}
+	if r.chrony != "" {
+		service := bytes.Replace(faraman.ChronyService, []byte("\nUser=_chrony\n"), []byte("\nUser="+r.chrony+"\n"), 1)
+		files = append(files, public(s.at(chronyDropIn), faraman.AgentChrony), public(s.at(chronySocket), faraman.ChronySocket), public(s.at(chronyService), service))
 	}
 	if len(r.status) > 0 {
 		rule := "# Written by \"faraman setup\": lets the agent read the sessions of OpenVPN.\n# Keep the 10- in the name of this file: the first rule for a folder wins.\nd " + openvpnFolder + " 0710 root faraman -\n"

@@ -216,8 +216,7 @@ func TestInterfaceAndAgent(t *testing.T) {
 		t.Errorf("unexpected agent: %+v", got)
 	}
 	contains(t, a.read(dropIn), "[Service]\nSupplementaryGroups=_kea\n")
-	contains(t, strings.Join(a.commands, "\n"), "runuser -u faraman -g faraman -G _kea -- /usr/bin/faraman agent -config /etc/faraman/agent.json -check",
-		"systemctl daemon-reload\nsystemctl enable --now faraman-agent")
+	contains(t, strings.Join(a.commands, "\n"), "systemctl daemon-reload\nrunuser -u faraman -g faraman -G _kea -- /usr/bin/faraman agent -config /etc/faraman/agent.json -check\nsystemctl enable --now faraman-agent")
 	if _, err := os.Stat(a.at("/root/dhcp.faraman")); err == nil {
 		t.Error("the file of the agent is still there")
 	}
@@ -486,6 +485,46 @@ func TestLinux(t *testing.T) {
 	contains(t, m.read("/etc/faraman/agent.json"), `"certificates": []`)
 	if _, err := config.LoadAgent(m.moved("/etc/faraman/agent.json")); err != nil {
 		t.Error(err)
+	}
+}
+
+// The list of the clients of chrony is only opened for those who want it.
+func TestChrony(t *testing.T) {
+	m := newMachine(t)
+	if err := m.run(invite(t, func(*invitation) {}, "chrony"), "", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	if got, err := config.LoadAgent(m.moved("/etc/faraman/agent.json")); err != nil || len(got.Runners) != 1 || got.Runners[0].Type != "chrony" || got.Runners[0].ID != "time" {
+		t.Errorf("unexpected agent: %+v %v", got, err)
+	}
+	if list := strings.Join(m.files(), " "); strings.Contains(list, "chrony") || strings.Contains(m.read("/etc/faraman/agent.json"), "sock") {
+		t.Errorf("the list of clients is read without being asked for: %s", list)
+	}
+
+	for _, user := range []string{"_chrony", "chrony"} {
+		m = newMachine(t)
+		m.put("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\n"+user+":x:101:103:Chrony daemon,,,:/var/lib/chrony:/usr/sbin/nologin\n", 0o644)
+		if err := m.run(invite(t, func(*invitation) {}, "chrony"), "y", "", "", ""); err != nil {
+			t.Fatalf("%v\n%s", err, m.out)
+		}
+		service := m.read(chronyService)
+		contains(t, service, "\nUser="+user+"\n", "chronyc -c -n -m clients activity\n")
+		if strings.Count(service, "\nUser=") != 1 || m.read(chronyDropIn) != string(faraman.AgentChrony) {
+			t.Errorf("unexpected service: %s", service)
+		}
+		contains(t, m.read(chronySocket), "\nListenStream="+chronyClients+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
+		contains(t, m.read("/etc/faraman/agent.json"), `"clients_socket": "`+chronyClients+`"`)
+		contains(t, m.out.String(), chronyClients)
+		contains(t, strings.Join(m.commands, "\n"), "systemctl daemon-reload\nsystemctl enable --now faraman-chrony.socket\nrunuser ")
+	}
+
+	m = newMachine(t)
+	m.put("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\n", 0o644)
+	if err := m.run(invite(t, func(*invitation) {}, "chrony"), "y", "", "", ""); err == nil || !strings.Contains(err.Error(), "not installed") {
+		t.Errorf("the clients of an absent chrony are accepted: %v", err)
+	}
+	if len(m.commands) != 0 {
+		t.Errorf("commands were run: %v", m.commands)
 	}
 }
 

@@ -19,6 +19,8 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 
 `linux/testdata` holds what the programs of new systems answered, in containers started with systemd: `apt-*.txt` and `dnf-*.txt` with older packages installed on purpose, `failed-*.txt` with services made to fail. `linux_test.go` adds cut, damaged and unknown answers.
 
+`chrony/testdata` holds what `chronyc` answered on a network made for the tests, with a made-up server, clients and faults: one file for each version from 4.5 to 4.9, then a pool, names that do not exist, a clock connected to the machine, a server that gives the time of its own clock, a list of clients turned off and a closed port, all with 4.6.1.
+
 `proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. So were the answers about containers, clusters and minor versions in `proxmox_test.go`. Replace them with recorded answers, without real names, once some are available.
 
 To support a new version, produce the same files with it and add its number to the tests.
@@ -50,13 +52,19 @@ In December 2026, the module was tried by hand on Debian 13, Ubuntu 24.04, AlmaL
 
 Not tried: a real installation, Debian 12, AlmaLinux 9, a host of Proxmox VE, btrfs and ZFS on a real disk.
 
+## chrony
+
+In December 2026, the module was tried by hand with chrony 4.5 on Ubuntu 24.04, 4.6.1 on Debian 13, 4.8 on AlmaLinux 10 and 4.9 on Fedora 45, in containers started with systemd, with the service of the agent and the socket for the clients. Each followed a made-up server and served two clients. What was shown matched `chronyc`. Also tried: a source that does not answer, chrony stopped, the socket closed, and commands that would change the clock, sent as the user `faraman`, which chrony refused. `scripts/systemd-test.sh` asks each system below for the time as a client does, then looks for this client in the answer of the agent.
+
+In these containers chrony did not steer the clock, which is that of the host. Not tried: a real installation, a real clock connected to the machine, a source that chrony calls wrong or too variable, clients that use NTS or IPv6.
+
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease, the VPN session and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
+The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea, a real OpenVPN server and a real chrony from the packages of the system, and made-up clients. The agent must then return the lease, the VPN session, the client of chrony and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
 
 | | Ubuntu 24.04 and 26.04 | Debian 13, AlmaLinux 10 | Debian 12, AlmaLinux 9, Fedora 45 |
 | --- | --- | --- | --- |
-| When | At each change | When the guide, the assistant, the service files, the reading of Linux machines or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
+| When | At each change | When the guide, the assistant, the service files, the reading of Linux machines or chrony, or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
 | Where | The machine that GitHub Actions provides | A virtual machine made from the official image of the system | A container started with systemd |
 | Installation | 26.04: with the package. 24.04: by hand, then the change to the package | With the package | Fedora: with the package. The others: by hand, then the change to the package |
 | Configuration | With the assistant after a package, by hand otherwise | With the assistant | The same as for Ubuntu |

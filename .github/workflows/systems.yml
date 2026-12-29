@@ -10,6 +10,7 @@ on:
       - docs/install.md
       - internal/setup/**
       - internal/module/command.go
+      - internal/module/chrony/**
       - internal/module/linux/**
       - scripts/build-*.sh
       - scripts/machine.py

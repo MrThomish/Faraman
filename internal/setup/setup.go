@@ -55,6 +55,7 @@ var kinds = []kind{
 	{"openvpn", "OpenVPN", "vpn", "VPN gateway", true},
 	{"proxmox", "Proxmox VE", "pve", "Proxmox VE", false},
 	{"linux", "Linux itself: updates, services, disks, certificates", "linux", "Linux machine", true},
+	{"chrony", "chrony, the time server", "time", "Time server", true},
 }
 
 func kindOf(module string) *kind {
@@ -98,7 +99,7 @@ func (s *Setup) Run(file string) error {
 	s.title("Role of this machine")
 	role, err := s.choose([]string{
 		"The interface: people open it in their browser. Start with this one",
-		"An agent: it reads Kea, OpenVPN or the state of Linux, on the machine itself",
+		"An agent: it reads Kea, OpenVPN, chrony or the state of Linux, on the machine itself",
 	}, "1", false)
 	if err != nil {
 		return err

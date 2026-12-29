@@ -1,0 +1,20 @@
+// Configuration of an agent beside the time server chrony: /etc/faraman/agent.json
+{
+  "name": "time",
+  "listen": "192.0.2.40:9443",
+  "tls": {
+    "ca": "/etc/faraman/ca.crt",
+    "cert": "/etc/faraman/time.crt",
+    "key": "/etc/faraman/time.key"
+  },
+  "modules": [
+    {
+      "id": "time",
+      "type": "chrony",
+      "settings": {
+        // To show who asks for the time, see "chrony" in the installation guide
+        // "clients_socket": "/run/faraman-chrony.sock"
+      }
+    }
+  ]
+}

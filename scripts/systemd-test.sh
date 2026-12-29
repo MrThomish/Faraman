@@ -1,9 +1,9 @@
 #!/bin/sh
 # Follows docs/install.md on this very machine, with the service files, then
 # checks that the agent reads a lease of a real Kea, a session of a real OpenVPN
-# server, both installed from the packages of the system, and the state of the
-# machine, and that the interface manages its accounts within the limits of its
-# service.
+# server and a client of a real chrony, all installed from the packages of the
+# system, and the state of the machine, and that the interface manages its
+# accounts within the limits of its service.
 # It changes the system and cleans nothing: only for a machine made for tests.
 # For Debian, Ubuntu, AlmaLinux and Fedora, as root, with TEST_MACHINE=yes:
 #   scripts/systemd-test.sh install FILE       a package, or the program alone
@@ -23,15 +23,15 @@ umask 022
 PATH=/usr/local/bin:$PATH # sudo leaves it out on AlmaLinux
 . /etc/os-release
 case "$ID" in
-  debian | ubuntu) kea=kea-dhcp4-server group=_kea ;;
-  almalinux | fedora) kea=kea-dhcp4 group=kea ;;
+  debian | ubuntu) kea=kea-dhcp4-server group=_kea chrony=chrony chrony_user=_chrony chrony_conf=/etc/chrony/chrony.conf ;;
+  almalinux | fedora) kea=kea-dhcp4 group=kea chrony=chronyd chrony_user=chrony chrony_conf=/etc/chrony.conf ;;
   *) echo "unknown system: $ID" >&2; exit 1 ;;
 esac
 
 show() {
   code=$?
   if [ $code != 0 ]; then
-    journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server
+    journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server -u $chrony -u 'faraman-chrony*'
     if command -v ausearch > /dev/null; then ausearch -m avc -ts boot | tail -n 20; fi
   fi
   exit $code
@@ -42,12 +42,12 @@ packages() {
   case "$ID" in
     almalinux | fedora)
       [ "$ID" = fedora ] || dnf -yq install epel-release
-      dnf -yq install iproute kea openvpn
+      dnf -yq install chrony iproute kea openvpn
       ;;
     *)
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -q
-      apt-get install -qy --no-install-recommends curl iproute2 kea-dhcp4-server openvpn udhcpc
+      apt-get install -qy --no-install-recommends chrony curl iproute2 kea-dhcp4-server openvpn udhcpc
       ;;
   esac
 }
@@ -76,6 +76,9 @@ vpn() {
     --remote 192.0.2.1 1194 --nobind --ca ca.crt --cert faraman-interface.crt --key faraman-interface.key)
 }
 
+# chrony forgets its clients when it stops.
+ask_time() { ip netns exec device python3 "$src/scripts/machine.py" ask-time 192.0.2.1; }
+
 # Installs a package, updates to it, or goes back to it, as in the guide.
 add() {
   case "$1" in
@@ -103,15 +106,15 @@ packaged() {
 
 started() { systemctl show -p MainPID --value faraman faraman-agent | grep . | tr '\n' ' '; }
 
-# The answer of the agent must hold the lease, the session and the state of the
-# machine. OpenVPN writes its sessions once a minute, and the first count of the
+# The answer of the agent must hold the lease, the session, the client of chrony
+# and the state of the machine. OpenVPN writes its sessions once a minute, and the first count of the
 # updates can be long.
 check() {
   for _ in $(seq 45); do
     if curl -sS --cacert /etc/faraman/ca.crt --cert /etc/faraman/faraman-interface.crt --key /etc/faraman/faraman-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
       grep -q '"192\.0\.2\.100"' answer.json && grep -q '"faraman-interface"' answer.json &&
       python3 "$src/scripts/machine.py" < answer.json > machine.txt; then
-      echo "the agent shows the lease, the session and the state of the machine"
+      echo "the agent shows the lease, the session, the client of chrony and the state of the machine"
       cat machine.txt
       # The rights that the state of the machine needs, and what it used of them.
       [ "$(systemctl show -p MemoryMax --value faraman-agent)" = 536870912 ]
@@ -145,7 +148,7 @@ expect() {
 
 sign_in() {
   expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" https://localhost:8443/login
-  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn-linux\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
+  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn-linux-time\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
   # An update restarts the interface and the agent. When the agent comes second,
   # the interface soon asks it again.
   for _ in $(seq 5); do
@@ -210,6 +213,11 @@ key openvpn.key
 END
   systemctl enable --now openvpn-server@server
 
+  # Without a clock to follow, chrony answers all the same.
+  printf '\nallow 192.0.2.0/24\n' >> $chrony_conf
+  systemctl enable $chrony
+  systemctl restart $chrony
+
   # A service that fails now, and each time the machine starts.
   printf '[Unit]\nDescription=Made-up failure\n[Service]\nType=oneshot\nExecStart=/bin/false\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/made-up-failure.service
   systemctl enable --now made-up-failure || true
@@ -239,7 +247,8 @@ by_hand() {
   "modules": [
     { "id": "dhcp", "type": "kea-dhcp4", "settings": {} },
     { "id": "vpn", "type": "openvpn", "settings": { "status_file": "/run/openvpn-server/status-server.log" } },
-    { "id": "linux", "type": "linux", "settings": { "certificates": [ "/etc/faraman/*.crt", "127.0.0.1:8443" ] } }
+    { "id": "linux", "type": "linux", "settings": { "certificates": [ "/etc/faraman/*.crt", "127.0.0.1:8443" ] } },
+    { "id": "time", "type": "chrony", "settings": { "clients_socket": "/run/faraman-chrony.sock" } }
   ]
 }
 END
@@ -260,9 +269,12 @@ f /run/openvpn-server/status-server.log 0640 root faraman -
 END
   systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf
   install -D -m 644 "$src/packaging/agent-linux.conf" /etc/systemd/system/faraman-agent.service.d/linux.conf
+  install -m 644 "$src/packaging/agent-chrony.conf" /etc/systemd/system/faraman-agent.service.d/chrony.conf
+  cp "$src/packaging/faraman-chrony.socket" /etc/systemd/system/
+  sed -i "s/^User=_chrony$/User=$chrony_user/" /etc/systemd/system/faraman-chrony@.service
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf
   systemctl daemon-reload
-  systemctl enable --now faraman-agent faraman
+  systemctl enable --now faraman-chrony.socket faraman-agent faraman
 }
 
 # The same machine, configured by the assistant.
@@ -272,11 +284,12 @@ assistant() {
   [ "$(systemctl is-enabled faraman faraman-agent | sort -u)" = disabled ]
   [ "$(started)" = "0 0 " ]
   # Role, address, port, time zone, then one machine with everything, no option.
-  account answer "1|localhost||Europe/Paris|1,2,4|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
-  file=/root/faraman-authority/dhcp-vpn-linux.faraman
+  account answer "1|localhost||Europe/Paris|1,2,4,5|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
+  file=/root/faraman-authority/dhcp-vpn-linux-time.faraman
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
-  # Every proposed answer fits: files of Kea and OpenVPN, start, deletion of the file.
-  yes "" | faraman setup $file
+  # Every proposed answer fits: files of Kea and OpenVPN, certificates, start,
+  # deletion of the file. Only the clients of chrony must be asked for.
+  { printf '\n\n\n\ny\n'; yes ""; } | faraman setup $file
   [ ! -e $file ]
   if faraman setup < /dev/null 2> again.log; then echo "the assistant accepts to start again"; exit 1; fi
 }
@@ -325,7 +338,7 @@ case "$1" in
     grep 'installed by hand is still the one in use' add.log
     [ "$(started)" = "$before" ]
     install -d -m 700 /root/faraman-manual
-    mv /usr/local/bin/faraman /etc/systemd/system/faraman*.service /root/faraman-manual/
+    mv /usr/local/bin/faraman /etc/systemd/system/faraman.service /etc/systemd/system/faraman-agent.service /root/faraman-manual/
     hash -r
     systemctl daemon-reload
     systemctl reenable faraman-agent faraman
@@ -356,8 +369,8 @@ case "$1" in
     echo "== removal"
     if command -v apt-get > /dev/null; then apt-get remove -qy faraman; else dnf -y remove faraman; fi > remove.log 2>&1
     [ ! -e /usr/bin/faraman ]
-    [ "$(systemctl is-active faraman faraman-agent | sort -u)" = inactive ]
-    if ls /etc/systemd/system/multi-user.target.wants | grep faraman; then echo "a service is still enabled"; exit 1; fi
+    [ "$(systemctl is-active faraman faraman-agent faraman-chrony.socket | sort -u)" = inactive ]
+    if ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/sockets.target.wants | grep faraman; then echo "a service is still enabled"; exit 1; fi
     ls /etc/faraman/faraman.json /etc/faraman/users.key /var/lib/faraman/users.json
     if command -v apt-get > /dev/null; then
       apt-get purge -qy faraman > purge.log 2>&1
@@ -368,7 +381,7 @@ case "$1" in
       [ ! -e /etc/systemd/journald@faraman.conf ]
       if ls /var/log/journal | grep '\.faraman$'; then echo "the log of sign-ins is still there"; exit 1; fi
     fi
-    rm -rf /etc/faraman /etc/systemd/system/faraman*.d /var/lib/faraman /var/log/journal/*.faraman
+    rm -rf /etc/faraman /etc/systemd/system/faraman* /var/lib/faraman /var/log/journal/*.faraman
     userdel faraman
     echo "all good"
     exit
@@ -376,6 +389,7 @@ case "$1" in
   *) echo "unknown action: $1" >&2; exit 1 ;;
 esac
 case "$1" in install | folder | restarted) vpn ;; esac
+ask_time
 check
 services
 case "$1" in

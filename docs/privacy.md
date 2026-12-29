@@ -28,7 +28,7 @@ This page is for the person who installs Faraman. It says what the program holds
 | Date and name of the account of each message sent, IP address of each request for a link. Never the e-mail address nor the link | Log of the interface, if a mail server is configured | The same | The same |
 | Open sessions: name of the account, IP address, times | Memory of the interface | Until they end, 24 hours at most | **Administration**, or a restart |
 | Failed sign-ins and requests for a link: IP address and the name that was typed | Memory of the interface | One hour | By itself |
-| Names, IP and MAC addresses of devices, VPN accounts, times and volumes of connections, names of virtual machines. On a Linux machine, names of folders, services and certificates, which can hold that of a person | Memory of the interface, last reading only | Until the next reading or a restart | In the service itself: Faraman only reads |
+| Names, IP and MAC addresses of devices, VPN accounts, times and volumes of connections, names of virtual machines. On a Linux machine, names of folders, services and certificates, which can hold that of a person. On a time server, if you asked for it, IP address of each device that takes its time from it, and when it last did | Memory of the interface, last reading only | Until the next reading or a restart | In the service itself: Faraman only reads |
 | Choices of display | Cookies in the browser of the reader | One year | In the browser |
 
 Faraman contacts no third party but the mail server, if you configure one. This server sees the address of the person, their account name and the IP address from which they, or someone else in their name, asked for a link or changed their access. It keeps no history of the services, measures no audience and decides nothing about people. Its cookies only keep a session or a choice made by the reader. In France, [CNIL](https://www.cnil.fr/sites/cnil/files/atoms/files/lignes_directrices_de_la_cnil_sur_les_cookies_et_autres_traceurs.pdf) counts such cookies among those that need no consent (article 5), so there is no banner. The page "Your data" lists them.
@@ -104,7 +104,7 @@ To copy and complete. It follows article 30 of the GDPR.
 | Purposes | See the state of services in order to run and secure the network; protect this access |
 | Legal basis | *to complete*, for example legitimate interests |
 | People | Holders of an account; users of the network and of the VPN |
-| Data | Account name, role, groups, e-mail address if given, hashed password, second factor key, sign-in dates, changes of accounts, IP addresses; names of devices, IP and MAC addresses, VPN accounts, times and volumes of connections |
+| Data | Account name, role, groups, e-mail address if given, hashed password, second factor key, sign-in dates, changes of accounts, IP addresses; names of devices, IP and MAC addresses, VPN accounts, times and volumes of connections; *for a time server, if you show its clients:* time of the last request of each device |
 | Recipients | Holders of an account, each for the services of their groups; administrators of the machines; *hosting provider and mail provider, if any* |
 | Transfers outside the European Union | None by Faraman; *to complete if a machine or a reader is outside* |
 | Time limits | Account: until it is deleted. Log: 180 days. Data of the services: last reading only |

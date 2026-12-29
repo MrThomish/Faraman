@@ -12,8 +12,8 @@ import (
 const maxOutput = 16 << 20
 
 // Command runs a program of the system and returns what it prints, and its
-// exit code. Modules only use it to ask questions: never with an argument that
-// comes from a service or from a reader.
+// exit code. Modules only use it to ask questions. An argument never comes from
+// a reader, and one that comes from a service is checked first.
 func Command(ctx context.Context, name string, args ...string) (out []byte, code int, err error) {
 	// Some programs insist on writing a log or a cache in their home folder.
 	home, err := os.MkdirTemp("", "faraman-")
