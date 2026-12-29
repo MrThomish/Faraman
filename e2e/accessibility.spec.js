@@ -3,6 +3,9 @@
 const { test, expect } = require("./faraman");
 const { AxeBuilder } = require("@axe-core/playwright");
 
+// The tests do not depend on each other: they are shared between the workers.
+test.describe.configure({ mode: "parallel" });
+
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
@@ -28,8 +31,9 @@ async function unfold(page) {
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
 }
 
-async function check(page) {
-  const result = await new AxeBuilder({ page }).withTags(tags).analyze();
+async function check(page, rules) {
+  const axe = new AxeBuilder({ page });
+  const result = await (rules ? axe.withRules(rules) : axe.withTags(tags)).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + " " + n.failureSummary).join(" | ")}`)).toEqual([]);
 }
 
@@ -79,6 +83,32 @@ for (const colorScheme of ["light", "dark"]) {
     await check(page);
     await context.close();
   });
+}
+
+// The sets of colours only change colours: the other rules are checked above,
+// with the first set.
+for (const palette of ["slate", "salt", "garrigue", "contrast"]) {
+  for (const colorScheme of ["light", "dark"]) {
+    test(`every page has enough contrast, ${palette} colours, ${colorScheme} theme`, async ({ browser, site, session }) => {
+      test.setTimeout(180_000);
+      const context = await browser.newContext({ storageState: session, colorScheme, locale: "fr-FR" });
+      await context.addCookies([{ name: "faraman-palette", value: palette, url: site }]);
+      const page = await context.newPage();
+      const rules = ["color-contrast", ...(palette === "contrast" ? ["color-contrast-enhanced"] : [])];
+      const look = async (path) => {
+        await page.goto(site + path);
+        await expect(page.locator("html")).toHaveAttribute("data-palette", palette);
+        await unfold(page);
+        await check(page, rules);
+      };
+      for (const path of pages) await test.step(path, () => look(path));
+      for (const layout of layouts) {
+        await choose(context, site, layout);
+        await test.step(layout, () => look("/"));
+      }
+      await context.close();
+    });
+  }
 }
 
 test("failures pass the rules and are written in words", async ({ browser, site, session }) => {

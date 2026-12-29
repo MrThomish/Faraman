@@ -227,6 +227,24 @@ test("choices of display are kept", async ({ browser, site, session }) => {
   await context.close();
 });
 
+test("a set of colours is kept, and gives way to a device that asks for contrast", async ({ browser, site, session }) => {
+  const ground = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const context = await browser.newContext({ storageState: session, colorScheme: "dark", locale: "fr-FR" });
+  const page = await context.newPage();
+  await page.goto(site + "/display");
+  await page.getByRole("group", { name: "Couleurs" }).getByLabel("Garrigue").check();
+  await page.click("main button");
+  await page.goto(site + "/");
+  expect(await ground(page)).toBe("rgb(22, 28, 23)");
+  await page.goto(site + "/display");
+  await expect(page.getByLabel("Garrigue")).toBeChecked();
+  await expect(page.getByText("Votre appareil demande plus de contraste")).toBeHidden();
+  await page.emulateMedia({ contrast: "more" });
+  expect(await ground(page)).toBe("rgb(0, 0, 0)");
+  await expect(page.getByText("Votre appareil demande plus de contraste")).toBeVisible();
+  await context.close();
+});
+
 test("the reader is told when the page gets old", async ({ browser, site, session }) => {
   const context = await browser.newContext({ storageState: session, locale: "fr-FR" });
   const page = await context.newPage();
