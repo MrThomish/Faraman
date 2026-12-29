@@ -35,6 +35,12 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for this, free of charge for public repositories.
   - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o faraman ./cmd/faraman`
 - [ ] Keep the layout of the overview with the account rather than in the browser, so that it follows the reader from one device to another.
+- [ ] Once the repository is public, let administrators manage the certificate of the web page in the interface. Today they [replace two files](install.md#to-finish) by hand.
+  - See who signed it, for which names, and when it expires.
+  - Have it signed by an authority of their choice. Faraman makes the key and a signing request to download, then checks the signed certificate and takes it. The private key never leaves the machine.
+  - Go back to the certificate made during the installation. A bad certificate must not lock people out, so this also has to work without the pages.
+  - Later, renew it automatically from an authority that offers ACME, such as an internal one. [`golang.org/x/crypto/acme`](https://pkg.go.dev/golang.org/x/crypto/acme) does it without a new dependency.
+  - The certificates of the agents, and the authority that signs them, stay out of the pages: someone who takes over the interface could otherwise create false agents.
 
 ## Before the repository becomes public
 
@@ -50,6 +56,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   1. The very day: make the repository public, [give the key to GitHub](releasing.md#give-it-to-github), then make and publish a version as in [releasing.md](releasing.md#steps). From the opening to this version, the commands of the guide do not work yet.
   2. Look at the workflow "Published version", which installs this version from GitHub with the commands of the guide.
   3. Remove from `install.md`, `releasing.md` and `release.yml` what they say about a private repository.
+- [ ] Show the logo when a link to the repository is shared. The very day, in the settings of the repository, part "Social preview", upload `.github/social-preview.png`. GitHub [only shows it](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview) for public ones.
 - [ ] Sign the published programs with [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). GitHub reserves them to public repositories, except for its Enterprise Cloud plan.
 - [ ] Have someone who has never seen Faraman follow the installation guide.
 
@@ -66,6 +73,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - History of the data. It would reveal the habits of the people on the network, so it needs its own study.
 - SNMP and syslog sources.
 - Updates with `dnf upgrade`. It needs a folder that a release of GitHub cannot hold, so a place to host it, and someone who uses it.
+- The logo in authenticator applications. [2FAS](https://2fas.com/auth/your-branding/) and [Ente Auth](https://github.com/ente-io/ente/blob/main/mobile/apps/auth/docs/adding-icons.md) find it by the name "Faraman", in the catalogue that comes with the application: it must be proposed to each of them, once the repository is public. It is not added to the QR code: [FreeOTP](https://github.com/freeotp/freeotp-android/blob/master/URI.md#image) reads the address of an image there, but the phone would then contact another site, and 2FAS ignores it.
 
 ## Left out
 

@@ -1,3 +1,5 @@
+<img src="internal/web/static/icon.svg" alt="Logo of Faraman: a lighthouse" width="96" height="96">
+
 # Faraman
 
 A lightweight, read-only web view of your self-hosted infrastructure: DHCP leases, VPN sessions, virtual machines and more, in one accessible place.
