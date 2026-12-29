@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 const pageSize = 100

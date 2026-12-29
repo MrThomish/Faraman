@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 // Lease states written by Kea. See src/lib/dhcpsrv/lease.cc in its sources.

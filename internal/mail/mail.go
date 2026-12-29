@@ -164,7 +164,7 @@ func (s *Server) open(c *smtp.Client, conf *tls.Config) error {
 	}
 	ok, methods := c.Extension("AUTH")
 	if !ok || !strings.Contains(" "+methods+" ", " PLAIN ") {
-		return errors.New("the server does not offer the sign-in method PLAIN, the only one that Planier knows")
+		return errors.New("the server does not offer the sign-in method PLAIN, the only one that Faraman knows")
 	}
 	return c.Auth(smtp.PlainAuth("", s.User, password, s.Host))
 }
@@ -257,7 +257,7 @@ func message(from, to, subject, text string, now time.Time) []byte {
 	_, domain, _ := strings.Cut(from, "@")
 	var b bytes.Buffer
 	for _, h := range [][2]string{
-		{"From", (&mail.Address{Name: "Planier", Address: from}).String()},
+		{"From", (&mail.Address{Name: "Faraman", Address: from}).String()},
 		{"To", (&mail.Address{Address: to}).String()},
 		{"Subject", mime.QEncoding.Encode("utf-8", subject)},
 		{"Date", now.Format(time.RFC1123Z)},

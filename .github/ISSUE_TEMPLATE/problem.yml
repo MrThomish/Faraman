@@ -6,7 +6,7 @@ body:
       value: |
         **This page is public.** Do not paste any name, address, domain, configuration, log or screenshot of a real installation. Replace them with made-up ones, such as `192.0.2.10` and `example.org`.
 
-        A flaw that puts installations at risk is reported [in private](https://github.com/MrThomish/Planier/security/advisories/new).
+        A flaw that puts installations at risk is reported [in private](https://github.com/MrThomish/Faraman/security/advisories/new).
   - type: textarea
     id: what
     attributes:
@@ -17,8 +17,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of Planier
-      description: The answer of "planier version", on the machine concerned.
+      label: Version of Faraman
+      description: The answer of "faraman version", on the machine concerned.
     validations:
       required: true
   - type: input

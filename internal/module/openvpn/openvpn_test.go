@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 // Fixtures status-*.log were written by real OpenVPN servers of the version

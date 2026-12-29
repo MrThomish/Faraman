@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 // Path is the only path that an agent answers.

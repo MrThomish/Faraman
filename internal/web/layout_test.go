@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MrThomish/planier/internal/collector"
+	"github.com/MrThomish/faraman/internal/collector"
 )
 
 func services(ids ...string) []collector.State {
@@ -193,7 +193,7 @@ func TestFocusFollowsTheBlock(t *testing.T) {
 func TestTableThatCannotBeRead(t *testing.T) {
 	s := open(t).signIn()
 	base, _ := url.Parse(s.url)
-	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "planier-overview", Value: "vpn/vpn/gone.dhcp"}})
+	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "faraman-overview", Value: "vpn/vpn/gone.dhcp"}})
 	body := s.get("/")
 	if got := headings(body); got != "gone VPN-DEMO, DHCP-DEMO, VPN-DEMO, PVE-DEMO" {
 		t.Errorf("blocks: %s", got)
@@ -211,7 +211,7 @@ func TestLayoutFitsInACookie(t *testing.T) {
 		long += ".vpn/vpn/a-table-with-a-long-name-" + strconv.Itoa(i)
 	}
 	base, _ := url.Parse(s.url)
-	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "planier-overview", Value: long, Path: "/"}})
+	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "faraman-overview", Value: long, Path: "/"}})
 	before := headings(s.get("/"))
 	s.has(s.arrange("add", "vpn/vpn/another-table-with-a-long-name-that-does-not-fit"), "trop nombreux")
 	if got := headings(s.get("/")); got != before {

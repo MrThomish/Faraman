@@ -20,8 +20,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 // limit is a little shorter than the one of module.Runner, so that a slow
@@ -97,8 +97,8 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 	doc.Service.Version = version.Version
 	if !strings.HasPrefix(version.Version, "9.") {
 		return unsupported(
-			"This version of Proxmox VE is not supported. Planier knows version 9.",
-			"Cette version de Proxmox VE n’est pas prise en charge. Planier connaît la version 9.")
+			"This version of Proxmox VE is not supported. Faraman knows version 9.",
+			"Cette version de Proxmox VE n’est pas prise en charge. Faraman connaît la version 9.")
 	}
 	var rights map[string]map[string]any
 	if err := s.get(ctx, "/access/permissions", &rights); err != nil {
@@ -171,8 +171,8 @@ func checkRights(rights map[string]map[string]any) (missing []string, err error)
 		for right := range list {
 			if !strings.HasSuffix(right, ".Audit") {
 				return nil, unavailable(
-					"The token can change Proxmox VE, so Planier refuses to use it. Give it the role PVEAuditor only.",
-					"Le jeton peut modifier Proxmox VE : Planier refuse de l’utiliser. Donnez-lui seulement le rôle PVEAuditor.")
+					"The token can change Proxmox VE, so Faraman refuses to use it. Give it the role PVEAuditor only.",
+					"Le jeton peut modifier Proxmox VE : Faraman refuse de l’utiliser. Donnez-lui seulement le rôle PVEAuditor.")
 			}
 			some = true
 		}

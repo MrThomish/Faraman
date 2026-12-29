@@ -3,8 +3,8 @@
 ```sh
 go vet ./...
 go test -race ./...                              # modules, agents, accounts, pages
-go build -o planier ./cmd/planier
-sh scripts/deploy-test.sh ./planier 1000         # complete installation, accounts and measures
+go build -o faraman ./cmd/faraman
+sh scripts/deploy-test.sh ./faraman 1000         # complete installation, accounts and measures
 cd e2e && npm ci && npx playwright test          # browser and accessibility
 ```
 
@@ -23,7 +23,7 @@ To support a new version, produce the same files with it and add its number to t
 
 ## Real installation
 
-In December 2026, Planier was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`.
+In December 2026, Faraman, which was then called Planier, was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`.
 
 | | Tried for real | Automatic tests only |
 | --- | --- | --- |
@@ -60,13 +60,11 @@ sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
 
 `scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it, checks again, then updates and removes the package. Nothing is left afterwards.
 
-The change from the published version 0.2.0, installed by hand, to the package and to the new accounts, then the return to 0.2.0, was tried once in December 2026, in containers, on Debian 12 and 13 and AlmaLinux 9 and 10.
-
-Interface and agents of different versions were also mixed by hand in December 2026, with a made-up VPN session: this interface with the agent of 0.2.0 and with that of the first prototype, and the interface of 0.2.0 with this agent. All could be read.
+The change [from Planier](install.md#from-planier-the-former-name), the former name, was tried once in December 2026 in a container with Debian 13, a real Kea, a real OpenVPN server and made-up clients. From the published package of Planier 0.3.0: its removal with the commands of the guide, the installation of Faraman with the assistant on the same machine, then the way back, after which the former accounts and services answered again.
 
 The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface or of an agent are no longer reported, while another mode on the log or an unknown file beside it still is.
 
-With SELinux enabled, Planier works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Planier: the limits come from the service files.
+With SELinux enabled, Faraman works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Faraman: the limits come from the service files.
 
 ## Container
 
@@ -74,7 +72,7 @@ With SELinux enabled, Planier works without any setting. SELinux does not confin
 
 ```sh
 sh scripts/build-release.sh
-sudo sh scripts/image-test.sh dist/*-image-amd64.tar.gz dist/compose.yaml dist/planier-dev-*-linux-amd64          # then "podman" to use Podman
+sudo sh scripts/image-test.sh dist/*-image-amd64.tar.gz dist/compose.yaml dist/faraman-dev-*-linux-amd64          # then "podman" to use Podman
 ```
 
 It was run by hand in December 2026 with Podman 5.4.2 and podman-compose 1.3 on Debian 13, inside a container without control groups, so without the limit of memory. The first steps were also done there without root. A visitor from another network was seen with their own address by Docker, and with that of the network of Podman when it ran without root.

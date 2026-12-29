@@ -1,10 +1,10 @@
-// Package planier holds the licences, so that the program can show them wherever
+// Package faraman holds the licences, so that the program can show them wherever
 // it was copied.
-package planier
+package faraman
 
 import _ "embed"
 
-// License is that of Planier.
+// License is that of Faraman.
 //
 //go:embed LICENSE
 var License string

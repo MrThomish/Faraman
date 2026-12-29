@@ -29,15 +29,15 @@ type Setup struct {
 	Admin func(config string) error
 	// System runs a command of the system and shows what it says.
 	System func(name string, args ...string) error
-	// Program is the path of Planier itself.
+	// Program is the path of Faraman itself.
 	Program string
-	// Container tells that Planier runs from its image: the assistant then
+	// Container tells that Faraman runs from its image: the assistant then
 	// only writes files, for the interface.
 	Container bool
 	// Root replaces / in tests.
 	Root string
 
-	group int // of the user planier
+	group int // of the user faraman
 }
 
 // kind is a type of service that the assistant can propose. Each module has
@@ -78,15 +78,15 @@ func (s *Setup) Run(file string) error {
 			return err
 		}
 	} else if s.Root == "" {
-		g, err := user.LookupGroup("planier")
+		g, err := user.LookupGroup("faraman")
 		if err != nil {
-			return errors.New("the group planier does not exist: install the package first, see the installation guide")
+			return errors.New("the group faraman does not exist: install the package first, see the installation guide")
 		}
 		if s.group, err = strconv.Atoi(g.Gid); err != nil {
 			return err
 		}
 	}
-	s.say("Planier setup. Press Enter to accept the answer between brackets, Ctrl+C to give up.")
+	s.say("Faraman setup. Press Enter to accept the answer between brackets, Ctrl+C to give up.")
 	s.say("Nothing is written before you have seen a summary.")
 	if s.Container {
 		return s.web()
@@ -127,9 +127,9 @@ func (s *Setup) confirm() error {
 	return err
 }
 
-// start starts a service of Planier, now and with the machine.
+// start starts a service of Faraman, now and with the machine.
 func (s *Setup) start(unit string) error {
-	ok, err := s.yes(fmt.Sprintf("\nStart Planier now, and each time this machine starts (service %s)?", unit), true)
+	ok, err := s.yes(fmt.Sprintf("\nStart Faraman now, and each time this machine starts (service %s)?", unit), true)
 	if err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func (s *Setup) start(unit string) error {
 	// A service that stops at once was still started without an error.
 	time.Sleep(startDelay)
 	if err := s.System("systemctl", "is-active", "--quiet", unit); err != nil {
-		return fmt.Errorf("%s stopped at once. Its log says why: journalctl --namespace=+planier -u %s --since today", unit, unit)
+		return fmt.Errorf("%s stopped at once. Its log says why: journalctl --namespace=+faraman -u %s --since today", unit, unit)
 	}
 	s.say("%s is running.", unit)
 	return nil

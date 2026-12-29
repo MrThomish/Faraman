@@ -1,7 +1,7 @@
 // Package jsonc turns JSON with comments into plain JSON.
 //
 // Kea accepts shell (#), C++ (//) and C (/* */) comments in its configuration,
-// as well as trailing commas. Planier uses the same syntax for its own files.
+// as well as trailing commas. Faraman uses the same syntax for its own files.
 package jsonc
 
 import "errors"

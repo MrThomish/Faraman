@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 // DecodeSettings reads module settings strictly, so that a typing mistake in

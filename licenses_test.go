@@ -1,4 +1,4 @@
-package planier
+package faraman
 
 import (
 	"os"

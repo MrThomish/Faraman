@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/auth"
+	"github.com/MrThomish/faraman/internal/auth"
 )
 
 var mailedLink = regexp.MustCompile(`http://[^\s]+(/access\?key=[A-Z2-7]+)`)
@@ -39,7 +39,7 @@ func TestLostPassword(t *testing.T) {
 	if resp.Request.URL.String() != s.url+"/forgot?sent" || !strings.HasPrefix(known, strings.SplitAfter(unknown, "<h2>")[0]) {
 		t.Error("the answer tells which accounts exist")
 	}
-	if m[0] != "guest@example.org" || m[1] != "Planier : choisissez un nouveau mot de passe" {
+	if m[0] != "guest@example.org" || m[1] != "Faraman : choisissez un nouveau mot de passe" {
 		t.Errorf("to %s: %s", m[0], m[1])
 	}
 	s.has(m[2], "Bonjour guest", "127.0.0.1", "Ce n’était pas vous")
@@ -70,7 +70,7 @@ func TestLostSecondFactor(t *testing.T) {
 	form := url.Values{"key": {field(page, "key")}, "sealed": {field(page, "sealed")}, "current-password": {"wrong"}, "code": {code}}
 	_, body := s.send("POST", "/access", form)
 	s.has(body, "faux")
-	form.Set("current-password", "planier-demo")
+	form.Set("current-password", "faraman-demo")
 	_, body = s.send("POST", "/access", form)
 	s.has(body, "Votre accès est prêt")
 	s.has(s.mailbox(2)[0][1], "votre second facteur a été changé")

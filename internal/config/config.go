@@ -1,4 +1,4 @@
-// Package config reads the two configuration files of Planier: one for the
+// Package config reads the two configuration files of Faraman: one for the
 // interface, one for an agent. Both are JSON with comments.
 package config
 
@@ -16,11 +16,11 @@ import (
 	// Time zones are built in, for systems that do not ship them.
 	_ "time/tzdata"
 
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/jsonc"
-	"github.com/MrThomish/planier/internal/mail"
-	"github.com/MrThomish/planier/internal/module"
-	"github.com/MrThomish/planier/internal/modules"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/jsonc"
+	"github.com/MrThomish/faraman/internal/mail"
+	"github.com/MrThomish/faraman/internal/module"
+	"github.com/MrThomish/faraman/internal/modules"
 )
 
 // Duration is written "30s" or "5m" in the files.
@@ -50,7 +50,7 @@ func (t TLS) check(section string) error {
 	return nil
 }
 
-// Agent is the configuration of "planier agent".
+// Agent is the configuration of "faraman agent".
 type Agent struct {
 	Name   string `json:"name"`
 	Listen string `json:"listen"`
@@ -68,7 +68,7 @@ type AgentModule struct {
 	Settings json.RawMessage `json:"settings"`
 }
 
-// Interface is the configuration of "planier serve".
+// Interface is the configuration of "faraman serve".
 type Interface struct {
 	Listen    string `json:"listen"`
 	Cert      string `json:"cert"`
@@ -91,7 +91,7 @@ type Interface struct {
 	Location *time.Location `json:"-"`
 }
 
-// Mail is the mail server, and the address of Planier to write in messages.
+// Mail is the mail server, and the address of Faraman to write in messages.
 type Mail struct {
 	mail.Server
 	URL string `json:"url"`
@@ -100,7 +100,7 @@ type Mail struct {
 func (m *Mail) check() error {
 	u, err := url.Parse(m.URL)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" && u.Path != "/" {
-		return errors.New("url must be the address of Planier, like https://planier.example.org:8443")
+		return errors.New("url must be the address of Faraman, like https://faraman.example.org:8443")
 	}
 	m.URL = strings.TrimSuffix(m.URL, "/")
 	return m.Check()
@@ -114,7 +114,7 @@ type Privacy struct {
 	Contact    string `json:"contact"`
 	DPO        string `json:"dpo"`
 	LegalBasis string `json:"legal_basis"`
-	// LogDays is how long the log is kept. Planier does not delete it itself.
+	// LogDays is how long the log is kept. Faraman does not delete it itself.
 	LogDays   int    `json:"log_days"`
 	Authority string `json:"authority"`
 	NoticeURL string `json:"notice_url"`
@@ -178,7 +178,7 @@ func read(path string, into any) error {
 
 // LoadAgent reads and checks the configuration of an agent.
 func LoadAgent(path string) (*Agent, error) {
-	c := &Agent{Listen: ":9443", ClientName: "planier-interface"}
+	c := &Agent{Listen: ":9443", ClientName: "faraman-interface"}
 	if err := read(path, c); err != nil {
 		return nil, err
 	}

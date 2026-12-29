@@ -1,4 +1,4 @@
-module github.com/MrThomish/planier
+module github.com/MrThomish/faraman
 
 go 1.27.0
 

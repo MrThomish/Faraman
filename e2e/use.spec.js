@@ -1,4 +1,4 @@
-const { test, expect } = require("./planier");
+const { test, expect } = require("./faraman");
 
 test("everything can be done with the keyboard", async ({ browser, site, session }) => {
   const context = await browser.newContext({ storageState: session, locale: "fr-FR" });
@@ -239,7 +239,7 @@ test("the reader is told when the page gets old", async ({ browser, site, sessio
   await context.close();
 });
 
-test("Planier works without JavaScript", async ({ browser, site, session }) => {
+test("Faraman works without JavaScript", async ({ browser, site, session }) => {
   const context = await browser.newContext({ storageState: session, javaScriptEnabled: false, locale: "fr-FR" });
   const page = await context.newPage();
   await page.goto(site + "/");
@@ -249,7 +249,7 @@ test("Planier works without JavaScript", async ({ browser, site, session }) => {
   await page.locator(".filters button").click();
   await expect(page.locator("tbody tr")).toHaveCount(1);
   const [download] = await Promise.all([page.waitForEvent("download"), page.locator(".above a").click()]);
-  expect(download.suggestedFilename()).toMatch(/^planier-dhcp-dhcp-leases-.*\.csv$/);
+  expect(download.suggestedFilename()).toMatch(/^faraman-dhcp-dhcp-leases-.*\.csv$/);
   await context.close();
 });
 

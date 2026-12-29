@@ -2,7 +2,7 @@
 set -e
 [ "$1" = configure ] || exit 0
 
-systemd-sysusers planier.conf
+systemd-sysusers faraman.conf
 
 # own FOLDER OWNER changes a new folder, not one that the administrator set.
 own() {
@@ -10,17 +10,17 @@ own() {
     chown "$2" "$1"
   fi
 }
-own /etc/planier root:planier
-own /var/lib/planier planier:planier
+own /etc/faraman root:faraman
+own /var/lib/faraman faraman:faraman
 
 if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
 fi
 
-if [ -e /usr/local/bin/planier ] || grep -qs /usr/local/bin/planier /etc/systemd/system/planier*.service; then
+if [ -e /usr/local/bin/faraman ] || grep -qs /usr/local/bin/faraman /etc/systemd/system/faraman*.service; then
   # A program installed by hand comes first: leave it alone, and say so.
-  echo "planier: the program installed by hand is still the one in use. To switch to this package, see \"From a manual installation\" in /usr/share/doc/planier/install.md"
+  echo "faraman: the program installed by hand is still the one in use. To switch to this package, see \"From a manual installation\" in /usr/share/doc/faraman/install.md"
 elif [ -n "$2" ] && [ -d /run/systemd/system ]; then
   # On an update, restart what was running. Nothing is started otherwise.
-  deb-systemd-invoke try-restart planier.service planier-agent.service || true
+  deb-systemd-invoke try-restart faraman.service faraman-agent.service || true
 fi

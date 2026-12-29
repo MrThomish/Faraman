@@ -86,7 +86,7 @@ var rows = []string{"01234567890", "abcdefghijklmnopqrstuvwxyz", "azertyuiop", "
 // names, and what continues a repetition or a sequence.
 func solid(p, name string) int {
 	p = strings.ToLower(p)
-	for _, known := range []string{name, "planier"} {
+	for _, known := range []string{name, "faraman"} {
 		if len(known) > 2 {
 			p = strings.ReplaceAll(p, known, "")
 		}

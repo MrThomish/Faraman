@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/collector"
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/faraman/internal/collector"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
 )
 
-const token = "planier@pve!test=01234567-89ab-4cde-8f01-23456789abcd"
+const token = "faraman@pve!test=01234567-89ab-4cde-8f01-23456789abcd"
 
 // everywhere is what a token with the role PVEAuditor on / holds: Proxmox VE
 // also lists its main paths, with the rights that they get from there.
@@ -413,7 +413,7 @@ func TestLinkAndToken(t *testing.T) {
 	// The certificate of the test server is valid for example.com and 127.0.0.1.
 	s.expect(s.readAt(strings.Replace(s.URL, "127.0.0.1", "localhost", 1)), contract.StatusUnavailable, "not valid for the address")
 
-	s.write("token", "planier@pve!test=aaaaaaaa-89ab-4cde-8f01-23456789abcd")
+	s.write("token", "faraman@pve!test=aaaaaaaa-89ab-4cde-8f01-23456789abcd")
 	s.expect(s.read(), contract.StatusUnavailable, "refuses the token")
 	s.write("token", "root@pam:password")
 	s.expect(s.read(), contract.StatusUnavailable, "USER@REALM!NAME=SECRET")
@@ -498,7 +498,7 @@ func TestFailuresWhileRunning(t *testing.T) {
 
 	// Wrong, expired and deleted tokens get the same answer from Proxmox VE:
 	// see verify_token in PVE::AccessControl.
-	change(func() { s.valid = "planier@pve!test=aaaaaaaa-89ab-4cde-8f01-23456789abcd" })
+	change(func() { s.valid = "faraman@pve!test=aaaaaaaa-89ab-4cde-8f01-23456789abcd" })
 	old("refuses the token")
 	old("refuses the token")
 	s.write("token", s.valid+"\n")

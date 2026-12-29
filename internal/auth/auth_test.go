@@ -164,7 +164,7 @@ func TestSessionsEnd(t *testing.T) {
 }
 
 // What a visitor without an account types must not fill the memory, nor make
-// Planier forget the limits of the others.
+// Faraman forget the limits of the others.
 func TestVisitorsCannotFillTheMemory(t *testing.T) {
 	f := setup(t)
 	for range asksPerAccount {
@@ -683,7 +683,7 @@ func TestPasswords(t *testing.T) {
 		"onlylowercase":            {TooPlain, TooShort},
 		"aaaaaaaaaaaaaaaaaaaaaaaa": {TooShort, TooShort},
 		"Abcdefghijklmnop1234567!": {TooShort, TooShort},
-		"Planier-Alice-2026":       {TooShort, TooShort},
+		"Faraman-Alice-2026":       {TooShort, TooShort},
 		"azertyuiopqsdfghjklm":     {TooShort, TooShort},
 		strings.Repeat("aZ3-", 65): {TooLong, TooLong},
 		"éàü ñöß çîô Ωλπ àéè ùœæ":  {nil, nil},

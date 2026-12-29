@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a flaw in private
-    url: https://github.com/MrThomish/Planier/security/advisories/new
+    url: https://github.com/MrThomish/Faraman/security/advisories/new
     about: When it puts installations at risk. Not in a public issue.

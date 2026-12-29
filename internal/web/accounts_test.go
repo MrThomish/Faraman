@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/auth"
+	"github.com/MrThomish/faraman/internal/auth"
 )
 
 // as opens the same site in another browser, signed in with an account of the
@@ -53,10 +53,10 @@ func admin(t *testing.T) *site {
 	// The code of the previous period signs in, the current one confirms.
 	before, _ := auth.Code(secret, time.Now().Add(-30*time.Second))
 	now, _ := auth.Code(secret, time.Now())
-	if _, body := s.send("POST", "/login", url.Values{"name": {"demo"}, "password": {"planier-demo"}, "code": {before}}); !strings.Contains(body, "Vue d’ensemble") {
+	if _, body := s.send("POST", "/login", url.Values{"name": {"demo"}, "password": {"faraman-demo"}, "code": {before}}); !strings.Contains(body, "Vue d’ensemble") {
 		t.Fatal("sign-in failed")
 	}
-	resp, body := s.send("POST", "/admin/new-group", url.Values{"name": {"Network"}, "source": {"dhcp"}, "current-password": {"planier-demo"}, "current-code": {now}})
+	resp, body := s.send("POST", "/admin/new-group", url.Values{"name": {"Network"}, "source": {"dhcp"}, "current-password": {"faraman-demo"}, "current-code": {now}})
 	if resp.Request.URL.Path != "/admin/groups" {
 		t.Fatalf("not confirmed: %s", body)
 	}
@@ -119,7 +119,7 @@ func TestAUserSeesOnlyTheirSources(t *testing.T) {
 		s.lacks(body, "dhcp")
 	}
 	for _, path := range []string{"/", "/?did=add&block=dhcp", "/?did=remove&block=dhcp&at=0"} {
-		_, body := s.send("GET", path, nil, "Cookie", "planier-overview=dhcp.dhcp/dhcp/leases.pve/pve/guests")
+		_, body := s.send("GET", path, nil, "Cookie", "faraman-overview=dhcp.dhcp/dhcp/leases.pve/pve/guests")
 		s.has(body, "VPN-DEMO")
 		s.lacks(body, "dhcp", "198.18.10.", "pve")
 	}
@@ -407,7 +407,7 @@ func TestAccountsWithoutAKeyCannotBeChanged(t *testing.T) {
 	s.has(s.get("/admin/sessions"), "127.0.0.1")
 	secret := all.BuiltIn().TOTP
 	next, _ := auth.Code(secret, time.Now().Add(30*time.Second))
-	_, body := s.send("POST", "/admin/users/guest/block", url.Values{"current-password": {"planier-demo"}, "current-code": {next}})
+	_, body := s.send("POST", "/admin/users/guest/block", url.Values{"current-password": {"faraman-demo"}, "current-code": {next}})
 	s.has(body, "n’a pas le droit de modifier les comptes ici")
 	if after, _ := os.ReadFile(path); string(after) != string(raw) {
 		t.Error("the file changed")

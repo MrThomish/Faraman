@@ -1,8 +1,8 @@
-# Planier
+# Faraman
 
 A lightweight, read-only web view of your self-hosted infrastructure: DHCP leases, VPN sessions, virtual machines and more, in one accessible place.
 
-Planier is named after a French lighthouse.
+Faraman is named after a French lighthouse, in the Camargue. Up to version 0.3.0, it was called Planier.
 
 > **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation).
 
@@ -25,7 +25,7 @@ It never changes a service: the only thing it writes is its own accounts file. I
 You need [Go](https://go.dev/dl/) 1.27.
 
 ```sh
-go run ./cmd/planier demo
+go run ./cmd/faraman demo
 ```
 
 Then open <http://localhost:8080>. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs two real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
@@ -35,8 +35,8 @@ Then open <http://localhost:8080>. The sign-in page shows two accounts to use: a
 On each machine, install the package, then answer a few questions:
 
 ```sh
-apt install ./planier_0.3.0_amd64.deb     # AlmaLinux, Fedora: dnf install ./planier-0.3.0-1.x86_64.rpm
-planier setup
+apt install ./faraman_0.4.0_amd64.deb     # AlmaLinux, Fedora: dnf install ./faraman-0.4.0-1.x86_64.rpm
+faraman setup
 ```
 
 The interface can also run [in a container](docs/container.md), for those who already use Docker or Podman. The [installation guide](docs/install.md) says where to find the packages, and what to prepare.
@@ -59,7 +59,7 @@ One program plays both roles. A service that has its own API needs no agent. The
 - [Adding a module](docs/modules.md)
 - [Tests](docs/testing.md)
 - [Accessibility](docs/accessibility.md)
-- [Personal data](docs/privacy.md): what Planier holds about people, and what the law asks of the person who installs it
+- [Personal data](docs/privacy.md): what Faraman holds about people, and what the law asks of the person who installs it
 - [Changelog](CHANGELOG.md), and [how versions are made](docs/releasing.md)
 - [Roadmap](docs/roadmap.md)
 
@@ -67,7 +67,7 @@ To report a problem or propose a change, read [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Supported systems
 
-Planier is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Reading it only takes a browser, on any system.
+Faraman is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Reading it only takes a browser, on any system.
 
 | System | State | Kea tried | OpenVPN tried |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ Planier is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Rea
 
 There is a package for each of them, `.deb` or `.rpm`. "Checked" means that GitHub Actions regularly follows the installation guide on a new virtual machine, with the packages of that system and made-up clients. "Tried" means that the same was done once by hand, in a container, in December 2026. [Tests](docs/testing.md#systems) says exactly what is done, and when.
 
-Hosting Planier on macOS or Windows is not planned: create a Linux virtual machine there. Only the demonstration is checked on Windows.
+Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machine there. Only the demonstration is checked on Windows.
 
 ## Supported versions
 
@@ -98,6 +98,6 @@ An unknown format is shown as "not supported", never guessed.
 
 ## Licence
 
-Planier, © 2026 its authors, is free software, under the [GNU Affero General Public License, version 3 only](LICENSE). It comes without any warranty. You can use, study, change and share it. If you change it and open it to other people, even without giving them the program, you must offer them your source code: put its address in place of ours on the help page, in `internal/web/templates/help.html`.
+Faraman, © 2026 its authors, is free software, under the [GNU Affero General Public License, version 3 only](LICENSE). It comes without any warranty. You can use, study, change and share it. If you change it and open it to other people, even without giving them the program, you must offer them your source code: put its address in place of ours on the help page, in `internal/web/templates/help.html`.
 
-[THIRD-PARTY.md](THIRD-PARTY.md) names the work of others that it holds. `planier license` shows all these texts.
+[THIRD-PARTY.md](THIRD-PARTY.md) names the work of others that it holds. `faraman license` shows all these texts.

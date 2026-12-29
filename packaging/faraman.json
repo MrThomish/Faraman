@@ -1,13 +1,13 @@
-// Configuration of the interface: /etc/planier/planier.json
+// Configuration of the interface: /etc/faraman/faraman.json
 // Addresses below are examples (RFC 5737).
 {
   "listen": ":8443",
-  "cert": "/etc/planier/web.crt",
-  "key": "/etc/planier/web.key",
+  "cert": "/etc/faraman/web.crt",
+  "key": "/etc/faraman/web.key",
   // Accounts, which the administrators manage in the interface, and the key
   // that encrypts part of them. Back them up apart from each other.
-  "users_file": "/var/lib/planier/users.json",
-  "users_key": "/etc/planier/users.key",
+  "users_file": "/var/lib/faraman/users.json",
+  "users_key": "/etc/faraman/users.key",
   "timezone": "Europe/Paris",
   "refresh": "30s", // time between two readings of the agents
 
@@ -21,10 +21,10 @@
   // "mail": {
   //   "host": "smtp.example.org",
   //   "security": "starttls", // or "tls"; "none" only for a server on this machine
-  //   "from": "planier@example.org",
-  //   "user": "planier@example.org",
-  //   "password_file": "/etc/planier/mail-password",
-  //   "url": "https://planier.example.org:8443" // address of Planier, for the links
+  //   "from": "faraman@example.org",
+  //   "user": "faraman@example.org",
+  //   "password_file": "/etc/faraman/mail-password",
+  //   "url": "https://faraman.example.org:8443" // address of Faraman, for the links
   // },
 
   // What the page "Your data" says about this installation, see docs/privacy.md.
@@ -33,14 +33,14 @@
   // "privacy": {
   //   "controller": "Example Company, 1 Example Street, Example City",
   //   "contact": "privacy@example.org", // address or web page where people write
-  //   "log_days": 180 // the time set in /etc/systemd/journald@planier.conf
+  //   "log_days": 180 // the time set in /etc/systemd/journald@faraman.conf
   // },
 
   // How the interface identifies itself to the agents.
   "agent_tls": {
-    "ca": "/etc/planier/ca.crt",
-    "cert": "/etc/planier/planier-interface.crt",
-    "key": "/etc/planier/planier-interface.key"
+    "ca": "/etc/faraman/ca.crt",
+    "cert": "/etc/faraman/faraman-interface.crt",
+    "key": "/etc/faraman/faraman-interface.key"
   },
 
   "sources": [
@@ -54,8 +54,8 @@
       "module": "proxmox",
       "settings": {
         "url": "https://192.0.2.30:8006",
-        "ca_file": "/etc/planier/pve-root-ca.pem",
-        "token_file": "/etc/planier/pve-token"
+        "ca_file": "/etc/faraman/pve-root-ca.pem",
+        "token_file": "/etc/faraman/pve-token"
       }
     }
   ]

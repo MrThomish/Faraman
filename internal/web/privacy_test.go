@@ -80,9 +80,9 @@ func TestEveryCookieIsExplained(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range regexp.MustCompile(`(?:pref\(r|keep\(w|forget\(w), "(\w+)"|planier-(\w+)=`).FindAllStringSubmatch(string(b), -1) {
+		for _, m := range regexp.MustCompile(`(?:pref\(r|keep\(w|forget\(w), "(\w+)"|faraman-(\w+)=`).FindAllStringSubmatch(string(b), -1) {
 			found++
-			if name := "planier-" + m[1] + m[2]; !slices.Contains(listed, name) {
+			if name := "faraman-" + m[1] + m[2]; !slices.Contains(listed, name) {
 				t.Errorf("%s: the cookie %s is not explained in privacy.go", f, name)
 			}
 		}

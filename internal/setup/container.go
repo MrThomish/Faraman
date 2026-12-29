@@ -15,7 +15,7 @@ import (
 // folders checks that the container was given its folders, before any
 // question: what it writes elsewhere would be lost with it.
 func (s *Setup) folders() error {
-	for _, path := range []string{s.at("/etc/planier"), s.at("/var/lib/planier"), s.Authority} {
+	for _, path := range []string{s.at("/etc/faraman"), s.at("/var/lib/faraman"), s.Authority} {
 		f, err := os.CreateTemp(path, ".try-")
 		if err == nil {
 			err = errors.Join(f.Close(), os.Remove(f.Name()))
@@ -35,7 +35,7 @@ func (s *Setup) outside(path string) string {
 	if !s.Container {
 		return path
 	}
-	for inside, name := range map[string]string{s.at("/etc/planier"): "config", s.at("/var/lib/planier"): "data", s.Authority: "authority"} {
+	for inside, name := range map[string]string{s.at("/etc/faraman"): "config", s.at("/var/lib/faraman"): "data", s.Authority: "authority"} {
 		if rest, found := strings.CutPrefix(path, inside); found {
 			return name + rest
 		}
@@ -43,28 +43,28 @@ func (s *Setup) outside(path string) string {
 	return path
 }
 
-// command is how people run Planier here.
+// command is how people run Faraman here.
 func (s *Setup) command(args string) string {
 	if s.Container {
 		return "docker compose run --rm console " + args
 	}
-	return "planier " + args
+	return "faraman " + args
 }
 
 func (s *Setup) starting() string {
 	if s.Container {
 		return "docker compose up -d"
 	}
-	return "systemctl enable --now planier"
+	return "systemctl enable --now faraman"
 }
 
-// applying makes Planier read a file that was just corrected. The container
+// applying makes Faraman read a file that was just corrected. The container
 // is not started yet when the assistant ends.
 func (s *Setup) applying() string {
 	if s.Container {
 		return s.starting()
 	}
-	return "systemctl restart planier"
+	return "systemctl restart faraman"
 }
 
 // isReachable refuses, in a container, the addresses that lead to itself.

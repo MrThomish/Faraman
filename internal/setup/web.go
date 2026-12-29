@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/config"
-	"github.com/MrThomish/planier/internal/mail"
-	"github.com/MrThomish/planier/internal/module/proxmox"
-	"github.com/MrThomish/planier/internal/pki"
+	"github.com/MrThomish/faraman/internal/config"
+	"github.com/MrThomish/faraman/internal/mail"
+	"github.com/MrThomish/faraman/internal/module/proxmox"
+	"github.com/MrThomish/faraman/internal/pki"
 )
 
-// webFile is planier.json, in the order in which people read it.
+// webFile is faraman.json, in the order in which people read it.
 type webFile struct {
 	Listen    string       `json:"listen"`
 	Cert      string       `json:"cert"`
@@ -62,13 +62,13 @@ type webPrivacy struct {
 }
 
 const (
-	examples = "/usr/share/planier/planier.json"
+	examples = "/usr/share/faraman/faraman.json"
 	webPort  = "8443"
 )
 
 // web configures the machine of the interface.
 func (s *Setup) web() error {
-	path := s.at("/etc/planier/planier.json")
+	path := s.at("/etc/faraman/faraman.json")
 	if err := s.untouched(path, "To create or restore the first administrator: "+s.command("user init -config "+path)+". To start: "+s.starting()); err != nil {
 		return err
 	}
@@ -76,15 +76,15 @@ func (s *Setup) web() error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"planier-interface.crt", "planier-interface.key", "web.crt", "web.key"} {
-		if _, err := os.Stat(s.at("/etc/planier/" + name)); err == nil {
-			return conflict(file{path: s.at("/etc/planier/" + name)})
+	for _, name := range []string{"faraman-interface.crt", "faraman-interface.key", "web.crt", "web.key"} {
+		if _, err := os.Stat(s.at("/etc/faraman/" + name)); err == nil {
+			return conflict(file{path: s.at("/etc/faraman/" + name)})
 		}
 	}
 
-	c := &webFile{Cert: "/etc/planier/web.crt", Key: "/etc/planier/web.key",
-		UsersFile: "/var/lib/planier/users.json", UsersKey: "/etc/planier/users.key"}
-	s.title("Address of Planier")
+	c := &webFile{Cert: "/etc/faraman/web.crt", Key: "/etc/faraman/web.key",
+		UsersFile: "/var/lib/faraman/users.json", UsersKey: "/etc/faraman/users.key"}
+	s.title("Address of Faraman")
 	proposed, _ := os.Hostname()
 	if s.Container || isHost(proposed) != nil { // a container has a made-up name
 		proposed = ""
@@ -117,7 +117,7 @@ func (s *Setup) web() error {
 	}
 
 	s.title("Summary")
-	s.say("Planier will answer on %s, in the time zone %s.", address, c.Timezone)
+	s.say("Faraman will answer on %s, in the time zone %s.", address, c.Timezone)
 	for _, source := range c.Sources {
 		where := source.URL
 		if where == "" {
@@ -159,7 +159,7 @@ func (s *Setup) web() error {
 	}
 	s.tryServices(path)
 	if !s.Container {
-		if err := s.start("planier"); err != nil {
+		if err := s.start("faraman"); err != nil {
 			return err
 		}
 	}
@@ -178,8 +178,8 @@ func onOff(on bool) string {
 func (s *Setup) authority() (ca pki.Pair, isNew bool, err error) {
 	ca.Cert, err = os.ReadFile(filepath.Join(s.Authority, "ca.crt"))
 	if errors.Is(err, fs.ErrNotExist) {
-		if _, err := os.Stat(s.at("/etc/planier/ca.crt")); err == nil {
-			return ca, false, fmt.Errorf("%s exists, but not its authority: put the folder that holds ca.key in %s, or name it with -authority", s.outside(s.at("/etc/planier/ca.crt")), s.outside(s.Authority))
+		if _, err := os.Stat(s.at("/etc/faraman/ca.crt")); err == nil {
+			return ca, false, fmt.Errorf("%s exists, but not its authority: put the folder that holds ca.key in %s, or name it with -authority", s.outside(s.at("/etc/faraman/ca.crt")), s.outside(s.Authority))
 		}
 		ca, err = pki.NewAuthority(time.Now())
 		return ca, true, err
@@ -281,7 +281,7 @@ func (s *Setup) agentSource(c *webFile, here []kind) error {
 	if err != nil {
 		return err
 	}
-	name, err := s.ask("Its name in Planier", strings.Join(names, " and "), needed)
+	name, err := s.ask("Its name in Faraman", strings.Join(names, " and "), needed)
 	if err != nil {
 		return err
 	}
@@ -297,7 +297,7 @@ func (s *Setup) proxmox(c *webFile, k kind) error {
 	if err != nil {
 		return err
 	}
-	settings := map[string]string{"url": "https://" + net.JoinHostPort(host, "8006"), "token_file": "/etc/planier/" + id + "-token"}
+	settings := map[string]string{"url": "https://" + net.JoinHostPort(host, "8006"), "token_file": "/etc/faraman/" + id + "-token"}
 	var authority []byte
 	question := "Copy on this machine of its file /etc/pve/pve-root-ca.pem (empty if this system trusts its certificate)"
 	if s.Container {
@@ -320,7 +320,7 @@ func (s *Setup) proxmox(c *webFile, k kind) error {
 		return err
 	}
 	if authority != nil {
-		settings["ca_file"] = "/etc/planier/" + id + "-root-ca.pem"
+		settings["ca_file"] = "/etc/faraman/" + id + "-root-ca.pem"
 		c.files = append(c.files, shared(s.at(settings["ca_file"]), authority))
 	}
 	token := ""
@@ -328,13 +328,13 @@ func (s *Setup) proxmox(c *webFile, k kind) error {
 		if token != "" {
 			s.say("  This is not a token. It is written USER@REALM!NAME=SECRET.")
 		}
-		if token, err = s.Password("Token, written planier@pve!web=SECRET (not shown): "); err != nil {
+		if token, err = s.Password("Token, written faraman@pve!web=SECRET (not shown): "); err != nil {
 			return err
 		}
 		token = strings.TrimSpace(token)
 	}
 	c.files = append(c.files, shared(s.at(settings["token_file"]), []byte(token+"\n")))
-	name, err := s.ask("Its name in Planier", k.name, needed)
+	name, err := s.ask("Its name in Faraman", k.name, needed)
 	if err != nil {
 		return err
 	}
@@ -346,7 +346,7 @@ func (s *Setup) proxmox(c *webFile, k kind) error {
 // options are off unless someone asks for them.
 func (s *Setup) options(c *webFile, address string) error {
 	s.title("Options")
-	s.say("All are off. Press Enter to leave them so: they can be added later in %s.", s.outside(s.at("/etc/planier/planier.json")))
+	s.say("All are off. Press Enter to leave them so: they can be added later in %s.", s.outside(s.at("/etc/faraman/faraman.json")))
 	on, err := s.yes("Let people replace a lost password or second factor by e-mail? This needs a mail server.", false)
 	if err != nil {
 		return err
@@ -385,7 +385,7 @@ func (s *Setup) mail(c *webFile, address string) error {
 		question = "Encryption: starttls or tls"
 	}
 	m.Security, err = s.ask(question, "starttls", func(a string) error {
-		return (&mail.Server{Host: m.Host, Security: a, From: "planier@example.org"}).Check()
+		return (&mail.Server{Host: m.Host, Security: a, From: "faraman@example.org"}).Check()
 	})
 	if err != nil {
 		return err
@@ -401,7 +401,7 @@ func (s *Setup) mail(c *webFile, address string) error {
 		if err != nil {
 			return err
 		}
-		m.PasswordFile = "/etc/planier/mail-password" // #nosec G101 -- the name of a file
+		m.PasswordFile = "/etc/faraman/mail-password" // #nosec G101 -- the name of a file
 		c.files = append(c.files, shared(s.at(m.PasswordFile), []byte(password+"\n")))
 	}
 	c.Mail = m
@@ -412,7 +412,7 @@ var retention = regexp.MustCompile(`(?m)^MaxRetentionSec=(\d+)day\s*$`)
 
 // logDays is the time after which the log is really deleted, or 0.
 func (s *Setup) logDays() int {
-	raw, err := os.ReadFile(s.at("/etc/systemd/journald@planier.conf"))
+	raw, err := os.ReadFile(s.at("/etc/systemd/journald@faraman.conf"))
 	if m := retention.FindSubmatch(raw); err == nil && m != nil {
 		n, _ := strconv.Atoi(string(m[1]))
 		return n
@@ -427,9 +427,9 @@ func (s *Setup) webFiles(c *webFile, ca pki.Pair, isNew bool, hosts []string) ([
 	if isNew {
 		files = append(files, secret(filepath.Join(s.Authority, "ca.key"), ca.Key), secret(filepath.Join(s.Authority, "ca.crt"), ca.Cert))
 	}
-	files = append(files, shared(s.at("/etc/planier/ca.crt"), ca.Cert))
+	files = append(files, shared(s.at("/etc/faraman/ca.crt"), ca.Cert))
 	pair := func(name string, p pki.Pair, err error) error {
-		files = append(files, shared(s.at("/etc/planier/"+name+".crt"), p.Cert), shared(s.at("/etc/planier/"+name+".key"), p.Key))
+		files = append(files, shared(s.at("/etc/faraman/"+name+".crt"), p.Cert), shared(s.at("/etc/faraman/"+name+".key"), p.Key))
 		return err
 	}
 	web, err := pki.NewServer(ca, "web", hosts, now)
@@ -437,11 +437,11 @@ func (s *Setup) webFiles(c *webFile, ca pki.Pair, isNew bool, hosts []string) ([
 		return nil, err
 	}
 	if len(c.agents) > 0 {
-		client, err := pki.NewClient(ca, "planier-interface", now)
-		if err := pair("planier-interface", client, err); err != nil {
+		client, err := pki.NewClient(ca, "faraman-interface", now)
+		if err := pair("faraman-interface", client, err); err != nil {
 			return nil, err
 		}
-		c.AgentTLS = &config.TLS{CA: "/etc/planier/ca.crt", Cert: "/etc/planier/planier-interface.crt", Key: "/etc/planier/planier-interface.key"}
+		c.AgentTLS = &config.TLS{CA: "/etc/faraman/ca.crt", Cert: "/etc/faraman/faraman-interface.crt", Key: "/etc/faraman/faraman-interface.key"}
 	}
 	for i := range c.agents {
 		a := &c.agents[i]
@@ -458,15 +458,15 @@ func (s *Setup) webFiles(c *webFile, ca pki.Pair, isNew bool, hosts []string) ([
 	}
 	explained := examples
 	if s.Container {
-		explained = "packaging/planier.json, among the sources of Planier."
+		explained = "packaging/faraman.json, among the sources of Faraman."
 	}
-	conf, err := encode(c, "// Configuration of the interface, written by \"planier setup\".\n// All the settings are explained in "+explained+"\n")
+	conf, err := encode(c, "// Configuration of the interface, written by \"faraman setup\".\n// All the settings are explained in "+explained+"\n")
 	if err != nil {
 		return nil, err
 	}
 	// The configuration comes last: with it, the machine counts as configured.
 	files = append(files, c.files...)
-	return append(files, shared(s.at("/etc/planier/planier.json"), conf)), nil
+	return append(files, shared(s.at("/etc/faraman/faraman.json"), conf)), nil
 }
 
 // encode gives a file that people can read and change.
@@ -519,10 +519,10 @@ func (s *Setup) webNext(c *webFile, address, port string) {
 		if port != webPort {
 			step("In compose.yaml, replace \"%s:%s\" with \"%s:%s\".", webPort, webPort, port, webPort)
 		}
-		step("Start Planier: %s", s.starting())
+		step("Start Faraman: %s", s.starting())
 	}
-	step("Open the TCP port %s of this machine to the people who use Planier.", port)
-	step("Go to %s and sign in. Your browser warns you as long as it does not know the authority of Planier: import %s in it.", address, s.outside(s.at("/etc/planier/ca.crt")))
+	step("Open the TCP port %s of this machine to the people who use Faraman.", port)
+	step("Go to %s and sign in. Your browser warns you as long as it does not know the authority of Faraman: import %s in it.", address, s.outside(s.at("/etc/faraman/ca.crt")))
 	for _, a := range c.agents {
 		s.agentStep(step, a, s.outside(filepath.Join(s.Authority, a.Name+invitationSuffix)))
 	}
@@ -537,6 +537,6 @@ func (s *Setup) agentStep(step func(string, ...any), a invitation, from string) 
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	step("%s: install the package of this version on this machine, then copy the file made for its agent, which holds a secret:\n     scp %s root@%s:/root/\n   and run there, as root:\n     planier setup /root/%s\n   If this service runs on this very machine: planier setup %s",
+	step("%s: install the package of this version on this machine, then copy the file made for its agent, which holds a secret:\n     scp %s root@%s:/root/\n   and run there, as root:\n     faraman setup /root/%s\n   If this service runs on this very machine: faraman setup %s",
 		a.Host, from, host, filepath.Base(from), from)
 }

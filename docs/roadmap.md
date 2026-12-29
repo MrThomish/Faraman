@@ -6,11 +6,11 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 | Part | State |
 | --- | --- |
-| Kea DHCPv4 and OpenVPN modules | Tried on one real installation, with version 0.1.0, then with the package up to 0.3.0. Not yet: sessions after a restart of the VPN server or of its machine |
+| Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0. Not yet: sessions after a restart of the VPN server or of its machine |
 | Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
 | Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. Blocking, resets, open sessions and lost access by e-mail are tested with made-up accounts only |
 | Packages | Tested on the supported systems with made-up clients. The change from 0.1.0 to the Debian package, then the update to 0.3.0, were done on one real installation, for the interface and both agents. Going back, and the `.rpm`, were not |
-| Assistant, `planier setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
+| Assistant, `faraman setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
@@ -26,29 +26,29 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [ ] Publish a program for 64-bit ARM too, for example for a Raspberry Pi, as a second file of each version.
   - The code already compiles for ARM without any change, but it has never been run there.
   - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for this, free of charge for public repositories.
-  - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o planier ./cmd/planier`
+  - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o faraman ./cmd/faraman`
 - [ ] Keep the layout of the overview with the account rather than in the browser, so that it follows the reader from one device to another.
 
 ## Before the repository becomes public
 
-- [x] Choose a licence: the GNU Affero General Public License, version 3 only. Version 0.3.0 and the earlier ones were published without one.
-- [ ] Sign the packages, and offer them in a repository, so that `apt upgrade` and `dnf upgrade` also update Planier. Give a contact address in `packaging/deb/control`, where it is a GitHub address that receives nothing.
-- [ ] Check that the name is free: similar projects, trademarks, package names.
+- [x] Choose a licence: the GNU Affero General Public License, version 3 only. Version 0.3.0 and the earlier ones were made without one.
+- [x] Check that the name is free: similar projects, trademarks, package names. The first one, Planier, was too close to an existing product: it became Faraman in version 0.4.0.
 - [ ] Read again everything that becomes visible: code, whole history, branches, pull requests, issues, and logs of GitHub Actions. Done on 29 December 2026, nothing real was found. To do again for what was added since, just before opening.
 - [ ] Turn on the private form that `SECURITY.md` names, in the settings of the repository. GitHub [only offers it](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) to public ones.
 - [x] Add `SECURITY.md`, `CONTRIBUTING.md` and a code of conduct, which ask people never to paste real names, addresses or logs.
-- [ ] Ask ANSSI, the French cybersecurity agency, whether publishing Planier needs a [declaration of a means of cryptology](https://cyber.gouv.fr/controle-relatif-un-moyen-de-cryptologie). Planier encrypts its connections, and French law asks the supplier for one before supply, with some exceptions. Debian [made one](https://www.debian.org/legal/anssi.en.html).
-- [ ] Read again the [European rules on the security of software](privacy.md#for-the-authors-of-planier) if Planier is ever sold, or offered with paid versions or paid updates.
+- [ ] Ask ANSSI, the French cybersecurity agency, whether publishing Faraman needs a [declaration of a means of cryptology](https://cyber.gouv.fr/controle-relatif-un-moyen-de-cryptologie). Faraman encrypts its connections, and French law asks the supplier for one before supply, with some exceptions. Debian [made one](https://www.debian.org/legal/anssi.en.html).
+- [ ] Read again the [European rules on the security of software](privacy.md#for-the-authors-of-faraman) if Faraman is ever sold, or offered with paid versions or paid updates.
 - [ ] Protect `main`: required checks, no direct push.
 - [ ] Sign the published programs with [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). GitHub reserves them to public repositories, except for its Enterprise Cloud plan.
-- [ ] Have someone who has never seen Planier follow the installation guide.
+- [ ] Have someone who has never seen Faraman follow the installation guide.
 
 ## Later, if a use appears
 
 - History of the data. It would reveal the habits of the people on the network, so it needs its own study.
 - SNMP and syslog sources.
+- Signed packages in a repository, so that `apt upgrade` also updates Faraman. It then needs a contact address in `packaging/deb/control`, where it is a GitHub address that receives nothing. The same for `dnf` is not planned.
 
 ## Left out
 
-- Hosting Planier on macOS or Windows. Any browser can already read it, Kea does [not run on Windows](https://kea.readthedocs.io/en/latest/arm/intro.html), and a Linux virtual machine does the job.
+- Hosting Faraman on macOS or Windows. Any browser can already read it, Kea does [not run on Windows](https://kea.readthedocs.io/en/latest/arm/intro.html), and a Linux virtual machine does the job.
 - Changing a service, sending alerts, and drawing measures over time. Other tools do this well.

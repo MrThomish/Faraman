@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MrThomish/planier/internal/collector"
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/collector"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 const (

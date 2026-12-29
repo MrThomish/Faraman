@@ -1,15 +1,15 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: Planier
-Source: https://github.com/MrThomish/Planier
+Upstream-Name: Faraman
+Source: https://github.com/MrThomish/Faraman
 Comment: The program also holds the standard library of Go and its modules
  golang.org/x/crypto, golang.org/x/sys and golang.org/x/term.
 
 Files: *
-Copyright: 2026 The authors of Planier
+Copyright: 2026 The authors of Faraman
 License: AGPL-3.0-only
 
-Files: usr/bin/planier
-Copyright: 2026 The authors of Planier
+Files: usr/bin/faraman
+Copyright: 2026 The authors of Faraman
  2009 The Go Authors
 License: AGPL-3.0-only and BSD-3-Clause
 

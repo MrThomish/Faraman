@@ -2,7 +2,7 @@
 // accounts, and confirming gives the session a new token.
 const { test: base, expect } = require("@playwright/test");
 const { AxeBuilder } = require("@axe-core/playwright");
-const { signIn, start, fresh, password } = require("./planier");
+const { signIn, start, fresh, password } = require("./faraman");
 
 const test = base.extend({
   site: async ({}, use, info) => {

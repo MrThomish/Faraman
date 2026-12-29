@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/config"
-	"github.com/MrThomish/planier/internal/modules"
-	"github.com/MrThomish/planier/internal/pki"
+	"github.com/MrThomish/faraman/internal/config"
+	"github.com/MrThomish/faraman/internal/modules"
+	"github.com/MrThomish/faraman/internal/pki"
 )
 
 func TestMain(m *testing.M) {
@@ -44,7 +44,7 @@ func newMachine(t *testing.T) *machine {
 	}
 	m := &machine{t: t, out: &bytes.Buffer{}, fail: func(string) error { return nil }}
 	root := t.TempDir()
-	m.Setup = &Setup{Out: m.out, Root: root, Authority: filepath.Join(root, "root/planier-authority"), Program: "/usr/bin/planier",
+	m.Setup = &Setup{Out: m.out, Root: root, Authority: filepath.Join(root, "root/faraman-authority"), Program: "/usr/bin/faraman",
 		Password: func(string) (string, error) {
 			if len(m.passwords) == 0 {
 				return "", errors.New("no password expected")
@@ -109,7 +109,7 @@ func (m *machine) files() (list []string) {
 // moved gives a configuration whose paths are those of the test.
 func (m *machine) moved(path string) string {
 	text := m.read(path)
-	for _, folder := range []string{"/etc/planier/", "/var/lib/"} {
+	for _, folder := range []string{"/etc/faraman/", "/var/lib/"} {
 		text = strings.ReplaceAll(text, `"`+folder, `"`+m.Root+folder)
 	}
 	out := filepath.Join(m.t.TempDir(), "moved.json")
@@ -121,9 +121,9 @@ func (m *machine) moved(path string) string {
 
 func (m *machine) web() *config.Interface {
 	m.t.Helper()
-	c, err := config.LoadInterface(m.moved("/etc/planier/planier.json"))
+	c, err := config.LoadInterface(m.moved("/etc/faraman/faraman.json"))
 	if err != nil {
-		m.t.Fatalf("%v\n%s", err, m.read("/etc/planier/planier.json"))
+		m.t.Fatalf("%v\n%s", err, m.read("/etc/faraman/faraman.json"))
 	}
 	return c
 }
@@ -162,7 +162,7 @@ func TestInterfaceAndAgent(t *testing.T) {
 	}
 	err := m.run("",
 		"",                            // role: interface
-		"planier.example.org", "", "", // address, port, time zone
+		"faraman.example.org", "", "", // address, port, time zone
 		"1", "127.0.0.1", "", "y", // Kea
 		"2", "vpn.example.org", "Gate & door", "", // OpenVPN
 		"", "", "", // options
@@ -179,13 +179,13 @@ func TestInterfaceAndAgent(t *testing.T) {
 		c.Sources[1].ID != "vpn" || c.Sources[1].Name != "Gate & door" || c.Sources[1].URL != "https://vpn.example.org:9443" {
 		t.Errorf("unexpected sources: %+v", c.Sources)
 	}
-	contains(t, m.read("/etc/planier/planier.json"), "Gate & door")
-	if got := strings.Join(m.commands, "\n"); got != "systemctl enable --now planier\nsystemctl is-active --quiet planier" {
+	contains(t, m.read("/etc/faraman/faraman.json"), "Gate & door")
+	if got := strings.Join(m.commands, "\n"); got != "systemctl enable --now faraman\nsystemctl is-active --quiet faraman" {
 		t.Errorf("unexpected commands: %s", got)
 	}
 	for path, mode := range map[string]fs.FileMode{
-		"/etc/planier/planier.json": 0o640, "/etc/planier/web.key": 0o640, "/etc/planier/planier-interface.key": 0o640,
-		"/root/planier-authority/ca.key": 0o600, "/root/planier-authority/dhcp.planier": 0o600,
+		"/etc/faraman/faraman.json": 0o640, "/etc/faraman/web.key": 0o640, "/etc/faraman/faraman-interface.key": 0o640,
+		"/root/faraman-authority/ca.key": 0o600, "/root/faraman-authority/dhcp.faraman": 0o600,
 	} {
 		if info, err := os.Stat(m.at(path)); err != nil || info.Mode().Perm() != mode {
 			t.Errorf("%s: %v %v", path, info, err)
@@ -194,30 +194,30 @@ func TestInterfaceAndAgent(t *testing.T) {
 	if info, err := os.Stat(m.Authority); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("the folder of the authority is open: %v %v", info, err)
 	}
-	contains(t, m.out.String(), "scp "+m.Authority+"/dhcp.planier root@127.0.0.1:/root/", "planier setup /root/vpn.planier")
+	contains(t, m.out.String(), "scp "+m.Authority+"/dhcp.faraman root@127.0.0.1:/root/", "faraman setup /root/vpn.faraman")
 
 	// The file made for the agent goes to its machine.
 	a := newMachine(t)
-	a.put("/root/dhcp.planier", m.read("/root/planier-authority/dhcp.planier"), 0o600)
+	a.put("/root/dhcp.faraman", m.read("/root/faraman-authority/dhcp.faraman"), 0o600)
 	a.put("/etc/kea/kea-dhcp4.conf", "{}", 0o640)
 	a.put("/var/lib/kea/kea-leases4.csv", "", 0o644)
 	old := groupOf
 	defer func() { groupOf = old }()
 	groupOf = func(fs.FileInfo) string { return "_kea" }
-	if err := a.run(a.at("/root/dhcp.planier"), "", "", "", "", ""); err != nil {
+	if err := a.run(a.at("/root/dhcp.faraman"), "", "", "", "", ""); err != nil {
 		t.Fatalf("%v\n%s", err, a.out)
 	}
-	got, err := config.LoadAgent(a.moved("/etc/planier/agent.json"))
+	got, err := config.LoadAgent(a.moved("/etc/faraman/agent.json"))
 	if err != nil {
-		t.Fatalf("%v\n%s", err, a.read("/etc/planier/agent.json"))
+		t.Fatalf("%v\n%s", err, a.read("/etc/faraman/agent.json"))
 	}
 	if got.Name != "dhcp" || got.Listen != "127.0.0.1:9443" || len(got.Runners) != 1 || got.Runners[0].Type != "kea-dhcp4" {
 		t.Errorf("unexpected agent: %+v", got)
 	}
 	contains(t, a.read(dropIn), "[Service]\nSupplementaryGroups=_kea\n")
-	contains(t, strings.Join(a.commands, "\n"), "runuser -u planier -g planier -G _kea -- /usr/bin/planier agent -config /etc/planier/agent.json -check",
-		"systemctl daemon-reload\nsystemctl enable --now planier-agent")
-	if _, err := os.Stat(a.at("/root/dhcp.planier")); err == nil {
+	contains(t, strings.Join(a.commands, "\n"), "runuser -u faraman -g faraman -G _kea -- /usr/bin/faraman agent -config /etc/faraman/agent.json -check",
+		"systemctl daemon-reload\nsystemctl enable --now faraman-agent")
+	if _, err := os.Stat(a.at("/root/dhcp.faraman")); err == nil {
 		t.Error("the file of the agent is still there")
 	}
 
@@ -266,19 +266,19 @@ func TestInterfaceAndAgent(t *testing.T) {
 
 func TestOptions(t *testing.T) {
 	m := newMachine(t)
-	m.put("/etc/systemd/journald@planier.conf", "[Journal]\nMaxRetentionSec=90day\n", 0o644)
+	m.put("/etc/systemd/journald@faraman.conf", "[Journal]\nMaxRetentionSec=90day\n", 0o644)
 	m.put("/root/pve.pem", "", 0o644)
 	ca, err := pki.NewAuthority(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	m.put("/root/pve.pem", string(ca.Cert), 0o644)
-	const token = "planier@pve!web=00000000-0000-4000-8000-000000000000"
+	const token = "faraman@pve!web=00000000-0000-4000-8000-000000000000"
 	m.passwords = []string{"not a token", token, "mail secret"}
 	err = m.run("",
-		"1", "planier.example.org,192.0.2.1", "443", "9000", "Mars/Olympus", "Europe/Paris",
+		"1", "faraman.example.org,192.0.2.1", "443", "9000", "Mars/Olympus", "Europe/Paris",
 		"1,3", "3", "192.0.2.30", "/nowhere", m.at("/root/pve.pem"), "", "",
-		"y", "mail.example.org", "none", "tls", "not an address", "planier@example.org", "planier", // mail
+		"y", "mail.example.org", "none", "tls", "not an address", "faraman@example.org", "faraman", // mail
 		"yes", "Example Company", "privacy@example.org",
 		"help desk, extension 4242",
 		"y", "y")
@@ -289,7 +289,7 @@ func TestOptions(t *testing.T) {
 	if c.Listen != ":9000" || c.Support != "help desk, extension 4242" || c.AgentTLS != (config.TLS{}) {
 		t.Errorf("unexpected configuration: %+v", c)
 	}
-	if c.Mail == nil || c.Mail.Port != 465 || c.Mail.URL != "https://planier.example.org:9000" || c.Mail.From != "planier@example.org" {
+	if c.Mail == nil || c.Mail.Port != 465 || c.Mail.URL != "https://faraman.example.org:9000" || c.Mail.From != "faraman@example.org" {
 		t.Errorf("unexpected mail server: %+v", c.Mail)
 	}
 	if c.Privacy == nil || c.Privacy.Controller != "Example Company" || c.Privacy.LogDays != 90 {
@@ -298,16 +298,16 @@ func TestOptions(t *testing.T) {
 	if len(c.Sources) != 1 || c.Sources[0].ID != "pve" || len(c.Sources[0].Runners) != 1 {
 		t.Errorf("unexpected sources: %+v", c.Sources)
 	}
-	if m.read("/etc/planier/pve-token") != token+"\n" || m.read("/etc/planier/mail-password") != "mail secret\n" || m.read("/etc/planier/pve-root-ca.pem") != string(ca.Cert) {
+	if m.read("/etc/faraman/pve-token") != token+"\n" || m.read("/etc/faraman/mail-password") != "mail secret\n" || m.read("/etc/faraman/pve-root-ca.pem") != string(ca.Cert) {
 		t.Error("a file named by the configuration is wrong")
 	}
-	block, _ := pem.Decode([]byte(m.read("/etc/planier/web.crt")))
+	block, _ := pem.Decode([]byte(m.read("/etc/faraman/web.crt")))
 	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil || cert.VerifyHostname("planier.example.org") != nil || cert.VerifyHostname("192.0.2.1") != nil {
+	if err != nil || cert.VerifyHostname("faraman.example.org") != nil || cert.VerifyHostname("192.0.2.1") != nil {
 		t.Errorf("the certificate does not fit the addresses: %v", err)
 	}
 	for _, hidden := range []string{token, "mail secret"} {
-		if strings.Contains(m.out.String(), hidden) || strings.Contains(m.read("/etc/planier/planier.json"), hidden) {
+		if strings.Contains(m.out.String(), hidden) || strings.Contains(m.read("/etc/faraman/faraman.json"), hidden) {
 			t.Errorf("%q is shown", hidden)
 		}
 	}
@@ -316,7 +316,7 @@ func TestOptions(t *testing.T) {
 
 // Giving up, or stopping in the middle, leaves nothing behind.
 func TestNothingWritten(t *testing.T) {
-	answers := []string{"1", "planier.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "n"}
+	answers := []string{"1", "faraman.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "n"}
 	for n := range len(answers) + 1 {
 		m := newMachine(t)
 		if err := m.run("", answers[:n]...); err == nil {
@@ -329,8 +329,8 @@ func TestNothingWritten(t *testing.T) {
 }
 
 func TestNeverReplaces(t *testing.T) {
-	yes := []string{"1", "planier.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "y", "y"}
-	for _, path := range []string{"/etc/planier/planier.json", "/etc/planier/web.key", "/etc/planier/ca.crt", "/root/planier-authority/dhcp.planier"} {
+	yes := []string{"1", "faraman.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "y", "y"}
+	for _, path := range []string{"/etc/faraman/faraman.json", "/etc/faraman/web.key", "/etc/faraman/ca.crt", "/root/faraman-authority/dhcp.faraman"} {
 		m := newMachine(t)
 		m.put(path, "mine", 0o600)
 		if err := m.run("", yes...); err == nil || !strings.Contains(err.Error(), path) {
@@ -349,18 +349,18 @@ func TestExistingAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.put("/root/planier-authority/ca.crt", string(ca.Cert), 0o600)
-	m.put("/root/planier-authority/ca.key", string(ca.Key), 0o600)
-	if err := m.run("", "1", "planier.example.org", "", "UTC", "2", "192.0.2.20", "", "", "", "", "", "", ""); err != nil {
+	m.put("/root/faraman-authority/ca.crt", string(ca.Cert), 0o600)
+	m.put("/root/faraman-authority/ca.key", string(ca.Key), 0o600)
+	if err := m.run("", "1", "faraman.example.org", "", "UTC", "2", "192.0.2.20", "", "", "", "", "", "", ""); err != nil {
 		t.Fatalf("%v\n%s", err, m.out)
 	}
-	if m.read("/etc/planier/ca.crt") != string(ca.Cert) || m.read("/root/planier-authority/ca.key") != string(ca.Key) {
+	if m.read("/etc/faraman/ca.crt") != string(ca.Cert) || m.read("/root/faraman-authority/ca.key") != string(ca.Key) {
 		t.Error("the authority changed")
 	}
 }
 
 func TestFailures(t *testing.T) {
-	answers := []string{"1", "planier.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", ""}
+	answers := []string{"1", "faraman.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", ""}
 	m := newMachine(t)
 	tries := 0
 	m.fail = func(c string) error {
@@ -379,7 +379,7 @@ func TestFailures(t *testing.T) {
 	}
 	m = newMachine(t)
 	m.fail = func(string) error { return errors.New("wrong code") }
-	if err := m.run("", append(answers, "n")...); err == nil || !strings.Contains(err.Error(), "planier user init") {
+	if err := m.run("", append(answers, "n")...); err == nil || !strings.Contains(err.Error(), "faraman user init") {
 		t.Errorf("no way to go on: %v", err)
 	}
 }
@@ -400,7 +400,7 @@ func invite(t *testing.T, change func(*invitation), kinds ...string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "both.planier")
+	path := filepath.Join(t.TempDir(), "both.faraman")
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +421,7 @@ func TestAgentWithSeveralServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, m.out)
 	}
-	got, err := config.LoadAgent(m.moved("/etc/planier/agent.json"))
+	got, err := config.LoadAgent(m.moved("/etc/faraman/agent.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,7 +432,7 @@ func TestAgentWithSeveralServices(t *testing.T) {
 	if strings.Join(ids, " ") != "dhcp vpn vpn-2" || got.Listen != ":9443" {
 		t.Errorf("unexpected agent: %v %+v", ids, got)
 	}
-	contains(t, m.read(tmpfilesRule), "d /run/openvpn-server 0710 root planier -\nf /run/openvpn-server/status-tcp.log 0640 root planier -\nf /run/openvpn-server/status-udp.log 0640 root planier -\n")
+	contains(t, m.read(tmpfilesRule), "d /run/openvpn-server 0710 root faraman -\nf /run/openvpn-server/status-tcp.log 0640 root faraman -\nf /run/openvpn-server/status-udp.log 0640 root faraman -\n")
 	contains(t, m.out.String(), "Only root can open /etc/kea/kea-dhcp4.conf", "To start it later")
 	if _, err := os.Stat(m.at(dropIn)); err == nil {
 		t.Error("the agent joins a group for nothing")
@@ -475,12 +475,12 @@ func TestWrongInvitation(t *testing.T) {
 }
 
 func TestHosts(t *testing.T) {
-	for _, good := range []string{"planier", "planier.example.org", "192.0.2.1", "2001:db8::1", "a-b.example"} {
+	for _, good := range []string{"faraman", "faraman.example.org", "192.0.2.1", "2001:db8::1", "a-b.example"} {
 		if err := isHost(good); err != nil {
 			t.Error(err)
 		}
 	}
-	for _, bad := range []string{"", "https://planier", "planier:8443", "192.0.2", "192.0.2.300", "a b", "-a", "a..b", "a/b"} {
+	for _, bad := range []string{"", "https://faraman", "faraman:8443", "192.0.2", "192.0.2.300", "a b", "-a", "a..b", "a/b"} {
 		if isHost(bad) == nil {
 			t.Errorf("%q is accepted", bad)
 		}
@@ -492,7 +492,7 @@ func TestContainer(t *testing.T) {
 	m := newMachine(t)
 	m.Container = true
 	m.Authority = m.at("/authority")
-	folders := []string{m.at("/etc/planier"), m.at("/var/lib/planier"), m.Authority}
+	folders := []string{m.at("/etc/faraman"), m.at("/var/lib/faraman"), m.Authority}
 
 	if err := m.run(""); err == nil || !strings.Contains(err.Error(), "compose.yaml") {
 		t.Errorf("a missing folder must be named: %v", err)
@@ -513,7 +513,7 @@ func TestContainer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := m.run("/authority/dhcp.planier"); err == nil || !strings.Contains(err.Error(), "package") {
+	if err := m.run("/authority/dhcp.faraman"); err == nil || !strings.Contains(err.Error(), "package") {
 		t.Errorf("an agent was accepted: %v", err)
 	}
 	if got := m.files(); len(got) != 0 {
@@ -526,9 +526,9 @@ func TestContainer(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.put("/authority/pve-root-ca.pem", string(ca.Cert), 0o644)
-	m.passwords = []string{"planier@pve!web=00000000-0000-4000-8000-000000000000"}
+	m.passwords = []string{"faraman@pve!web=00000000-0000-4000-8000-000000000000"}
 	err = m.run("",
-		"planier.example.org", "0", "443", "Europe/Paris",
+		"faraman.example.org", "0", "443", "Europe/Paris",
 		"1", "localhost", "127.0.0.2", "::1", "192.0.2.10", "", "y", // Kea
 		"3", "192.0.2.30", "missing.pem", "pve-root-ca.pem", "", "", // Proxmox VE
 		"", "", "", // options
@@ -542,11 +542,11 @@ func TestContainer(t *testing.T) {
 	if c := m.web(); c.Listen != ":8443" || c.Sources[0].URL != "https://192.0.2.10:9443" {
 		t.Errorf("unexpected configuration: %+v", c)
 	}
-	if m.read("/etc/planier/pve-root-ca.pem") != string(ca.Cert) {
+	if m.read("/etc/faraman/pve-root-ca.pem") != string(ca.Cert) {
 		t.Error("the authority of Proxmox VE was not copied")
 	}
-	contains(t, m.out.String(), "https://planier.example.org and sign in", `replace "8443:8443" with "443:8443"`, "docker compose up -d",
-		"  config/planier.json\n", "scp authority/dhcp.planier root@192.0.2.10:/root/", "import config/ca.crt")
+	contains(t, m.out.String(), "https://faraman.example.org and sign in", `replace "8443:8443" with "443:8443"`, "docker compose up -d",
+		"  config/faraman.json\n", "scp authority/dhcp.faraman root@192.0.2.10:/root/", "import config/ca.crt")
 	if _, end, _ := strings.Cut(m.out.String(), "== Summary"); strings.Contains(m.out.String(), "systemctl") || strings.Contains(end, m.Root) {
 		t.Errorf("this only makes sense outside a container:\n%s", m.out)
 	}

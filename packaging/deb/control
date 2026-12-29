@@ -1,4 +1,4 @@
-Package: planier
+Package: faraman
 Version: @VERSION@
 Architecture: amd64
 Maintainer: MrThomish <MrThomish@users.noreply.github.com>
@@ -6,9 +6,9 @@ Installed-Size: @SIZE@
 Depends: systemd (>= 245)
 Section: net
 Priority: optional
-Homepage: https://github.com/MrThomish/Planier
+Homepage: https://github.com/MrThomish/Faraman
 Description: read-only web view of self-hosted services
- Planier shows DHCP leases, VPN sessions, virtual machines and more in one
+ Faraman shows DHCP leases, VPN sessions, virtual machines and more in one
  accessible place. It never changes a service.
  .
  This package holds the web interface and the agents, which are one program.

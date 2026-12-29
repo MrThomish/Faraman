@@ -7,7 +7,7 @@ import (
 )
 
 // Privacy says who is responsible for the data in this installation. Only the
-// person who installs Planier knows it: when it is nil, the page says so.
+// person who installs Faraman knows it: when it is nil, the page says so.
 type Privacy struct {
 	Controller string
 	Contact    string // e-mail address, web address or plain text
@@ -28,9 +28,9 @@ type cookie struct {
 func (s *Server) cookies() []cookie {
 	return []cookie{
 		{[]string{s.cookieName()}, "privacy.cookie.session"},
-		{[]string{"planier-lang", "planier-theme", "planier-size", "planier-spacing"}, "privacy.cookie.display"},
-		{[]string{"planier-menu"}, "privacy.cookie.menu"},
-		{[]string{"planier-overview"}, "privacy.cookie.overview"},
+		{[]string{"faraman-lang", "faraman-theme", "faraman-size", "faraman-spacing"}, "privacy.cookie.display"},
+		{[]string{"faraman-menu"}, "privacy.cookie.menu"},
+		{[]string{"faraman-overview"}, "privacy.cookie.overview"},
 	}
 }
 

@@ -1,5 +1,5 @@
 // Tells the reader that the page is getting old, and remembers which lists of
-// the menu are unfolded. Planier works without it.
+// the menu are unfolded. Faraman works without it.
 "use strict";
 {
   const limit = Number(document.body.dataset.stale);
@@ -21,7 +21,7 @@
 {
   // The server reads this cookie, so that the menu does not move while loading.
   const read = () => {
-    const found = document.cookie.split("; ").find((c) => c.startsWith("planier-menu="));
+    const found = document.cookie.split("; ").find((c) => c.startsWith("faraman-menu="));
     return new Set(found ? found.slice(found.indexOf("=") + 1).split(".").filter(Boolean) : []);
   };
   for (const list of document.querySelectorAll(".menu details")) {
@@ -31,7 +31,7 @@
       if (list.open) open.delete(list.dataset.source);
       else open.add(list.dataset.source);
       const secure = location.protocol === "https:" ? "; Secure" : "";
-      document.cookie = `planier-menu=${[...open].join(".")}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+      document.cookie = `faraman-menu=${[...open].join(".")}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
     });
   }
 }

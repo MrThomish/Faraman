@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if .Error}}{{.T "error"}} – {{end}}{{.Title}} – Planier</title>
+<title>{{if .Error}}{{.T "error"}} – {{end}}{{.Title}} – Faraman</title>
 <link rel="icon" href="/static/icon.svg?v={{.Assets}}" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css?v={{.Assets}}">
 <script src="/static/app.js?v={{.Assets}}" defer></script>
@@ -16,7 +16,7 @@
   <div class="bar">
     <a class="brand" href="/"{{if .Home}} aria-current="page"{{end}}>
       <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><path class="beam" d="M13 8 1 3v10zM19 8l12-5v10z"/><path d="M12 5h8v6h-8zM16 1l5 4H11zM10 11h12v2H10zM12.5 13h7L22 28H10zM7 28h18v3H7z"/></svg>
-      <span>Planier</span></a>
+      <span>Faraman</span></a>
     {{if .User}}
     <form class="search" role="search" action="/search">
       <label class="hidden" for="q">{{.T "search.label"}}</label>

@@ -1,4 +1,4 @@
-// Command planier is both the web interface and the agent.
+// Command faraman is both the web interface and the agent.
 package main
 
 import (
@@ -24,34 +24,34 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/MrThomish/planier"
-	"github.com/MrThomish/planier/internal/agent"
-	"github.com/MrThomish/planier/internal/auth"
-	"github.com/MrThomish/planier/internal/collector"
-	"github.com/MrThomish/planier/internal/config"
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/demo"
-	"github.com/MrThomish/planier/internal/pki"
-	"github.com/MrThomish/planier/internal/qr"
-	"github.com/MrThomish/planier/internal/setup"
-	"github.com/MrThomish/planier/internal/web"
+	"github.com/MrThomish/faraman"
+	"github.com/MrThomish/faraman/internal/agent"
+	"github.com/MrThomish/faraman/internal/auth"
+	"github.com/MrThomish/faraman/internal/collector"
+	"github.com/MrThomish/faraman/internal/config"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/demo"
+	"github.com/MrThomish/faraman/internal/pki"
+	"github.com/MrThomish/faraman/internal/qr"
+	"github.com/MrThomish/faraman/internal/setup"
+	"github.com/MrThomish/faraman/internal/web"
 )
 
 // version is set when a release is built.
 var version = "dev"
 
-const usage = `Planier: a read-only web view of your infrastructure.
+const usage = `Faraman: a read-only web view of your infrastructure.
 
 Usage:
-  planier demo                              try it with made-up data
-  planier setup [-qr=false] [FILE]          configure this machine with a few questions
-  planier serve -config FILE [-check]       run the web interface
-  planier agent -config FILE [-check]       run an agent
-  planier user init -config FILE            create the first administrator, or let it in again
-  planier user add|remove|list -config FILE [-name NAME] [-groups LIST]
-  planier pki init|agent|interface|web -dir DIR [-name NAME] [-hosts LIST]
-  planier version
-  planier license                           show the licences
+  faraman demo                              try it with made-up data
+  faraman setup [-qr=false] [FILE]          configure this machine with a few questions
+  faraman serve -config FILE [-check]       run the web interface
+  faraman agent -config FILE [-check]       run an agent
+  faraman user init -config FILE            create the first administrator, or let it in again
+  faraman user add|remove|list -config FILE [-name NAME] [-groups LIST]
+  faraman pki init|agent|interface|web -dir DIR [-name NAME] [-hosts LIST]
+  faraman version
+  faraman license                           show the licences
 
 -check reads the configuration, reports problems and stops.
 `
@@ -81,9 +81,9 @@ func main() {
 	case "pki":
 		err = runPKI(args)
 	case "version", "-version", "--version":
-		fmt.Println("planier", describe())
+		fmt.Println("faraman", describe())
 	case "license", "licence":
-		fmt.Print(planier.License, "\n\n", planier.ThirdParty)
+		fmt.Print(faraman.License, "\n\n", faraman.ThirdParty)
 	case "help", "-h", "-help", "--help":
 		fmt.Print(usage)
 	default:
@@ -91,7 +91,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "planier:", err)
+		fmt.Fprintln(os.Stderr, "faraman:", err)
 		os.Exit(1)
 	}
 }
@@ -317,10 +317,10 @@ func runDemo(ctx context.Context, args []string) error {
 	// The demonstration has a public password: it never leaves this machine.
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
 	if err != nil {
-		return fmt.Errorf("%w (choose another port with: planier demo -port 8081)", err)
+		return fmt.Errorf("%w (choose another port with: faraman demo -port 8081)", err)
 	}
 	first := d.Accounts()[0]
-	fmt.Printf("Planier demonstration, with made-up data only.\n\n"+
+	fmt.Printf("Faraman demonstration, with made-up data only.\n\n"+
 		"  Open      http://localhost:%d\n  User      %s\n  Password  %s\n  Code      shown on the sign-in page\n\n"+
 		"Close this window or press Ctrl+C to stop.\n", l.Addr().(*net.TCPAddr).Port, first[0], first[1])
 	return serve(ctx, agent.Server(handler), l)
@@ -331,12 +331,12 @@ func openAccounts(file, keyFile string) (*auth.Users, error) {
 	if keyFile != "" {
 		var err error
 		if key, err = auth.ReadKey(keyFile); err != nil {
-			return nil, fmt.Errorf("%w (planier user init creates the accounts and their key)", err)
+			return nil, fmt.Errorf("%w (faraman user init creates the accounts and their key)", err)
 		}
 	}
 	users, err := auth.OpenUsers(file, key)
 	if errors.Is(err, os.ErrNotExist) {
-		err = fmt.Errorf("%w (planier user init creates the accounts and their key)", err)
+		err = fmt.Errorf("%w (faraman user init creates the accounts and their key)", err)
 	}
 	return users, err
 }
@@ -365,8 +365,8 @@ func reportAccounts(users *auth.Users) error {
 
 func runSetup(args []string) error {
 	f := flag.NewFlagSet("setup", flag.ExitOnError)
-	container := os.Getenv("PLANIER_CONTAINER") != "" // set by the image
-	folder := "/root/planier-authority"
+	container := os.Getenv("FARAMAN_CONTAINER") != "" // set by the image
+	folder := "/root/faraman-authority"
 	if container {
 		folder = "/authority"
 	}
@@ -374,7 +374,7 @@ func runSetup(args []string) error {
 	showQR := f.Bool("qr", true, "also show a QR code for the first administrator; -qr=false suits screen readers")
 	_ = f.Parse(args)
 	if runtime.GOOS != "linux" {
-		return errors.New("setup: Planier is hosted on Linux. To try it here: planier demo")
+		return errors.New("setup: Faraman is hosted on Linux. To try it here: faraman demo")
 	}
 	if os.Geteuid() != 0 && !container {
 		return errors.New("setup: this must be run as root, for example with sudo")
@@ -632,7 +632,7 @@ func runPKI(args []string) error {
 	var pair pki.Pair
 	switch args[0] {
 	case "interface":
-		*name = "planier-interface"
+		*name = "faraman-interface"
 		pair, err = pki.NewClient(ca, *name, now)
 	case "agent", "web":
 		if !contract.ValidID(*name) {

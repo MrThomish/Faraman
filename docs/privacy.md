@@ -1,14 +1,14 @@
 # Personal data
 
-Planier shows data about people: who has an account, and whose device or VPN session appears in a service. A name, a user name, an IP address or a MAC address is personal data as soon as it can be linked to a person ([GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng), article 4 and recital 30).
+Faraman shows data about people: who has an account, and whose device or VPN session appears in a service. A name, a user name, an IP address or a MAC address is personal data as soon as it can be linked to a person ([GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng), article 4 and recital 30).
 
-This page is for the person who installs Planier. It says what the program holds, what it does by itself, and what remains to be done. It was written from official texts, read on 28 December 2026. **No lawyer has reviewed it, and it is not a promise of compliance**: a program cannot be compliant alone, only the way it is used can.
+This page is for the person who installs Faraman. It says what the program holds, what it does by itself, and what remains to be done. It was written from official texts, read on 28 December 2026. **No lawyer has reviewed it, and it is not a promise of compliance**: a program cannot be compliant alone, only the way it is used can.
 
 ## Who is responsible
 
-- **You are**, if you install Planier and decide who uses it. The law calls you the controller (GDPR, article 4). This also holds for the use of the data: having the right to see a network does not give the right to use what it shows for another purpose (article 5).
-- **The authors of Planier are not.** The program sends them nothing, so they never hold your data. Article 25 speaks to controllers, but recital 78 encourages authors to build programs that make compliance possible. That is the aim of what follows.
-- **If you run Planier for someone else**, for example a customer, you are most likely their processor. A written contract is needed (article 28).
+- **You are**, if you install Faraman and decide who uses it. The law calls you the controller (GDPR, article 4). This also holds for the use of the data: having the right to see a network does not give the right to use what it shows for another purpose (article 5).
+- **The authors of Faraman are not.** The program sends them nothing, so they never hold your data. Article 25 speaks to controllers, but recital 78 encourages authors to build programs that make compliance possible. That is the aim of what follows.
+- **If you run Faraman for someone else**, for example a customer, you are most likely their processor. A written contract is needed (article 28).
 
 ## Is there something to do?
 
@@ -18,24 +18,24 @@ This page is for the person who installs Planier. It says what the program holds
 | At home, but for people outside the household, a paid activity or an association | The steps below. |
 | A company, an association, a school, a public body | The steps below. |
 
-## What Planier holds
+## What Faraman holds
 
 | Data | Where | How long | To erase it |
 | --- | --- | --- | --- |
-| Name of the account, role, groups, e-mail address if one is given, password hashed with Argon2id, key of the second factor. The address and the key are encrypted | `/var/lib/planier/users.json`, readable by the interface only | Until the account is deleted | **Administration**, or `planier user remove` |
+| Name of the account, role, groups, e-mail address if one is given, password hashed with Argon2id, key of the second factor. The address and the key are encrypted | `/var/lib/faraman/users.json`, readable by the interface only | Until the account is deleted | **Administration**, or `faraman user remove` |
 | Date, name of the account and IP address of each sign-in, each table saved as CSV and each change of an account | Log of the interface | 180 days with the package or the files of `packaging/`; [in a container](container.md#three-things-that-docker-changes), limited by size only; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
 | IP address of a refused sign-in or of a connection that fails | Log of the interface | The same | The same |
 | Date and name of the account of each message sent, IP address of each request for a link. Never the e-mail address nor the link | Log of the interface, if a mail server is configured | The same | The same |
 | Open sessions: name of the account, IP address, times | Memory of the interface | Until they end, 24 hours at most | **Administration**, or a restart |
 | Failed sign-ins and requests for a link: IP address and the name that was typed | Memory of the interface | One hour | By itself |
-| Names, IP and MAC addresses of devices, VPN accounts, times and volumes of connections, names of virtual machines | Memory of the interface, last reading only | Until the next reading or a restart | In the service itself: Planier only reads |
+| Names, IP and MAC addresses of devices, VPN accounts, times and volumes of connections, names of virtual machines | Memory of the interface, last reading only | Until the next reading or a restart | In the service itself: Faraman only reads |
 | Choices of display | Cookies in the browser of the reader | One year | In the browser |
 
-Planier contacts no third party but the mail server, if you configure one. This server sees the address of the person, their account name and the IP address from which they, or someone else in their name, asked for a link or changed their access. It keeps no history of the services, measures no audience and decides nothing about people. Its cookies only keep a session or a choice made by the reader. In France, [CNIL](https://www.cnil.fr/sites/cnil/files/atoms/files/lignes_directrices_de_la_cnil_sur_les_cookies_et_autres_traceurs.pdf) counts such cookies among those that need no consent (article 5), so there is no banner. The page "Your data" lists them.
+Faraman contacts no third party but the mail server, if you configure one. This server sees the address of the person, their account name and the IP address from which they, or someone else in their name, asked for a link or changed their access. It keeps no history of the services, measures no audience and decides nothing about people. Its cookies only keep a session or a choice made by the reader. In France, [CNIL](https://www.cnil.fr/sites/cnil/files/atoms/files/lignes_directrices_de_la_cnil_sur_les_cookies_et_autres_traceurs.pdf) counts such cookies among those that need no consent (article 5), so there is no banner. The page "Your data" lists them.
 
-## Before opening Planier to others
+## Before opening Faraman to others
 
-1. **Say who is responsible.** Fill in the section `privacy` of `/etc/planier/planier.json`, commented out in the example file. It completes the page "Your data", which people can read without an account (GDPR, articles 12 to 14).
+1. **Say who is responsible.** Fill in the section `privacy` of `/etc/faraman/faraman.json`, commented out in the example file. It completes the page "Your data", which people can read without an account (GDPR, articles 12 to 14).
 
    | Setting | Content |
    | --- | --- |
@@ -49,11 +49,11 @@ Planier contacts no third party but the mail server, if you configure one. This 
 
    Everyone who can open the sign-in page can read this: prefer a shared address to a personal one.
 
-2. **Limit how long the log is kept.** The package does it, with `/etc/systemd/journald@planier.conf`. Without the package, copy this file and the unit `planier.service` from the folder `packaging/`. In a container, [choose how to do it](container.md#three-things-that-docker-changes). CNIL recommends [six months to one year](https://cnil.fr/fr/securite-tracer-les-operations) for such logs, and says [six months at most](https://www.cnil.fr/fr/les-outils-informatiques-au-travail) for the sign-ins of staff. Hence 180 days. systemd deletes when it writes, so if nobody uses Planier, the last lines can stay longer.
+2. **Limit how long the log is kept.** The package does it, with `/etc/systemd/journald@faraman.conf`. Without the package, copy this file and the unit `faraman.service` from the folder `packaging/`. In a container, [choose how to do it](container.md#three-things-that-docker-changes). CNIL recommends [six months to one year](https://cnil.fr/fr/securite-tracer-les-operations) for such logs, and says [six months at most](https://www.cnil.fr/fr/les-outils-informatiques-au-travail) for the sign-ins of staff. Hence 180 days. systemd deletes when it writes, so if nobody uses Faraman, the last lines can stay longer.
 
 3. **Give few accounts, one for each person, and only the rights they need.** The groups say which services an account sees. The e-mail address is optional, and only serves people who lost their password or their second factor: leave it out without a mail server. Delete the account when the person leaves.
 
-4. **Tell the people whose devices appear**, who may not know Planier: a line in the rules of the network, the welcome pack or the notice of the VPN, with a link to the page "Your data" (article 14).
+4. **Tell the people whose devices appear**, who may not know Faraman: a line in the rules of the network, the welcome pack or the notice of the VPN, with a link to the page "Your data" (article 14).
 
 5. **If you configure a mail server, choose one that you may use for this.** When it belongs to a provider, this provider handles data for you (article 28), possibly outside the European Union: name it in your record and in your own notice. The page "Your data" says by itself that a mail server is used, not which one.
 
@@ -61,23 +61,23 @@ Planier contacts no third party but the mail server, if you configure one. This 
 
 7. **Write it in your record of processing activities** (article 30), with the entry below.
 
-8. **Treat CSV files and backups as the data itself.** Delete a file once it has served. Backups of `/var/lib/planier` and `/etc/planier` hold the accounts and their key: keep them apart, encrypt them, and delete old ones.
+8. **Treat CSV files and backups as the data itself.** Delete a file once it has served. Backups of `/var/lib/faraman` and `/etc/faraman` hold the accounts and their key: keep them apart, encrypt them, and delete old ones.
 
-If you want to use Planier to watch people rather than services, stop here: this needs its own legal study, probably an impact assessment (article 35), and Planier is not made for it.
+If you want to use Faraman to watch people rather than services, stop here: this needs its own legal study, probably an impact assessment (article 35), and Faraman is not made for it.
 
 ## When someone uses their rights
 
-You have one month to answer (GDPR, article 12). People who have an account can do most of it alone: the page "Account" shows what Planier holds about them, gives it as a file, and lets them correct their e-mail address. An administrator deletes an account in **Administration**, which ends its sessions at once.
+You have one month to answer (GDPR, article 12). People who have an account can do most of it alone: the page "Account" shows what Faraman holds about them, gives it as a file, and lets them correct their e-mail address. An administrator deletes an account in **Administration**, which ends its sessions at once.
 
 For the log, or without the interface, on the machine of the interface, as root, for the account `alice`:
 
 ```sh
-planier user list -config /etc/planier/planier.json                              # does the account exist?
-journalctl --namespace=planier --no-pager | grep -wE '(user|on|by)=alice'        # its sign-ins, saved tables and changes
-planier user remove -config /etc/planier/planier.json -name alice                # deletes the account and ends its sessions
+faraman user list -config /etc/faraman/faraman.json                              # does the account exist?
+journalctl --namespace=faraman --no-pager | grep -wE '(user|on|by)=alice'        # its sign-ins, saved tables and changes
+faraman user remove -config /etc/faraman/faraman.json -name alice                # deletes the account and ends its sessions
 ```
 
-- **To see the data:** give the file of the page "Account" and the lines of the log. The file says that a hashed password and the key of a second factor exist, without giving them. For a device, search its name or address in Planier and save the table filtered on it. The services themselves may hold more, such as their own logs.
+- **To see the data:** give the file of the page "Account" and the lines of the log. The file says that a hashed password and the key of a second factor exist, without giving them. For a device, search its name or address in Faraman and save the table filtered on it. The services themselves may hold more, such as their own logs.
 - **To correct or erase the data of a device:** do it in the service.
 - **To erase lines of the log:** a single line cannot be taken out. They disappear at the end of their time. Article 17 has exceptions, but whether one applies is for you to judge.
 
@@ -86,12 +86,12 @@ planier user remove -config /etc/planier/planier.json -name alice               
 A stolen password, a lost backup or an open agent can be a personal data breach. In the European Union, you have 72 hours after becoming aware of it to notify the authority, unless it is unlikely to put people at risk, and people must be told if the risk is high (articles 33 and 34).
 
 ```sh
-journalctl --namespace=planier --no-pager --since "7 days ago"        # who signed in, from where, who saved a table
-planier user remove -config /etc/planier/planier.json -name alice     # closes an account; blocking it in the interface keeps it
-systemctl restart planier                                             # ends every session
+journalctl --namespace=faraman --no-pager --since "7 days ago"        # who signed in, from where, who saved a table
+faraman user remove -config /etc/faraman/faraman.json -name alice     # closes an account; blocking it in the interface keeps it
+systemctl restart faraman                                             # ends every session
 ```
 
-Copy the log elsewhere before anything else: it is your evidence. Planier does not write which pages were read, so it cannot say what an intruder saw. Assume that it was everything that the account could see.
+Copy the log elsewhere before anything else: it is your evidence. Faraman does not write which pages were read, so it cannot say what an intruder saw. Assume that it was everything that the account could see.
 
 ## Entry for the record of processing activities
 
@@ -99,14 +99,14 @@ To copy and complete. It follows article 30 of the GDPR.
 
 | Item | Content |
 | --- | --- |
-| Name | Consultation of the state of network services (Planier) |
+| Name | Consultation of the state of network services (Faraman) |
 | Controller, contact, data protection officer | *to complete* |
 | Purposes | See the state of services in order to run and secure the network; protect this access |
 | Legal basis | *to complete*, for example legitimate interests |
 | People | Holders of an account; users of the network and of the VPN |
 | Data | Account name, role, groups, e-mail address if given, hashed password, second factor key, sign-in dates, changes of accounts, IP addresses; names of devices, IP and MAC addresses, VPN accounts, times and volumes of connections |
 | Recipients | Holders of an account, each for the services of their groups; administrators of the machines; *hosting provider and mail provider, if any* |
-| Transfers outside the European Union | None by Planier; *to complete if a machine or a reader is outside* |
+| Transfers outside the European Union | None by Faraman; *to complete if a machine or a reader is outside* |
 | Time limits | Account: until it is deleted. Log: 180 days. Data of the services: last reading only |
 | Security | HTTPS, mutual TLS between machines, second factor, Argon2id, encrypted addresses and second factor keys, rights by group, growing delays, read-only access, log of sign-ins, saved tables and changes of accounts |
 
@@ -126,9 +126,9 @@ Most data protection laws share the same core: a stated purpose, no more data th
 | California: [CCPA](https://oag.ca.gov/privacy/ccpa) | Not covered: it applies to businesses above [certain sizes](https://www.cppa.ca.gov/regulations/cpi_adjustment.html) | Covers the data of staff as well |
 | China: [PIPL](https://digichina.stanford.edu/work/translation-personal-information-protection-law-of-the-peoples-republic-of-china-effective-nov-1-2021/), unofficial translation | Left out, article 72 | Data may have to stay in China, article 40 |
 
-## For the authors of Planier
+## For the authors of Faraman
 
-- **GDPR.** No data reaches the project. This changes if someone sends real data in an issue, or if the project one day hosts Planier for others.
+- **GDPR.** No data reaches the project. This changes if someone sends real data in an issue, or if the project one day hosts Faraman for others.
 - **Cyber Resilience Act.** Free software that is published without being sold is outside its scope. The [guidance of the European Commission](https://eur-lex.europa.eu/eli/C/2026/6013/oj) gives this very case, with or without voluntary donations (section 3.2, example 20). A paid version, or updates reserved to those who pay, would change this.
 - **Product liability.** [Directive 2024/2853](https://eur-lex.europa.eu/eli/dir/2024/2853/oj) leaves out free software supplied outside a commercial activity (article 2).
 - **Cryptology.** French law may ask for a declaration before publication. This is still open, see the [roadmap](roadmap.md#before-the-repository-becomes-public).

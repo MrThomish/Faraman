@@ -34,7 +34,7 @@ type Pair struct{ Cert, Key []byte }
 // NewAuthority creates a certificate authority.
 func NewAuthority(now time.Time) (Pair, error) {
 	return create(&x509.Certificate{
-		Subject:   pkix.Name{CommonName: "Planier private authority"},
+		Subject:   pkix.Name{CommonName: "Faraman private authority"},
 		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(AuthorityLifetime),
 		IsCA: true, BasicConstraintsValid: true, MaxPathLenZero: true,
 		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign,

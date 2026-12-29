@@ -1,14 +1,20 @@
 # Changelog
 
-What changes for those who use or install Planier, most recent version first. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the numbers follow [Semantic Versioning](https://semver.org/). How a version is made is in `docs/releasing.md`.
+What changes for those who use or install Faraman, most recent version first. Up to version 0.3.0 it was called Planier, and the sections of these versions keep that name. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the numbers follow [Semantic Versioning](https://semver.org/). How a version is made is in `docs/releasing.md`.
 
 ## [Unreleased]
 
-Nothing to do when updating, except for the two cases named below.
+Planier is now called Faraman, and has a licence.
+
+**To do when updating from Planier 0.3.0:** the new name changes the package, the command, the services, the folders and the certificates. Remove Planier from every machine, then install Faraman as on a new one: follow "From Planier, the former name" in the [installation guide](docs/install.md#from-planier-the-former-name). The accounts, the second factors and the log of sign-ins are lost, and everyone sets up the display again.
+
+### Changed
+
+- Planier becomes Faraman, to avoid any confusion with another product. An interface and an agent of the two names do not understand each other.
 
 ### Added
 
-- Planier now has a licence: the GNU Affero General Public License, version 3 only. You can use, change and share it. If you change it and open it to other people, you must offer them your source code. The help page says so and links to the source, and `planier license` prints the texts, with those of the components.
+- Faraman now has a licence: the GNU Affero General Public License, version 3 only. You can use, change and share it. If you change it and open it to other people, you must offer them your source code. The help page says so and links to the source, and `faraman license` prints the texts, with those of the components.
 - `SECURITY.md` says how to report a flaw in private, `CONTRIBUTING.md` how to report a problem or propose a change.
 
 ### Fixed
@@ -18,7 +24,7 @@ Nothing to do when updating, except for the two cases named below.
 - Tables saved as CSV: a name that starts with a line feed, or with a wide sign such as `＝`, is now neutralised as the other formulas are.
 - A page opened at the very moment when its account was deleted answers "Page not found" instead of nothing.
 - On a machine that holds both the interface and an agent, an update or a restart could start the interface first. Its pages then said "Page not found", or showed the agent as unreachable, for 30 seconds. The interface now asks such an agent again after one second.
-- Installation guide: AIDE also reports a folder of the agent after each of its restarts. The guide said that a machine with only an agent needed nothing. If AIDE watches such a machine, add the rules of "If AIDE watches the machine" there too. On the machine of the interface, the rules that you already added are enough, unless it also runs an agent.
+- Installation guide: AIDE also reports a folder of the agent after each of its restarts. If AIDE watches a machine that only has an agent, add the rules of "If AIDE watches the machine" there too.
 
 ## [0.3.0] - 2026-12-29
 
@@ -26,7 +32,7 @@ Packages and an assistant to install Planier, and accounts managed in the interf
 
 **To do when updating from 0.2.0:**
 
-1. On each machine, preferably change to the package: follow "From a manual installation to the package" in the [installation guide](docs/install.md). The next updates then take one command. An installation by hand still works, and agents then have nothing else to do than replace the program.
+1. On each machine, preferably change to the package: follow "From a manual installation to the package" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.3.0/docs/install.md). The next updates then take one command. An installation by hand still works, and agents then have nothing else to do than replace the program.
 2. On the machine of the interface, follow "From 0.2.0 to 0.3.0: accounts" in the same guide. It moves the accounts to `/var/lib/planier`, and creates their key and the first administrator. Without this step everything works as before, but accounts can only be managed from the command line.
 3. Unless you use Planier privately at home, add the section `privacy` to `/etc/planier/planier.json`, as in the example `planier.json`, and read `docs/privacy.md`.
 
@@ -41,7 +47,7 @@ The log of the interface is now kept apart and deleted after 180 days. Read it w
 - Groups say which sources their members see. Everything else is hidden from them, in every page and export. Existing accounts keep seeing everything.
 - Administrators see the open sessions, with their address and duration, and can end them.
 - "Account" page: everyone can change their password, second factor and e-mail address, see their sessions, and download what Planier keeps about them.
-- People who forgot their password or lost their second factor can replace it by themselves, with a link sent by e-mail and the factor they still have. This is an option: add the section `mail` to `/etc/planier/planier.json`, see "Lost access, by e-mail" in the [installation guide](docs/install.md). Without it, the page says to ask an administrator. The setting `support` says whom to contact.
+- People who forgot their password or lost their second factor can replace it by themselves, with a link sent by e-mail and the factor they still have. This is an option: add the section `mail` to `/etc/planier/planier.json`, see "Lost access, by e-mail" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.3.0/docs/install.md). Without it, the page says to ask an administrator. The setting `support` says whom to contact.
 - With a mail server, people who gave an address receive a message each time their access changes.
 - `planier user init` creates the first administrator and the key of the accounts, and lets this administrator in again when nobody else can sign in. The account is let in by itself when no other administrator is left.
 - `planier user` accepts `-config` instead of `-file`, and `planier user list` shows the rights and the state of each account.
@@ -99,6 +105,6 @@ First published version.
 
 First prototype, built by hand and never published: Kea DHCPv4 and OpenVPN modules, web interface in English and French, accounts with a second factor, global search and CSV export.
 
-[Unreleased]: https://github.com/MrThomish/Planier/compare/v0.3.0...main
-[0.3.0]: https://github.com/MrThomish/Planier/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/MrThomish/Planier/releases/tag/v0.2.0
+[Unreleased]: https://github.com/MrThomish/Faraman/compare/v0.3.0...main
+[0.3.0]: https://github.com/MrThomish/Faraman/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/MrThomish/Faraman/releases/tag/v0.2.0

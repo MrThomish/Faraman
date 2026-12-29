@@ -121,7 +121,7 @@ func (a *Auth) Update(actor, name string, role Role, groups []string, email stri
 }
 
 // other finds an account that is not the one of the person who asks. An
-// administrator can thus never leave Planier without any.
+// administrator can thus never leave Faraman without any.
 func other(all *Accounts, actor, name string) (*User, error) {
 	u := all.User(name)
 	if u == nil {

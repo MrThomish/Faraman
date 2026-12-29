@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installs Planier as an administrator would, in a temporary folder: private
+# Installs Faraman as an administrator would, in a temporary folder: private
 # authority, account, two agents, the interface and imitations of the Proxmox VE
 # API and of a mail server. Then checks the answers.
-# Usage: scripts/deploy-test.sh PATH_TO_PLANIER [NUMBER_OF_LEASES]
+# Usage: scripts/deploy-test.sh PATH_TO_FARAMAN [NUMBER_OF_LEASES]
 set -eu
-planier=$(realpath "$1")
+faraman=$(realpath "$1")
 leases=${2:-1000}
 src=$(realpath "$(dirname "$0")")
 testdata=$(realpath "$src/../internal/module")
@@ -14,22 +14,22 @@ pids=""
 trap 'kill $pids 2>/dev/null || true; rm -rf "$dir"' EXIT
 
 echo "== certificates and account"
-"$planier" pki init -dir pki
-"$planier" pki agent -dir pki -name dhcp -hosts 127.0.0.1
-"$planier" pki agent -dir pki -name vpn -hosts 127.0.0.1
-"$planier" pki interface -dir pki
-"$planier" pki web -dir pki -name web -hosts localhost,127.0.0.1
-if "$planier" pki init -dir pki 2>/dev/null; then echo "the authority was replaced"; exit 1; fi
+"$faraman" pki init -dir pki
+"$faraman" pki agent -dir pki -name dhcp -hosts 127.0.0.1
+"$faraman" pki agent -dir pki -name vpn -hosts 127.0.0.1
+"$faraman" pki interface -dir pki
+"$faraman" pki web -dir pki -name web -hosts localhost,127.0.0.1
+if "$faraman" pki init -dir pki 2>/dev/null; then echo "the authority was replaced"; exit 1; fi
 
-cat > planier.json <<EOF
+cat > faraman.json <<EOF
 {
   "listen": "127.0.0.1:18443", "cert": "pki/web.crt", "key": "pki/web.key",
   "users_file": "accounts/users.json", "users_key": "users.key", "timezone": "Europe/Paris", "refresh": "5s",
   "privacy": { "controller": "Example Company", "contact": "privacy@example.org", "log_days": 180 },
   "support": "help desk, extension 4242",
-  "mail": { "host": "localhost", "port": 18465, "security": "tls", "ca_file": "pki/ca.crt", "from": "planier@example.org",
-    "user": "planier", "password_file": "mail-password", "url": "https://localhost:18443" },
-  "agent_tls": { "ca": "pki/ca.crt", "cert": "pki/planier-interface.crt", "key": "pki/planier-interface.key" },
+  "mail": { "host": "localhost", "port": 18465, "security": "tls", "ca_file": "pki/ca.crt", "from": "faraman@example.org",
+    "user": "faraman", "password_file": "mail-password", "url": "https://localhost:18443" },
+  "agent_tls": { "ca": "pki/ca.crt", "cert": "pki/faraman-interface.crt", "key": "pki/faraman-interface.key" },
   "sources": [
     { "id": "dhcp", "name": "DHCP", "url": "https://127.0.0.1:19443" },
     { "id": "vpn", "name": "VPN", "url": "https://127.0.0.1:19444" },
@@ -39,21 +39,21 @@ cat > planier.json <<EOF
 }
 EOF
 mkdir accounts
-admin=$(python3 "$src/account.py" create "correct horse battery" "$planier" user init -config planier.json)
+admin=$(python3 "$src/account.py" create "correct horse battery" "$faraman" user init -config faraman.json)
 [ "$(stat -c %a users.key accounts/users.json | tr '\n' ' ')" = "640 600 " ]
 if grep -q "$admin" accounts/users.json; then echo "the second factor is in clear"; exit 1; fi
-if python3 "$src/account.py" create "correct-horse" "$planier" user init -config planier.json 2>/dev/null; then echo "a weak password was accepted"; exit 1; fi
+if python3 "$src/account.py" create "correct-horse" "$faraman" user init -config faraman.json 2>/dev/null; then echo "a weak password was accepted"; exit 1; fi
 
 echo "== accounts of version 0.2.0"
-python3 "$src/account.py" create "correct horse battery" "$planier" user add -file old.json -name alice > /dev/null
+python3 "$src/account.py" create "correct horse battery" "$faraman" user add -file old.json -name alice > /dev/null
 python3 - <<'EOF'
 import json
 u = json.load(open("old.json"))["users"][0]
 json.dump({"users": [{k: u[k] for k in ("name", "password", "totp")}]}, open("old.json", "w"))
 EOF
-"$planier" user list -file old.json | grep -q "^alice  *user  *all  *active"
-python3 "$src/account.py" create "correct horse battery" "$planier" user init -file old.json -key old.key > /dev/null
-"$planier" user list -file old.json -key old.key
+"$faraman" user list -file old.json | grep -q "^alice  *user  *all  *active"
+python3 "$src/account.py" create "correct horse battery" "$faraman" user init -file old.json -key old.key > /dev/null
+"$faraman" user list -file old.json -key old.key
 
 echo "== $leases leases"
 awk -v n="$leases" -v now="$(date +%s)" 'BEGIN {
@@ -81,7 +81,7 @@ openssl req -batch -new -nodes -newkey rsa:2048 -keyout pve-ssl.key -out pve-ssl
   -addext "subjectAltName=IP:127.0.0.1,IP:::1,DNS:localhost,IP:192.0.2.30,DNS:pve,DNS:pve.example.org" 2>/dev/null
 echo 0000000000000000 > pve-root-ca.srl
 openssl x509 -req -in pve-ssl.csr -days 730 -out pve-ssl.pem -CAkey pve-root-ca.key -CA pve-root-ca.pem -CAserial pve-root-ca.srl -copy_extensions copyall 2>/dev/null
-(umask 077; echo 'planier@pve!test=00000000-0000-4000-8000-000000000000' > pve-token)
+(umask 077; echo 'faraman@pve!test=00000000-0000-4000-8000-000000000000' > pve-token)
 python3 - "$testdata/proxmox/testdata/resources-9.json" 2> pve.log <<'EOF' & pids="$pids $!"
 import http.server, ssl, sys
 resources = open(sys.argv[1]).read()
@@ -90,7 +90,7 @@ class API(http.server.BaseHTTPRequestHandler):
         path = self.path.removeprefix("/api2/json")
         body = {"/version": '{"data":{"version":"9.2.2"}}', "/cluster/resources": resources,
                 "/access/permissions": '{"data":{"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":1},"/vms":{"VM.Audit":1}}}'}.get(path, '{"data":{}}')
-        self.send_response(200 if self.headers["Authorization"].startswith("PVEAPIToken=planier@pve!test=") else 401)
+        self.send_response(200 if self.headers["Authorization"].startswith("PVEAPIToken=faraman@pve!test=") else 401)
         self.end_headers()
         self.wfile.write(body.encode())
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 19445), API)
@@ -113,7 +113,7 @@ class Mail(socketserver.StreamRequestHandler):
             verb = line.split()[0].upper()
             if verb == "EHLO": self.say("250-localhost\r\n250 AUTH PLAIN")
             elif verb == "AUTH":
-                signed_in = base64.b64decode(line.split()[2]) == b"\0planier\0made-up password"
+                signed_in = base64.b64decode(line.split()[2]) == b"\0faraman\0made-up password"
                 self.say("235 accepted" if signed_in else "535 refused")
             elif verb == "QUIT": self.say("221 bye"); return
             elif not signed_in: self.say("530 sign in first")
@@ -138,14 +138,14 @@ Server(("127.0.0.1", 18465), Mail).serve_forever()
 EOF
 
 echo "== start"
-"$planier" agent -config dhcp.json -check
-"$planier" agent -config vpn.json -check
-"$planier" agent -config dhcp.json 2> dhcp.log & dhcp=$!; pids="$pids $dhcp"
-"$planier" agent -config vpn.json 2> vpn.log & vpn=$!; pids="$pids $vpn"
+"$faraman" agent -config dhcp.json -check
+"$faraman" agent -config vpn.json -check
+"$faraman" agent -config dhcp.json 2> dhcp.log & dhcp=$!; pids="$pids $dhcp"
+"$faraman" agent -config vpn.json 2> vpn.log & vpn=$!; pids="$pids $vpn"
 sleep 1
-"$planier" serve -config planier.json -check | tee check.txt
+"$faraman" serve -config faraman.json -check | tee check.txt
 grep -q "^mail: ok" check.txt && [ ! -e mailbox ]
-"$planier" serve -config planier.json 2> web.log & web=$!; pids="$pids $web"
+"$faraman" serve -config faraman.json 2> web.log & web=$!; pids="$pids $web"
 sleep 1
 
 jar=admin
@@ -160,7 +160,7 @@ base=https://localhost:18443
 get "$base/privacy" | grep -q 'Example Company'
 expect 303 -d name=admin --data-urlencode "password=correct horse battery" -d "code=$(python3 "$src/account.py" code "$admin")" $base/login
 get "$base/s/vpn/vpn/sessions" | grep -q laptop
-[ "$(get "$base/" | grep -c "Planier agent, version $("$planier" version | cut -d ' ' -f 2)<")" = 2 ]
+[ "$(get "$base/" | grep -c "Faraman agent, version $("$faraman" version | cut -d ' ' -f 2)<")" = 2 ]
 get "$base/s/pve/pve/guests" | grep -q '>web<'
 n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
 [ "$n" = "$leases" ] || { echo "$n rows instead of $leases"; exit 1; }
@@ -195,7 +195,7 @@ expect 303 -X POST $base/admin/users/claire/block
 jar=claire
 expect 303 $base/
 jar=admin
-"$planier" user list -config planier.json
+"$faraman" user list -config faraman.json
 [ "$(stat -c %a accounts/users.json)" = 600 ]
 
 echo "== lost second factor"
@@ -210,12 +210,12 @@ expect 303 -d name=nobody -d lost=code $base/forgot
 expect 303 -H "Host: other.example.org" -d name=dora -d lost=code $base/forgot
 # recipients prints whom the mail server received a message for, and its title.
 recipients() { sleep 1; grep '^RCPT' mailbox; }
-[ "$(recipients)" = "RCPT TO:<dora@example.org> | Planier: set up a new second factor" ]
+[ "$(recipients)" = "RCPT TO:<dora@example.org> | Faraman: set up a new second factor" ]
 link=$(grep -o 'https://localhost:18443/access?key=[A-Z2-7]*' mailbox)
 expect 200 "$link"
 expect 303 -d "key=${link#*=}" --data-urlencode "sealed=$(field sealed)" --data-urlencode "current-password=Tr0uble in Paris" \
   -d "code=$(python3 "$src/account.py" code "$(secret)" 30)" $base/access
-recipients | tail -n 1 | grep -q 'dora@example.org> | Planier: your second factor was changed'
+recipients | tail -n 1 | grep -q 'dora@example.org> | Faraman: your second factor was changed'
 grep -q 'message sent' web.log
 if grep -qE "dora@|${link#*=}|made-up" web.log; then echo "the log says too much"; exit 1; fi
 jar=admin

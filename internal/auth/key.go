@@ -49,7 +49,7 @@ func ReadKey(path string) (*Key, error) {
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
 	if err != nil || len(raw) != keyBytes {
-		return nil, fmt.Errorf("%s does not hold a key of Planier", path) // never quotes the content
+		return nil, fmt.Errorf("%s does not hold a key of Faraman", path) // never quotes the content
 	}
 	return makeKey(raw)
 }

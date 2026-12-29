@@ -69,7 +69,7 @@ func start(t *testing.T, r *relay) *Server {
 	if err := os.WriteFile(password, []byte("s3cret pass\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return &Server{Host: "127.0.0.1", Port: r.Addr().(*net.TCPAddr).Port, CAFile: ca, From: "planier@example.org", User: "relay-user", PasswordFile: password}
+	return &Server{Host: "127.0.0.1", Port: r.Addr().(*net.TCPAddr).Port, CAFile: ca, From: "faraman@example.org", User: "relay-user", PasswordFile: password}
 }
 
 func (r *relay) talk(c net.Conn) {
@@ -136,7 +136,7 @@ func (r *relay) talk(c net.Conn) {
 }
 
 const text = "Bonjour,\n\nÀ bientôt : une ligne très longue, " +
-	"qui dépasse largement les soixante-seize caractères que permet cet encodage.\nhttps://planier.example.org/access?key=ABC\n.\nfin"
+	"qui dépasse largement les soixante-seize caractères que permet cet encodage.\nhttps://faraman.example.org/access?key=ABC\n.\nfin"
 
 func TestSend(t *testing.T) {
 	for name, r := range map[string]*relay{
@@ -148,11 +148,11 @@ func TestSend(t *testing.T) {
 		if err := s.Check(); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Send(t.Context(), "claire@example.org", "Planier : accès réinitialisé", text); err != nil {
+		if err := s.Send(t.Context(), "claire@example.org", "Faraman : accès réinitialisé", text); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		<-r.done
-		if r.login != "\x00relay-user\x00s3cret pass" || r.from != "FROM:<planier@example.org>" || r.to != "TO:<claire@example.org>" {
+		if r.login != "\x00relay-user\x00s3cret pass" || r.from != "FROM:<faraman@example.org>" || r.to != "TO:<claire@example.org>" {
 			t.Errorf("%s: %q, %q, %q", name, r.login, r.from, r.to)
 		}
 		for _, line := range r.clear {
@@ -166,7 +166,7 @@ func TestSend(t *testing.T) {
 		}
 		subject, _ := new(mime.WordDecoder).DecodeHeader(m.Header.Get("Subject"))
 		body, _ := io.ReadAll(quotedprintable.NewReader(m.Body))
-		if subject != "Planier : accès réinitialisé" || m.Header.Get("To") != "<claire@example.org>" || m.Header.Get("Auto-Submitted") != "auto-generated" {
+		if subject != "Faraman : accès réinitialisé" || m.Header.Get("To") != "<claire@example.org>" || m.Header.Get("Auto-Submitted") != "auto-generated" {
 			t.Errorf("%s: headers %v", name, m.Header)
 		}
 		if got := strings.TrimSpace(strings.ReplaceAll(string(body), "\r\n", "\n")); got != text {
@@ -234,7 +234,7 @@ func TestCheck(t *testing.T) {
 		"in clear":            {Server{Host: "192.0.2.25", From: "a@example.org", Security: "none"}, 0, "this machine only"},
 		"no host":             {Server{From: "a@example.org"}, 0, "host"},
 		"no sender":           {Server{Host: "h"}, 0, "from"},
-		"named sender":        {Server{Host: "h", From: "Planier <a@example.org>"}, 0, "from"},
+		"named sender":        {Server{Host: "h", From: "Faraman <a@example.org>"}, 0, "from"},
 		"security":            {Server{Host: "h", From: "a@example.org", Security: "ssl"}, 0, "security"},
 		"port":                {Server{Host: "h", From: "a@example.org", Port: 70000}, 0, "port"},
 		"user alone":          {Server{Host: "h", From: "a@example.org", User: "u"}, 0, "together"},
