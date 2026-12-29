@@ -5,6 +5,7 @@ name: Systems
 # because the systems change too, and before each version.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - packaging/**
       - docs/install.md
@@ -25,8 +26,14 @@ on:
 permissions:
   contents: read
 
+# As in ci.yml: one run for each pull request, and none for a draft.
+concurrency:
+  group: systems-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   machine:
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
