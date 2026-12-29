@@ -213,12 +213,18 @@ check() {
   exit 1
 }
 
+# The assistant gives the port 443 to the interface, the guide by hand 8443.
+site() { if grep -q '"listen": ":443"' /etc/faraman/faraman.json; then echo https://localhost; else echo https://localhost:8443; fi; }
+
 services() {
   systemctl is-active faraman-agent faraman
   if command -v getenforce > /dev/null; then echo "SELinux: $(getenforce), $(ps -o label= -C faraman | sort -u)"; fi
   runuser -u faraman -- faraman serve -config /etc/faraman/faraman.json -check
   # Active means started: the interface answers a moment later.
-  [ "$(curl -sS --retry 10 --retry-connrefused --retry-delay 1 --cacert /etc/faraman/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
+  [ "$(curl -sS --retry 10 --retry-connrefused --retry-delay 1 --cacert /etc/faraman/ca.crt -o /dev/null -w '%{http_code}' "$(site)/login")" = 200 ]
+  # Its only right over the system: CAP_NET_BIND_SERVICE, and only for port 443.
+  if [ "$(site)" = https://localhost ]; then right=0000000000000400; else right=0000000000000000; fi
+  [ "$(sed -n 's/^CapBnd:[[:space:]]*//p' "/proc/$(systemctl show -p MainPID --value faraman)/status")" = $right ]
 }
 
 password="correct horse battery"
@@ -232,8 +238,8 @@ expect() {
 }
 
 sign_in() {
-  expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" https://localhost:8443/login
-  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn-linux-time\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
+  expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" "$(site)/login"
+  leases="$(site)/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn-linux-time\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
   # An update restarts the interface and the agent. When the agent comes second,
   # the interface soon asks it again.
   for _ in $(seq 5); do
@@ -248,8 +254,8 @@ accounts() {
   sign_in
   # A code works once: the next one confirms the change.
   expect 200 -d name=claire -d role=user -d email=claire@example.org --data-urlencode "current-password=$password" \
-    -d "current-code=$(account code "$(cat admin.key)" 30)" https://localhost:8443/admin/new-user
-  grep -q 'https://localhost:8443/access?key=' answer.html
+    -d "current-code=$(account code "$(cat admin.key)" 30)" "$(site)/admin/new-user"
+  grep -q "$(site)/access?key=" answer.html
   [ "$(stat -c '%U %a' /var/lib/faraman/users.json)" = "faraman 600" ]
   if grep -q claire@ /var/lib/faraman/users.json; then echo "the address is in clear"; exit 1; fi
   if runuser -u faraman -- test -w /etc/faraman/users.key; then echo "the service can change its key"; exit 1; fi
@@ -371,7 +377,7 @@ assistant() {
   [ "$(systemctl is-enabled faraman faraman-agent | sort -u)" = disabled ]
   [ "$(started)" = "0 0 " ]
   # Role, address, port, time zone, then one machine with everything, no option.
-  account answer "1|localhost||Europe/Paris|1,2,4,5|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
+  account answer "1|localhost|443|Europe/Paris|1,2,4,5|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
   file=/root/faraman-authority/dhcp-vpn-linux-time.faraman
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, certificates, start,
@@ -461,6 +467,8 @@ case "$1" in
     echo "== removal"
     if command -v apt-get > /dev/null; then apt-get remove -qy faraman; else dnf -y remove faraman; fi > remove.log 2>&1
     [ ! -e /usr/bin/faraman ]
+    # The service that keeps its log would write it again after its deletion.
+    [ -z "$(systemctl list-units --plain --no-legend --state=active 'systemd-journald*@faraman.*')" ]
     [ "$(systemctl is-active faraman faraman-agent faraman-chrony.socket | sort -u)" = inactive ]
     if ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/sockets.target.wants | grep faraman; then echo "a service is still enabled"; exit 1; fi
     ls /etc/faraman/faraman.json /etc/faraman/users.key /var/lib/faraman/users.json

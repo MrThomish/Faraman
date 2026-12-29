@@ -35,6 +35,20 @@ func conflict(f file) error {
 	return fmt.Errorf("%s already exists, and this assistant never replaces a file. Move it away first if it is no longer used", f.path)
 }
 
+// makeFolders creates what is missing of a path, whatever the umask.
+func makeFolders(path string, mode fs.FileMode) error {
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := makeFolders(filepath.Dir(path), mode); err != nil {
+		return err
+	}
+	if err := os.Mkdir(path, mode); err != nil {
+		return err
+	}
+	return os.Chmod(path, mode)
+}
+
 // write creates all the files, or none of them.
 func (s *Setup) write(files []file) (err error) {
 	for _, f := range files {
@@ -58,7 +72,7 @@ func (s *Setup) write(files []file) (err error) {
 		if f.mode == 0o600 {
 			folder = 0o700
 		}
-		if err := os.MkdirAll(filepath.Dir(f.path), folder); err != nil {
+		if err := makeFolders(filepath.Dir(f.path), folder); err != nil {
 			return err
 		}
 		out, err := os.OpenFile(f.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)

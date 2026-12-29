@@ -6,13 +6,13 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 | Part | State |
 | --- | --- |
-| Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0. Not yet: sessions after a restart of the VPN server or of its machine |
+| Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0, and as Faraman 0.4.0, restart of the machines included |
 | Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
 | Linux machines module | Tried on four new systems in containers, and checked on the supported ones by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#state-of-linux-machines) |
 | chrony module | Tried with four versions of chrony in containers, and checked on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#chrony) |
-| Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. Blocking, resets, open sessions and lost access by e-mail are tested with made-up accounts only |
+| Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. So was blocking the first administrator. Resets, open sessions and lost access by e-mail are tested with made-up accounts only |
 | Packages | Tested on the supported systems with made-up clients. On Debian and Ubuntu, `apt` was only tried with an imitation of the releases of GitHub. The change from 0.1.0 to the Debian package, then the update to 0.3.0, were done on one real installation, for the interface and both agents. Going back, and the `.rpm`, were not |
-| Assistant, `faraman setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
+| Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0. Not yet for real: what it gained since, such as port 443 |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
@@ -22,6 +22,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [x] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. See [releasing.md](releasing.md).
 - [x] Try the Proxmox VE module on a real server.
 - [ ] Replace the written test answer of Proxmox VE with a recorded one, without real names. Try containers and a cluster on a real server if someone uses them.
+- [ ] Give the web certificate an authority of its own, limited to the names of the installation. The one of today can sign for any site, so importing it in a browser asks for more trust than Faraman needs.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [x] Add a module for the state of Linux machines: updates, restart, services, disks, certificates.
 - [x] Add a module for chrony, the time server.
