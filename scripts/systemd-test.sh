@@ -137,7 +137,14 @@ expect() {
 
 sign_in() {
   expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" https://localhost:8443/login
-  expect 200 "https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn\)".*/\1/p' /etc/planier/agent.json)/dhcp/leases"
+  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn\)".*/\1/p' /etc/planier/agent.json)/dhcp/leases"
+  # The interface reads the agents when it starts, then every 30 seconds. An
+  # update restarts both: when the agent comes second, it is read the next time.
+  for _ in $(seq 20); do
+    [ "$(curl -sS --cacert /etc/planier/ca.crt -b cookies -o /dev/null -w '%{http_code}' "$leases")" = 404 ] || break
+    sleep 2
+  done
+  expect 200 "$leases"
 }
 
 # The interface writes the accounts, and nothing else.
