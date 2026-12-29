@@ -75,6 +75,9 @@ func (s *site) get(path string) string {
 	if resp.StatusCode != http.StatusOK {
 		s.Fatalf("GET %s: %d", path, resp.StatusCode)
 	}
+	if strings.Contains(body, "..<") {
+		s.Errorf("GET %s: a sentence ends twice", path)
+	}
 	return body
 }
 
@@ -95,6 +98,24 @@ func (s *site) has(body string, texts ...string) {
 			s.Errorf("missing: %s", t)
 		}
 	}
+}
+
+// The age of the data is a whole sentence, also before the first reading and
+// when it failed.
+func TestAgeIsOneSentence(t *testing.T) {
+	d := open(t).demo
+	c := collector.New([]collector.Source{{ID: "off", Name: "Off", URL: "https://127.0.0.1:1"}}, nil, time.Minute)
+	h, err := (&Server{Collector: c, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: time.Minute, Version: "test", Insecure: true, Demo: d}).Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(h)
+	defer server.Close()
+	jar, _ := cookiejar.New(nil)
+	s := (&site{t, server.URL, d, &http.Client{Jar: jar}}).signIn()
+	s.has(s.get("/"), "<span>Première lecture en cours. Actualisez la page dans un instant.</span>")
+	c.ReadAll(t.Context())
+	s.has(s.get("/"), "<span>Jamais lu depuis le démarrage de Faraman.</span>")
 }
 
 func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {

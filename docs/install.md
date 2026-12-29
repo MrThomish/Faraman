@@ -1,6 +1,6 @@
 # Installation
 
-> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, the Kea and OpenVPN agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13. The assistant, the state of Linux machines and chrony have not.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, the Kea and OpenVPN agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13, configured with the assistant. The state of Linux machines and chrony have not.
 
 You need one machine for the interface, and an agent on each machine where Kea, OpenVPN or chrony runs, or whose own state you want to see. In short:
 
@@ -64,7 +64,9 @@ It also warns that the key is not certified, which is normal: nobody told `gpg` 
 
 ### What the package creates
 
-It starts nothing. It creates:
+It starts nothing, and restarts nothing. But when [`needrestart`](https://manpages.debian.org/trixie/needrestart/needrestart.1.en.html) is installed, `apt` calls it after each installation or removal: it may then restart, or offer to restart, any service that waits for it since an earlier update, Kea and OpenVPN included. To only list them, write `NEEDRESTART_MODE=l` before the command, for example `NEEDRESTART_MODE=l apt install faraman`.
+
+The package creates:
 
 | What | Where |
 | --- | --- |
@@ -129,8 +131,8 @@ Choose the interface, then answer:
 
 | Question | To know before |
 | --- | --- |
-| Address of Faraman | The name or the IP address that people will type in their browser. The certificate is made for it. |
-| Services to read | For each machine: what to read on it, Kea, OpenVPN, chrony, the state of Linux itself or several of them, and its address. For Proxmox VE, which needs no agent, create the [token](#6-proxmox-ve) first. |
+| Address of Faraman | The name or the IP address that people will type in their browser. The certificate is made for it. Then the [port](#the-port): 8443, or 443, which people do not have to type. |
+| Services to read | For each machine: what to read on it, Kea, OpenVPN, chrony, the state of Linux itself or several of them, and its address. For Proxmox VE, which needs no agent, first create the [token](#6-proxmox-ve) and copy the certificate of its authority to this machine, both as in section 6. |
 | Options | All are off, Enter skips them: [lost access by e-mail](#lost-access-by-e-mail-optional), who is responsible for the data, whom to contact. |
 | First administrator | A password of at least 15 characters, then a QR code to scan with an authenticator application. |
 
@@ -144,7 +146,13 @@ For each machine, the first step made one file that ends with `.faraman`. It hol
 scp /root/faraman-authority/dhcp.faraman root@192.0.2.10:/root/
 ```
 
-If `root` cannot sign in over SSH there, copy the file with your own account and give its place to the next command. On the machine of the agent, once the package is installed:
+If `root` cannot sign in over SSH there, copy the file with your own account and give its place to the next command. If the two machines do not reach each other, which is common on a divided network, run this from a third one that reaches both. With [`-3`](https://man.openbsd.org/scp#3), the file passes through it without being kept there:
+
+```sh
+scp -3 root@192.0.2.5:/root/faraman-authority/dhcp.faraman root@192.0.2.10:/root/     # from the interface to the agent
+```
+
+On the machine of the agent, once the package is installed:
 
 ```sh
 faraman setup /root/dhcp.faraman
@@ -158,7 +166,10 @@ Then open TCP port 9443 of this machine to the interface only.
 
 - **Put the authority away.** Move the folder `/root/faraman-authority` to a safe place, away from the machine of the interface. Its file `ca.key` can create access to all agents. You need it to add an agent, or to renew the certificates after 825 days.
 - **Create your own account.** See [Accounts, in the browser](#accounts-in-the-browser).
-- **Tell your browser about the authority.** Import `/etc/faraman/ca.crt`, or use a certificate from an authority that it already trusts: replace `/etc/faraman/web.crt` and `/etc/faraman/web.key`.
+- **Tell your browser about the certificate**, or it warns you at each visit. Either:
+  - use a certificate from an authority that it already trusts: replace `/etc/faraman/web.crt` and `/etc/faraman/web.key`;
+  - or accept the warning, after comparing the SHA-256 fingerprint that the browser shows with that of `openssl x509 -in /etc/faraman/web.crt -noout -fingerprint -sha256`;
+  - or import `/etc/faraman/ca.crt`. **This authority is not limited to Faraman**: whoever gets its `ca.key` can then imitate any site for this browser. Only import it once `ca.key` is in a safe place.
 
 ### To add a machine later
 
@@ -337,14 +348,14 @@ pveum user token permissions faraman@pve web
 
 The user has no password, so nobody can sign in with it. The token has its own rights, which can never exceed those of the user: both need the role. The third command shows the secret **once**. The last one must list only rights that end with `.Audit`: Faraman refuses a token that has any other.
 
-The assistant asks for this secret, and for a copy of the certificate below. By hand, on the machine of the interface, write the token in `/etc/faraman/pve-token`, on one line, without leaving it in the history of the shell:
+The assistant asks for the token ID, `faraman@pve!web` here, then for this secret, and for a copy of the certificate below. By hand, on the machine of the interface, write the token in `/etc/faraman/pve-token`, on one line, without leaving it in the history of the shell:
 
 ```sh
 install -m 640 -o root -g faraman /dev/null /etc/faraman/pve-token
 nano /etc/faraman/pve-token     # faraman@pve!web=THE-SECRET
 ```
 
-Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/faraman/pve-root-ca.pem`. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
+Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/faraman/pve-root-ca.pem`. For the assistant, put this copy anywhere on the machine of the interface, for example with `scp root@192.0.2.30:/etc/pve/pve-root-ca.pem /root/`, and give its place when it asks. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
 
 Open TCP port 8006 of Proxmox VE to the interface.
 
@@ -380,6 +391,20 @@ systemctl enable --now faraman
 To read the log of the interface, for example since yesterday: `journalctl --namespace=faraman --since yesterday`. Without `--namespace=faraman`, only starts and stops appear.
 
 The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
+
+### The port
+
+The setting `listen` of `/etc/faraman/faraman.json` holds it, for example `":443"`. With 443, people do not have to type a port. Check first that nothing else uses it: `ss -ltnp 'sport = :443'` must only show the titles of its columns.
+
+Linux reserves the ports below 1024. To use one, the service needs [a right](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html#CAPABILITIES), which opens these ports and gives nothing else. The assistant writes it when you choose such a port. By hand, or to change the port later, run `systemctl edit faraman` and write:
+
+```ini
+[Service]
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+```
+
+Then `systemctl restart faraman`, and open the new port in your firewall instead of the old one. If you let people replace a [lost access by e-mail](#lost-access-by-e-mail-optional), change the port in the setting `url` of the section `mail` too.
 
 ### Accounts, in the browser
 
@@ -453,6 +478,7 @@ cat > /etc/aide/aide.conf.d/31_aide_faraman <<'END'
 # The folder that systemd creates at each start of the interface or of an agent.
 !/@@{RUN}/systemd/propagate/faraman(-agent)?\\.service$ d
 END
+chmod 644 /etc/aide/aide.conf.d/31_aide_faraman      # the daily check does not run as root: it must be able to read this file
 aide --config=/etc/aide/aide.conf --config-check     # says nothing when the rules are correct
 ```
 
@@ -497,7 +523,7 @@ faraman version                              # the new version
 
 To change from a downloaded package to `apt`, run the commands of [With apt](#with-apt). Nothing else changes.
 
-Restarting the interface signs everyone out. The help page then shows its new version, and the overview shows the version of each agent. Until all of them are updated, it says which ones differ from the interface. Their data stays readable in the meantime, unless the changelog says otherwise.
+Restarting the interface signs everyone out. The help page then shows its new version, at the very bottom, and the overview shows the version of each agent. Until all of them are updated, it says which ones differ from the interface. Their data stays readable in the meantime, unless the changelog says otherwise.
 
 To go back, download the previous package from the [releases](https://github.com/MrThomish/Faraman/releases), check it as in section 1, and install it:
 
@@ -571,21 +597,28 @@ On each machine, first keep a copy of what Planier wrote. It lets you read your 
 
 ```sh
 cd /
-(umask 077 && tar -czf /root/planier.tar.gz etc/planier var/lib/planier $(ls -d etc/tmpfiles.d/*planier* etc/systemd/system/planier*.d 2> /dev/null))
+(umask 077 && tar -czf /root/planier.tar.gz etc/planier var/lib/planier $(ls -d etc/tmpfiles.d/*planier* etc/systemd/system/planier*.d etc/aide/aide.conf.d/*planier* 2> /dev/null))
 tar -tzf /root/planier.tar.gz                          # lists what it holds
+tar -C / -dzf /root/planier.tar.gz                     # compares it with the files in place: must say nothing
 ```
 
-Then remove everything:
+Then remove the package. It asks for a confirmation, so run this command alone:
 
 ```sh
 apt purge planier                                      # AlmaLinux, Fedora: dnf remove planier
+```
+
+Then remove the rest. The first line stops the service that keeps the log, which would write it again:
+
+```sh
+systemctl stop 'systemd-journald*@planier.*'
 rm -rf /etc/planier /var/lib/planier /etc/systemd/system/planier*.d /var/log/journal/*.planier
 rm -f /etc/tmpfiles.d/*planier* /etc/systemd/journald@planier.conf* /etc/aide/aide.conf.d/31_aide_planier
 userdel planier
 systemctl daemon-reload
 ```
 
-The token of Proxmox VE can be used again: it is in the copy, in `etc/planier/pve-token`.
+The token of Proxmox VE can be used again, and so can the certificate of its authority. Both are in the copy, in `etc/planier/pve-token` and `etc/planier/pve-root-ca.pem`. In the first one, the token ID comes before the `=`, and the secret after it.
 
 To go back, remove Faraman from every machine, as written below. Then, with the package of Planier 0.3.0:
 
@@ -620,11 +653,12 @@ rm -r /usr/share/faraman
 Then, in both cases, to delete the rest as well. This cannot be undone. If you created the authority on this machine, copy its folder elsewhere first:
 
 ```sh
-rm -rf /etc/faraman /etc/systemd/system/faraman*.d     # configuration, certificates, rights of the agent
+systemctl stop 'systemd-journald*@faraman.*'           # keeps the log of sign-ins, and would write it again
+rm -rf /etc/faraman /etc/systemd/system/faraman*.d     # configuration, certificates, rights of the services
 rm -f /etc/systemd/system/faraman-chrony*              # the socket that gave the clients of chrony
 rm -rf /var/lib/faraman                                # the accounts, on the machine of the interface
 rm -rf /var/log/journal/*.faraman                      # the log of sign-ins
-rm -f /etc/tmpfiles.d/10-faraman-openvpn.conf /etc/systemd/journald@faraman.conf*
+rm -f /etc/tmpfiles.d/10-faraman-openvpn.conf /etc/systemd/journald@faraman.conf* /etc/aide/aide.conf.d/31_aide_faraman
 userdel faraman
 ```
 

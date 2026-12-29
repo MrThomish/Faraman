@@ -9,7 +9,7 @@
   <p class="badge"><span class="hidden">{{$p.T "status.label"}}</span> {{template "tone" .Tone}} {{$p.T (print "status." .Status)}}</p>
   {{range .Problems}}<p class="problem"{{with .Lang}} lang="{{.}}"{{end}}>{{.Text}}</p>{{end}}
   {{with .Kept}}<p class="kept">{{.}}</p>{{end}}
-  {{if or .Read .Data}}<p class="fresh">{{with .Read}}<span>{{.}}.</span> {{end}}{{with .Data}}<span>{{.}}.</span>{{end}}</p>{{end}}
+  {{if or .Read .Data}}<p class="fresh">{{with .Read}}<span>{{.}}</span> {{end}}{{with .Data}}<span>{{.}}</span>{{end}}</p>{{end}}
 </div>
 {{end}}{{end}}
 

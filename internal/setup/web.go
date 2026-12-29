@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/MrThomish/faraman/internal/config"
@@ -36,6 +37,7 @@ type webFile struct {
 	Privacy   *webPrivacy  `json:"privacy,omitempty"`
 	agents    []invitation // to give to other machines
 	files     []file       // that the configuration names
+	low       bool         // the port needs a right that the service lacks
 }
 
 type webSource struct {
@@ -62,8 +64,11 @@ type webPrivacy struct {
 }
 
 const (
-	examples = "/usr/share/faraman/faraman.json"
-	webPort  = "8443"
+	examples  = "/usr/share/faraman/faraman.json"
+	webPort   = "8443"
+	webDropIn = "/etc/systemd/system/faraman.service.d/setup.conf"
+	// lowPort is what the service lacks to open a port below 1024.
+	lowPort = "[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n"
 )
 
 // web configures the machine of the interface.
@@ -93,16 +98,22 @@ func (s *Setup) web() error {
 	if err != nil {
 		return err
 	}
-	check := isPort
-	if s.Container { // Docker gives any port of the machine to that of the image
-		check = isPublished
-	}
-	port, err := s.ask("Port", webPort, check)
+	port, err := s.ask("Port (with 443, people do not have to type it)", webPort, func(a string) error {
+		n, err := strconv.Atoi(a)
+		if err != nil || n < 1 || n > 65535 {
+			return errors.New("type a number from 1 to 65535")
+		}
+		c.low = n < 1024 && !s.Container
+		if !s.Container && taken(a) { // a container does not see the ports of the machine
+			return fmt.Errorf("another program of this machine already uses the port %s", a)
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}
 	c.Listen = ":" + port
-	if s.Container {
+	if s.Container { // Docker gives any port of the machine to that of the image
 		c.Listen = ":" + webPort
 	}
 	address := strings.TrimSuffix("https://"+net.JoinHostPort(split(hosts)[0], port), ":443")
@@ -118,6 +129,9 @@ func (s *Setup) web() error {
 
 	s.title("Summary")
 	s.say("Faraman will answer on %s, in the time zone %s.", address, c.Timezone)
+	if c.low {
+		s.say("Linux reserves the ports below 1024: its service gets the right to open them, and no other, in %s.", webDropIn)
+	}
 	for _, source := range c.Sources {
 		where := source.URL
 		if where == "" {
@@ -140,6 +154,11 @@ func (s *Setup) web() error {
 	}
 	if err := s.write(files); err != nil {
 		return err
+	}
+	if c.low {
+		if err := s.System("systemctl", "daemon-reload"); err != nil {
+			return err
+		}
 	}
 
 	s.title("First administrator")
@@ -190,18 +209,14 @@ func (s *Setup) authority() (ca pki.Pair, isNew bool, err error) {
 	return ca, false, err
 }
 
-func isPort(a string) error {
-	if n, err := strconv.Atoi(a); err != nil || n < 1024 || n > 65535 {
-		return errors.New("type a number from 1024 to 65535: the service has no right to use a lower one")
+// taken tells whether a program already listens on a port. Tests replace it.
+var taken = func(port string) bool {
+	l, err := net.Listen("tcp", ":"+port) // #nosec G102 -- as the interface will, and closed at once
+	if err != nil {
+		return errors.Is(err, syscall.EADDRINUSE)
 	}
-	return nil
-}
-
-func isPublished(a string) error {
-	if n, err := strconv.Atoi(a); err != nil || n < 1 || n > 65535 {
-		return errors.New("type a number from 1 to 65535")
-	}
-	return nil
+	_ = l.Close()
+	return false
 }
 
 func isTimezone(a string) error {
@@ -296,7 +311,7 @@ func (s *Setup) agentSource(c *webFile, here []kind) error {
 
 func (s *Setup) proxmox(c *webFile, k kind) error {
 	id := c.free(k.id)
-	s.say("  First create its token, which can only read: see \"Proxmox VE\" in the installation guide.")
+	s.say("  First create its token, which can only read, and copy the certificate of its authority to this machine: see \"Proxmox VE\" in the installation guide.")
 	host, err := s.ask("Name or IP address of one of its servers, as in its certificate", "", s.isReachable)
 	if err != nil {
 		return err
@@ -327,15 +342,29 @@ func (s *Setup) proxmox(c *webFile, k kind) error {
 		settings["ca_file"] = "/etc/faraman/" + id + "-root-ca.pem"
 		c.files = append(c.files, shared(s.at(settings["ca_file"]), authority))
 	}
-	token := ""
-	for !proxmox.ValidToken(token) {
-		if token != "" {
-			s.say("  This is not a token. It is written USER@REALM!NAME=SECRET.")
+	// Proxmox VE shows the two parts apart, and its button copies the second.
+	const secretLike = "00000000-0000-4000-8000-000000000000"
+	tokenID, err := s.ask("Token ID, as Proxmox VE shows it", "faraman@pve!web", func(a string) error {
+		if !proxmox.ValidToken(a + "=" + secretLike) {
+			return errors.New("it is written USER@REALM!NAME; the secret comes next")
 		}
-		if token, err = s.Password("Token, written faraman@pve!web=SECRET (not shown): "); err != nil {
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	token := ""
+	for {
+		secret, err := s.Password("Secret of this token (not shown): ")
+		if err != nil {
 			return err
 		}
-		token = strings.TrimSpace(token)
+		// Both parts together, as in the file of a former installation, also do.
+		token = tokenID + "=" + strings.TrimPrefix(strings.TrimSpace(secret), tokenID+"=")
+		if proxmox.ValidToken(token) {
+			break
+		}
+		s.say("  This is not the secret of %s. It looks like %s.", tokenID, secretLike)
 	}
 	c.files = append(c.files, shared(s.at(settings["token_file"]), []byte(token+"\n")))
 	name, err := s.ask("Its name in Faraman", k.name, needed)
@@ -468,6 +497,9 @@ func (s *Setup) webFiles(c *webFile, ca pki.Pair, isNew bool, hosts []string) ([
 	if err != nil {
 		return nil, err
 	}
+	if c.low {
+		files = append(files, public(s.at(webDropIn), []byte("# Written by \"faraman setup\": lets the interface open a port below 1024.\n"+lowPort)))
+	}
 	// The configuration comes last: with it, the machine counts as configured.
 	files = append(files, c.files...)
 	return append(files, shared(s.at("/etc/faraman/faraman.json"), conf)), nil
@@ -541,6 +573,6 @@ func (s *Setup) agentStep(step func(string, ...any), a invitation, from string) 
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	step("%s: install the package of this version on this machine, then copy the file made for its agent, which holds a secret:\n     scp %s root@%s:/root/\n   and run there, as root:\n     faraman setup /root/%s\n   If this service runs on this very machine: faraman setup %s",
+	step("%s: install the package of this version on this machine, then copy the file made for its agent, which holds a secret:\n     scp %s root@%s:/root/\n   If the two machines do not reach each other, go through a third one. Then run on that of the agent, as root:\n     faraman setup /root/%s\n   If this service runs on this very machine: faraman setup %s",
 		a.Host, from, host, filepath.Base(from), from)
 }
