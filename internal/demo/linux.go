@@ -58,16 +58,16 @@ func (d *Demo) linux(ca pki.Pair, now time.Time) (*module.Runner, error) {
 			}
 			return s, nil
 		},
-		Run: func(_ context.Context, name string, args ...string) ([]byte, int, error) {
+		Run: func(_ context.Context, name string, args ...string) (out, said []byte, code int, err error) {
 			switch {
 			case name == "apt-get":
-				return []byte(aptAnswer), 0, nil
+				return []byte(aptAnswer), nil, 0, nil
 			case name == "systemctl" && strings.Contains(strings.Join(args, " "), "--state=failed"):
-				return fmt.Appendf(nil, "Id=backup.service\nDescription=Nightly backup\nResult=exit-code\nStateChangeTimestamp=@%d\n", now.Add(-7*time.Hour).Unix()), 0, nil
+				return fmt.Appendf(nil, "Id=backup.service\nDescription=Nightly backup\nResult=exit-code\nStateChangeTimestamp=@%d\n", now.Add(-7*time.Hour).Unix()), nil, 0, nil
 			case name == "systemctl":
-				return fmt.Appendf(nil, "Version=257.9-1~deb13u1\nUserspaceTimestamp=@%d\n", now.Add(-23*24*time.Hour).Unix()), 0, nil
+				return fmt.Appendf(nil, "Version=257.9-1~deb13u1\nUserspaceTimestamp=@%d\n", now.Add(-23*24*time.Hour).Unix()), nil, 0, nil
 			}
-			return nil, 0, os.ErrNotExist
+			return nil, nil, 0, os.ErrNotExist
 		},
 	}, []byte(`{"certificates": ["/etc/ssl/example/*.crt"]}`))
 	if err != nil {

@@ -33,8 +33,8 @@ type settings struct {
 type System struct {
 	// Root replaces / in the paths of files.
 	Root string
-	// Run asks a program of the system.
-	Run func(ctx context.Context, name string, args ...string) (out []byte, code int, err error)
+	// Run asks a program of the system, and also gives what it complains about.
+	Run func(ctx context.Context, name string, args ...string) (out, said []byte, code int, err error)
 	// Name is that of the machine, and Kernel the version that runs.
 	Name, Kernel func() string
 	// Space measures the file system of a folder, given by its path on the
@@ -62,7 +62,7 @@ type reader struct {
 
 // New builds the module from its settings.
 func New(raw json.RawMessage) (module.Module, error) {
-	return NewFor(System{Root: "/", Run: module.Command, Name: hostname, Kernel: kernel, Space: space, Now: time.Now}, raw)
+	return NewFor(System{Root: "/", Run: module.CommandErrors, Name: hostname, Kernel: kernel, Space: space, Now: time.Now}, raw)
 }
 
 // NewFor builds the module for a given machine.
@@ -76,7 +76,7 @@ func NewFor(s System, raw json.RawMessage) (module.Module, error) {
 			return nil, fmt.Errorf("certificates: %w", err)
 		}
 	}
-	return &reader{System: s, certificates: c.Certificates}, nil
+	return &reader{System: s, certificates: c.Certificates, updates: updates{patience: countPatience}}, nil
 }
 
 // ValidCertificate checks an element of the setting "certificates".
@@ -131,9 +131,15 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	}
 	m.restart = r.restart(m.kernel)
 	waiting := r.waiting(ctx, release, missing)
-	disks, closed, noHome, err := r.disks()
+	disks, noHome, err := r.disks()
 	if err != nil {
 		missing("The list of the disks cannot be read.", "La liste des disques ne peut pas être lue.")
+	}
+	var closed []string
+	for _, d := range disks {
+		if d.closed && !d.starts() {
+			closed = append(closed, d.mount)
+		}
 	}
 	if len(closed) > 0 {
 		missing(fmt.Sprintf("The agent is not allowed to reach %s, so the space there is not known.", strings.Join(closed, ", ")),

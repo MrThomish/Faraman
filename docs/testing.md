@@ -28,9 +28,9 @@ GitHub offers these minutes to public repositories, and [counts them](https://do
 - `leases-2.6.3.csv`, `leases-3.0.3.csv`: five new leases, a reservation, a renewal, a release and an address conflict.
 - `status-2.6.14-*.log`, `status-2.7.10-*.log`: one client, in each status format. OpenVPN 2.7 writes the protocol before the address, which 2.6 does not.
 
-`linux/testdata` holds what the programs of new systems answered, in containers started with systemd: `apt-*.txt` and `dnf-*.txt` with older packages installed on purpose, `failed-*.txt` with services made to fail. `linux_test.go` adds cut, damaged and unknown answers.
+`linux/testdata` holds what the programs of new systems answered, in containers started with systemd: `apt-*.txt` and `dnf-*.txt` with older packages installed on purpose, `failed-*.txt` with services made to fail. `linux_test.go` adds cut, damaged and unknown answers, and what `apt` and dnf say, or do not say, of a file that is closed to them.
 
-`chrony/testdata` holds what `chronyc` answered on a network made for the tests, with a made-up server, clients and faults: one file for each version from 4.5 to 4.9, then a pool, names that do not exist, a clock connected to the machine, a server that gives the time of its own clock, a list of clients turned off and a closed port, all with 4.6.1.
+`chrony/testdata` holds what `chronyc` answered on a network made for the tests, with a made-up server, clients and faults: one file for each version from 4.5 to 4.9, then a pool, names that do not exist, a clock connected to the machine, a server that gives the time of its own clock, a list of clients turned off and a closed port, all with 4.6.1. The last one, `no-port.txt`, is the whole answer of the service `faraman-chrony@`.
 
 `wireguard/testdata` holds the answers of the service `faraman-wireguard@`, with three versions of `wg` and tunnels made for the tests: one peer with a session, one never seen, one with a network behind it, and an interface without peer. These tunnels ran outside the kernel, with `wireguard-go`, which does not tell its port. All the keys were made for this, and none is private.
 
@@ -49,7 +49,7 @@ In December 2026, Faraman, which was then called Planier, was tried on one real 
 | Kea and OpenVPN | Both agents, with each of these packages. With 0.3.0, leases and sessions are read, and the update neither changed nor restarted Kea and OpenVPN. The same with 0.4.0, whose installation neither changed nor restarted them either. After a restart of each machine, leases and sessions are read again without help | OpenVPN sessions after a restart of the VPN server alone, several servers on one machine |
 | Accounts | Creating an account, groups with different rights, second factor with the QR code. With 0.4.0, the first administrator made by the assistant, a personal one made with a link, then the first one blocked | Resets, the first administrator let in again, open sessions, lost access by e-mail |
 | Installation | The change from 0.1.0 to the Debian package, then the update to 0.3.0, for the interface and both agents. This update kept accounts, certificates and configuration. The assistant of 0.4.0, on the three machines, with port 443 given by hand afterwards | Port 443 chosen in the assistant, going back to an earlier package, the other systems and the `.rpm`, the container |
-| AIDE | Rules equivalent to those of the guide, on the machines of the interface and of the agents: nothing is reported after a restart of the services. With 0.4.0, only the syntax of the new rules was checked | None: the rules exactly as the guide gives them were tried by hand, in a container |
+| AIDE | Rules equivalent to those of the guide, on the machines of the interface and of the agents: nothing is reported after a restart of the services. With 0.4.0, only the syntax of the new rules was checked | None: the rules exactly as the guide gives them were tried by hand, in a container, with those of the two sockets: nothing is reported after their restart, and a change of their mode is |
 
 The lines about Proxmox VE and accounts describe the trial of the first package. With 0.3.0, the overview showed both agents in this version with "Data up to date", and the same Proxmox VE was read without error. What is shown of a host that is offline in a cluster, new in 0.3.0, needs a cluster: it was not seen for real.
 
@@ -59,15 +59,17 @@ In December 2026, the module was tried by hand on Debian 13, Ubuntu 24.04, AlmaL
 
 | | Tried on a real system | Automatic tests with made-up files only |
 | --- | --- | --- |
-| Restart needed | | A newer kernel, on the five families of version numbers of Debian, Ubuntu, AlmaLinux, Fedora and Proxmox VE. The file `/run/reboot-required` |
-| Disks | ext4, XFS | btrfs, network disks, folders closed to the agent |
+| Restart needed | A newer kernel, with a file added to the lists of `dpkg` beside a closed `/boot` | A newer kernel, on the five families of version numbers of Debian, Ubuntu, AlmaLinux, Fedora and Proxmox VE. The file `/run/reboot-required` |
+| Disks | ext4, XFS, one mounted in a closed `/boot` | btrfs, network disks, other folders closed to the agent |
 | Systems | The four above in containers, then Debian 13, AlmaLinux 10, Ubuntu 24.04 and 26.04 as whole machines with GitHub Actions | Those that are updated as an image, or unknown |
+
+A hardened virtual machine then showed what these trials had missed: with a repository closed to the agent, "None" was shown for updates that nobody had counted. Each file and folder that `apt` 3.0 reads was then closed in turn on Debian 13, and the repositories and their lists on AlmaLinux 10 (dnf 4) and Fedora 45 (dnf 5). Each time, the agent said "Not known" and named the file.
 
 Not tried: a real installation, Debian 12, AlmaLinux 9, a host of Proxmox VE, btrfs and ZFS on a real disk.
 
 ## chrony
 
-In December 2026, the module was tried by hand with chrony 4.5 on Ubuntu 24.04, 4.6.1 on Debian 13, 4.8 on AlmaLinux 10 and 4.9 on Fedora 45, in containers started with systemd, with the service of the agent and the socket for the clients. Each followed a made-up server and served two clients. What was shown matched `chronyc`. Also tried: a source that does not answer, chrony stopped, the socket closed, and commands that would change the clock, sent as the user `faraman`, which chrony refused. `scripts/systemd-test.sh` asks each system below for the time as a client does, then looks for this client in the answer of the agent.
+In December 2026, the module was tried by hand with chrony 4.5 on Ubuntu 24.04, 4.6.1 on Debian 13, 4.8 on AlmaLinux 10 and 4.9 on Fedora 45, in containers started with systemd, with the service of the agent and the socket for the clients. Each followed a made-up server and served two clients. What was shown matched `chronyc`. Also tried: a source that does not answer, chrony stopped, the socket closed, and commands that would change the clock, sent as the user `faraman`, which chrony refused. `scripts/systemd-test.sh` asks each system below for the time as a client does, then looks for this client in the answer of the agent. It does so with `cmdport 0` when the assistant configures the machine, and with the local port open when it follows the guide by hand.
 
 In these containers chrony did not steer the clock, which is that of the host. Not tried: a real installation, a real clock connected to the machine, a source that chrony calls wrong or too variable, clients that use NTS or IPv6.
 
@@ -76,6 +78,8 @@ In these containers chrony did not steer the clock, which is that of the host. N
 `scripts/systemd-test.sh` opens a tunnel between a made-up device and the WireGuard of the kernel, on each system below. The agent must then show the session, the real address, a peer never seen and the port. The script also checks that the private key and the preshared one are neither in what the socket and the agent give, nor in the page, its CSV file and the logs, and that the user `faraman` cannot read WireGuard by itself.
 
 In December 2026, an interface of version 0.4.0 was tried by hand with an agent of this version: it shows the peers, finds them and exports them, and says that the two versions differ.
+
+An installed WireGuard without any interface was tried by hand on Debian 13: it is said not to run.
 
 Not tried: a real installation, several interfaces of the kernel, a peer over IPv6, thousands of peers.
 

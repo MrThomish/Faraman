@@ -59,8 +59,31 @@ func (f *fake) Run(_ context.Context, name string, args ...string) ([]byte, int,
 	return []byte(answer), 0, nil
 }
 
+// Socket gives what packaging/faraman-chrony@.service would. In most of the
+// recordings, only the clients come from there: the other sections repeat what
+// the local port said, since they ask the same program the same questions.
 func (f *fake) Socket(context.Context, string) ([]byte, error) {
-	return []byte(f.answers["socket"]), f.fail
+	clients := f.answers["socket"]
+	if strings.HasPrefix(clients, "[") || f.fail != nil {
+		return []byte(clients), f.fail
+	}
+	const port = "chronyc -c -n -h 127.0.0.1,::1 "
+	var sources, names string
+	var found []string
+	for q, answer := range f.answers {
+		if strings.HasPrefix(q, port+"-m sourcename ") {
+			found = strings.Fields(answer)
+		}
+	}
+	for line := range strings.Lines(f.answers[port+"sources -a"]) {
+		sources += line
+		if row := strings.Split(line, ","); len(row) == 10 && row[0] != "#" && len(found) > 0 {
+			row[2], found = found[0], found[1:]
+			line = strings.Join(row, ",")
+		}
+		names += line
+	}
+	return []byte("[tracking]\n" + f.answers[port+"tracking"] + "[sources]\n" + sources + "[names]\n" + names + "[clients]\n" + clients + "[end]\n"), nil
 }
 
 func (f *fake) read(t *testing.T, settings string) contract.Document {
@@ -77,7 +100,10 @@ func (f *fake) read(t *testing.T, settings string) contract.Document {
 	return doc
 }
 
-const withClients = `{"clients_socket": "/run/faraman-chrony.sock"}`
+const (
+	throughSocket = `{"socket": "/run/faraman-chrony.sock"}`
+	withClients   = `{"socket": "/run/faraman-chrony.sock", "clients": true}`
+)
 
 // table gives the cells of a view, one line for each row.
 func table(t *testing.T, doc contract.Document, id string) string {
@@ -116,6 +142,126 @@ func TestRealAnswers(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Both ways to ask show the same.
+func TestSocket(t *testing.T) {
+	for _, file := range []string{"4.5", "4.6.1", "4.8", "4.9", "names", "lost", "local", "devices", "no-list"} {
+		port, socket := recorded(t, file).read(t, `{}`), recorded(t, file).read(t, throughSocket)
+		if port.Status != contract.StatusOK || socket.Status != port.Status || len(socket.Views) != 2 {
+			t.Errorf("%s: %s %v, %s %v", file, port.Status, port.Messages, socket.Status, socket.Messages)
+			continue
+		}
+		for _, id := range []string{"clock", "sources"} {
+			if a, b := table(t, port, id), table(t, socket, id); a != b {
+				t.Errorf("%s, %s:\n%s\nthrough the socket:\n%s", file, id, a, b)
+			}
+		}
+	}
+
+	// A chrony whose local port is closed, recorded as a whole.
+	doc := recorded(t, "no-port").read(t, withClients)
+	if doc.Status != contract.StatusOK || len(doc.Views) != 3 {
+		t.Fatal(doc.Status, doc.Messages)
+	}
+	if got := table(t, doc, "clock"); !strings.HasPrefix(got, "yes|web.lab (203.0.113.10)|") {
+		t.Error(got)
+	}
+	got := table(t, doc, "sources")
+	for _, want := range []string{"kea.lab|203.0.113.11|combined|", "nowhere.example.org||unresolved|0||||\n", "web.lab|203.0.113.10|selected|"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is not in\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "\n") != 3 {
+		t.Errorf("the empty places of the pool are listed:\n%s", got)
+	}
+	if got := table(t, doc, "clients"); !strings.HasPrefix(got, "203.0.113.12|") {
+		t.Error(got)
+	}
+}
+
+// An answer of the socket serves for five minutes, with its age, unless it shows
+// a problem. The local port is asked each time.
+func TestKept(t *testing.T) {
+	f, at := recorded(t, "no-port"), now
+	asked := 0
+	m, err := NewFor(System{Run: f.Run, Now: func() time.Time { return at }, Socket: func(ctx context.Context, path string) ([]byte, error) {
+		asked++
+		return f.Socket(ctx, path)
+	}}, json.RawMessage(throughSocket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := table(t, m.Read(t.Context()), "sources")
+	at = now.Add(299 * time.Second)
+	if doc := m.Read(t.Context()); asked != 1 || !doc.ReadAt.Equal(at) || !doc.DataAt.Equal(now) || table(t, doc, "sources") != first {
+		t.Errorf("asked %d times, read at %s, given at %s", asked, doc.ReadAt, doc.DataAt)
+	}
+	at = now.Add(5 * time.Minute)
+	if doc := m.Read(t.Context()); asked != 2 || !doc.DataAt.Equal(at) {
+		t.Errorf("asked %d times, given at %s", asked, doc.DataAt)
+	}
+	f.answers["socket"], at = "[tracking]\n[sources]\n[names]\n[clients]\n[end]\n", now.Add(time.Hour)
+	for range 2 {
+		if doc := m.Read(t.Context()); doc.DataAt != nil || doc.Status != contract.StatusUnavailable {
+			t.Error(doc.Status, doc.DataAt)
+		}
+	}
+	if asked != 4 {
+		t.Error("a stopped chrony is kept")
+	}
+	f = recorded(t, "no-port")
+	r := &reader{System: System{Socket: f.Socket}}
+	if raw, err := r.listen(t.Context()); err != nil || strings.Contains(string(raw), "203.0.113.12") || !strings.HasSuffix(string(raw), "[clients]\n[end]\n") {
+		t.Errorf("the clients are kept without being asked for: %v\n%s", err, raw)
+	}
+	if doc := recorded(t, "4.9").read(t, `{}`); doc.DataAt != nil {
+		t.Error("the local port gives an age:", doc.DataAt)
+	}
+}
+
+// The service must ask what this module expects, in the same order, and never a
+// question that changes something.
+func TestService(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "packaging", "faraman-chrony@.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\nExecStart=/bin/sh -c '\\\n"
+	for i, question := range []string{"-c -n tracking", "-c -n sources -a", "-c -N sources -a", "-c -n -m clients activity"} {
+		want += `  echo "[` + sections[i] + `]"; /usr/bin/chronyc ` + question + "; \\\n"
+	}
+	want += `  echo "[end]"'` + "\n"
+	if !strings.Contains(string(b), want) || strings.Count(string(b), "\nExec") != 1 || len(sections) != 5 {
+		t.Errorf("the service does not only hold:%s", want)
+	}
+}
+
+// A name is only given to a source when it is surely its own.
+func TestNamesFromSocket(t *testing.T) {
+	const names = "[names]\n^,+,kea.lab,"
+	for change, to := range map[string]string{
+		names:                               "[names]\n",
+		names + "5":                         "[names]\n^,+,203.0.113.11,5",
+		"[names]\n^":                        "[names]\n=",
+		"^,?,nowhere.example.org,0,6,0,429": "^,?,203.0.113.9,0,6,0,429",
+		"[names]\n":                         "[names]\n501 Not authorised\n",
+	} {
+		f := recorded(t, "no-port")
+		whole := f.answers["socket"]
+		f.answers["socket"] = strings.Replace(whole, change, to, 1)
+		if f.answers["socket"] == whole {
+			t.Fatalf("%q is not in the recording", change)
+		}
+		doc := f.read(t, throughSocket)
+		if doc.Status != contract.StatusOK {
+			t.Errorf("%q: %s %v", to, doc.Status, doc.Messages)
+		}
+		if got := table(t, doc, "sources"); strings.Contains(got, "kea.lab") || !strings.Contains(got, "|203.0.113.11|combined|") {
+			t.Errorf("%q:\n%s", to, got)
+		}
 	}
 }
 
@@ -159,9 +305,31 @@ func TestNoAnswer(t *testing.T) {
 	if stopped.Status != contract.StatusUnavailable || !strings.Contains(stopped.Messages[0]["en"], "cmdport 0") {
 		t.Error(stopped.Status, stopped.Messages)
 	}
-	absent := (&fake{}).read(t, `{}`)
-	if absent.Status != contract.StatusUnavailable || !strings.Contains(absent.Messages[0]["en"], "not installed") {
-		t.Error(absent.Status, absent.Messages)
+	for _, settings := range []string{`{}`, throughSocket} {
+		absent := (&fake{}).read(t, settings)
+		if absent.Status != contract.StatusUnavailable || !strings.Contains(absent.Messages[0]["en"], "not installed") {
+			t.Error(absent.Status, absent.Messages)
+		}
+	}
+	const silent = "506 Cannot talk to daemon\n"
+	for answer, want := range map[string]string{
+		// Recorded with chrony stopped.
+		"[tracking]\n[sources]\n[names]\n[clients]\n[end]\n":                                                         "it is stopped, or the service",
+		"[tracking]\n" + silent + "[sources]\n" + silent + "[names]\n" + silent + "[clients]\n" + silent + "[end]\n": "it is stopped, or the service",
+		"[":                        "not recognised",
+		"[tracking]\n":             "faraman-chrony@",
+		"[tracking]\n1\n[sources]": "faraman-chrony@",
+	} {
+		f := recorded(t, "no-port")
+		f.answers["socket"] = answer
+		if doc := f.read(t, throughSocket); len(doc.Views) != 0 || !strings.Contains(doc.Messages[0]["en"], want) {
+			t.Errorf("%q: %s %v", answer, doc.Status, doc.Messages)
+		}
+	}
+	closed := recorded(t, "4.9")
+	closed.fail = errors.New("permission denied")
+	if doc := closed.read(t, throughSocket); doc.Status != contract.StatusUnavailable || !strings.Contains(doc.Messages[0]["en"], "/run/faraman-chrony.sock does not answer the agent") {
+		t.Error(doc.Status, doc.Messages)
 	}
 	f := recorded(t, "4.9")
 	f.replace("tracking", "501 Not authorised\n")
@@ -172,7 +340,7 @@ func TestNoAnswer(t *testing.T) {
 
 func TestUnknownAnswers(t *testing.T) {
 	for question, answers := range map[string][]string{
-		"tracking": {"", "a\n", "a\nb\n", "502 Something new\n",
+		"tracking": {"a\n", "a\nb\n", "502 Something new\n",
 			"C6336402,198.51.100.2,3,1798540426.9,x,0,0,0,0,0,0,0,8.0,Normal\n",
 			"C6336402,198.51.100.2,3,1798540426.9,NaN,0,0,0,0,0,0,0,8.0,Normal\n",
 			"C6336402,198.51.100.2,3,1798540426.9,0,0,0,0,0,0,0,0,8.0,Something new\n",
@@ -196,15 +364,13 @@ func TestClientsLeftOut(t *testing.T) {
 		t.Error("the list is asked for without the setting", doc.Status, doc.Messages)
 	}
 	cut := recorded(t, "4.9")
-	cut.answers["socket"] = "198.51.100.102,29,0,4,127,0,0,0,127,4294967295\n198.51"
+	cut.answers["socket"] = "198.51.100.102,29,0,4,127,0,0,0,127,4294967295\n198.51\n"
 	short := recorded(t, "4.9")
 	short.answers["socket"] = "198.51.100.102,29,0,4,127,0,0,0,127,4294967295\n"
-	closed := recorded(t, "4.9")
-	closed.fail = errors.New("permission denied")
 	silent := recorded(t, "4.9")
 	silent.answers["socket"] = "506 Cannot talk to daemon\n"
 	for want, f := range map[string]*fake{
-		"noclientlog": recorded(t, "no-list"), "was cut short": cut, "or was cut": short, "installation guide": closed, "does not answer the agent": silent,
+		"noclientlog": recorded(t, "no-list"), "was cut short": cut, "or was cut": short, "did not give the list": silent,
 	} {
 		doc := f.read(t, withClients)
 		if doc.Status != contract.StatusPartial || len(doc.Views) != 2 || !strings.Contains(doc.Messages[0]["en"], want) {
@@ -229,7 +395,7 @@ func TestClients(t *testing.T) {
 // The agent must only ask, and through the port that cannot change anything.
 func TestQuestions(t *testing.T) {
 	f := recorded(t, "names")
-	f.read(t, withClients)
+	f.read(t, `{}`)
 	want := []string{"chronyc --version", "tracking", "sources -a", "-m sourcename 198.51.100.2 sourcename ID#0000000002"}
 	if len(f.asked) != len(want) {
 		t.Fatal(f.asked)
@@ -238,6 +404,10 @@ func TestQuestions(t *testing.T) {
 		if !strings.Contains(q, want[i]) || i > 0 && !strings.HasPrefix(q, "chronyc -c -n -h 127.0.0.1,::1 ") {
 			t.Error(q)
 		}
+	}
+	f = recorded(t, "names")
+	if f.read(t, withClients); len(f.asked) != 1 || f.asked[0] != "chronyc --version" {
+		t.Error("the local port is asked as well:", f.asked)
 	}
 	f = recorded(t, "4.9")
 	f.replace("sources -a", "^,*,fe80::1%eth0 delete,2,4,377,6,0,0,0\n")
@@ -248,7 +418,7 @@ func TestQuestions(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
-	for _, bad := range []string{`{"clients_socket": "faraman-chrony.sock"}`, `{"clients_socket": 1}`, `{"unknown": true}`} {
+	for _, bad := range []string{`{"socket": "faraman-chrony.sock"}`, `{"socket": 1}`, `{"clients": true}`, `{"unknown": true}`} {
 		if _, err := New(json.RawMessage(bad)); err == nil {
 			t.Error("accepted:", bad)
 		}
@@ -272,15 +442,19 @@ func FuzzAnswers(f *testing.F) {
 			}
 			return []byte("time.example.org\n"), 0, nil
 		}
-		m, err := NewFor(System{Run: run, Now: func() time.Time { return now },
-			Socket: func(context.Context, string) ([]byte, error) { return []byte(clients), nil }}, json.RawMessage(withClients))
-		if err != nil {
-			t.Fatal(err)
+		socket := func(context.Context, string) ([]byte, error) {
+			return []byte("[tracking]\n" + tracking + "\n[sources]\n" + sources + "\n[names]\n" + clients + "\n[clients]\n" + clients + "\n[end]\n"), nil
 		}
-		doc := m.Read(t.Context())
-		doc.Contract, doc.ID, doc.Module = contract.Version, "chrony", "chrony"
-		if err := doc.Validate(); err != nil {
-			t.Error(err)
+		for _, settings := range []string{`{}`, withClients} {
+			m, err := NewFor(System{Run: run, Now: func() time.Time { return now }, Socket: socket}, json.RawMessage(settings))
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc := m.Read(t.Context())
+			doc.Contract, doc.ID, doc.Module = contract.Version, "chrony", "chrony"
+			if err := doc.Validate(); err != nil {
+				t.Error(err)
+			}
 		}
 	})
 }

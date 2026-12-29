@@ -570,6 +570,10 @@ func (s *Setup) webNext(c *webFile, address, port string) {
 
 func (s *Setup) agentStep(step func(string, ...any), a invitation, from string) {
 	host := a.Host
+	if !s.Container && (own(host) || loopback(host)) { // that of a container is another one
+		step("%s: this is this very machine. Configure its agent, as root:\n     faraman setup %s", host, from)
+		return
+	}
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}

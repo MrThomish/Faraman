@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -26,10 +27,18 @@ func TestReadSocket(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := ReadSocket(ctx, path); err == nil { // nobody accepts any more
+	_, err = ReadSocket(ctx, path) // nobody accepts any more
+	if err == nil {
 		t.Error("a silent socket is accepted")
 	}
-	if _, err := ReadSocket(t.Context(), path+"-absent"); err == nil {
+	if en, fr := SocketError("chrony", path, err); !strings.Contains(en, "did not finish") || !strings.Contains(fr, "pas terminé") {
+		t.Error(err, en, fr)
+	}
+	_, err = ReadSocket(t.Context(), path+"-absent")
+	if err == nil {
 		t.Error("an absent socket is accepted")
+	}
+	if en, fr := SocketError("chrony", path, err); !strings.Contains(en, path+" does not answer") || !strings.Contains(fr, path+" ne répond pas") {
+		t.Error(err, en, fr)
 	}
 }

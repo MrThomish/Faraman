@@ -158,7 +158,7 @@ func TestIncomplete(t *testing.T) {
 		t.Error(doc.Status, doc.Messages, table(t, doc, "interfaces"))
 	}
 	nothing := read(t, made(map[string]string{"interfaces": "", "public-key": "", "listen-port": ""}), nil, `{}`)
-	if nothing.Status != contract.StatusOK || len(nothing.Views[0].Rows)+len(nothing.Views[1].Rows) != 0 {
+	if nothing.Status != contract.StatusUnavailable || len(nothing.Views) != 0 || !strings.Contains(nothing.Messages[0]["en"], "it is stopped") {
 		t.Error(nothing.Status, nothing.Messages)
 	}
 }
@@ -172,6 +172,37 @@ func TestNoAnswer(t *testing.T) {
 		if doc := read(t, whole[:strings.Index(whole, end)], nil, `{}`); doc.Status != contract.StatusUnavailable || len(doc.Views) != 0 {
 			t.Errorf("cut before %q: %s %v", end, doc.Status, doc.Messages)
 		}
+	}
+}
+
+// An answer serves for two minutes, with its age, unless it shows a problem.
+func TestKept(t *testing.T) {
+	at, asked, answer := now, 0, recorded(t, "tools-20250521")
+	m, err := NewFor(System{Now: func() time.Time { return at }, Socket: func(context.Context, string) ([]byte, error) {
+		asked++
+		return []byte(answer), nil
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		after time.Duration
+		asked int
+		given time.Duration
+	}{{0, 1, 0}, {30 * time.Second, 1, 0}, {119 * time.Second, 1, 0}, {2 * time.Minute, 2, 2 * time.Minute}, {3 * time.Minute, 2, 2 * time.Minute}} {
+		at = now.Add(c.after)
+		if doc := m.Read(t.Context()); asked != c.asked || !doc.ReadAt.Equal(at) || !doc.DataAt.Equal(now.Add(c.given)) {
+			t.Errorf("after %s: asked %d times, read at %s, given at %s", c.after, asked, doc.ReadAt, doc.DataAt)
+		}
+	}
+	answer, at = "[version]\n", now.Add(time.Hour)
+	for range 2 {
+		if doc := m.Read(t.Context()); doc.DataAt != nil || doc.Status != contract.StatusUnavailable {
+			t.Error(doc.Status, doc.DataAt)
+		}
+	}
+	if asked != 4 {
+		t.Error("an answer that shows a problem is kept")
 	}
 }
 
@@ -210,14 +241,15 @@ func TestService(t *testing.T) {
 		t.Fatal(err)
 	}
 	var asked []string
-	for line := range strings.Lines(string(b)) {
-		command, ok := strings.CutPrefix(strings.TrimSpace(line), "ExecStart=")
-		if !ok {
-			continue
-		}
-		command = strings.TrimPrefix(command, "-")
-		if name, ok := strings.CutPrefix(command, "/usr/bin/echo "); ok {
-			asked = append(asked, name)
+	_, text, _ := strings.Cut(string(b), "\nExecStart=/bin/sh -c '\\\n")
+	text, _, ok := strings.Cut(text, "'\n")
+	if !ok || strings.Count(string(b), "\nExec") != 1 {
+		t.Fatal("the service has another form")
+	}
+	for command := range strings.SplitSeq(strings.ReplaceAll(text, "\\\n", ""), ";") {
+		command = strings.TrimSuffix(strings.TrimSpace(command), " || exit")
+		if name, ok := strings.CutPrefix(command, "echo "); ok {
+			asked = append(asked, strings.Trim(name, `"`))
 			continue
 		}
 		last := asked[len(asked)-1]

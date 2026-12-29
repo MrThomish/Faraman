@@ -37,7 +37,7 @@ Each module returns one document:
 
 - **Texts** hold one entry per language. English is mandatory and is used when a language is missing.
 - **`status`** is `ok`, `partial` (right but incomplete), `unavailable` (could not be read) or `unsupported` (unknown format). Any status but `ok` needs a message.
-- **`data_at`** is when the service last wrote the data. It is left out when unknown.
+- **`data_at`** is when the service last wrote the data, or gave it when an agent keeps an answer for a few minutes. It is left out when unknown.
 - **`kind`** is `table`, or `facts` for a single row shown as labels and values.
 - **Rows** are lists of strings, in the order of the columns. An empty string means "not known". The first column names the row.
 - **`search`** makes a column part of the global search.

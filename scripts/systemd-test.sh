@@ -107,8 +107,17 @@ keys_kept() {
   if runuser -u faraman -- wg show wg0 public-key 2> /dev/null; then echo "the user faraman can read WireGuard by itself"; exit 1; fi
 }
 
-# chrony forgets its clients when it stops.
-ask_time() { ip netns exec device python3 "$src/scripts/machine.py" ask-time 192.0.2.1; }
+# chrony forgets its clients when it stops. The agent keeps what the sockets say
+# for some minutes: it starts again once there is something to see.
+clients() {
+  ip netns exec device python3 "$src/scripts/machine.py" ask-time 192.0.2.1
+  for _ in $(seq 20); do
+    if wg show wg0 latest-handshakes | grep -q '[1-9][0-9]*$'; then break; fi
+    sleep 1
+  done
+  systemctl is-active faraman-agent
+  systemctl restart faraman-agent
+}
 
 # Puts a version on line, on this machine, as GitHub does with those of the
 # repository: https://github.com/MrThomish/Faraman/releases/latest/download/NAME
@@ -349,6 +358,8 @@ END
 
   # Without a clock to follow, chrony answers all the same.
   printf '\nallow 192.0.2.0/24\n' >> $chrony_conf
+  # On a hardened machine, chrony closes its local port. The assistant must see it.
+  if [ $configure = assistant ]; then echo 'cmdport 0' >> $chrony_conf; fi
   systemctl enable $chrony
   systemctl restart $chrony
 
@@ -404,7 +415,7 @@ by_hand() {
     { "id": "dhcp", "type": "kea-dhcp4", "settings": {} },
     { "id": "vpn", "type": "openvpn", "settings": { "status_file": "/run/openvpn-server/status-server.log" } },
     { "id": "linux", "type": "linux", "settings": { "certificates": [ "/etc/faraman/*.crt", "127.0.0.1:8443" ] } },
-    { "id": "time", "type": "chrony", "settings": { "clients_socket": "/run/faraman-chrony.sock" } },
+    { "id": "time", "type": "chrony", "settings": { "socket": "/run/faraman-chrony.sock", "clients": true } },
     { "id": "wireguard", "type": "wireguard", "settings": {} }
   ]
 }
@@ -432,6 +443,14 @@ END
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf
   systemctl daemon-reload
   systemctl enable --now faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
+  # Without the socket, the module asks the local port of chrony. Some of the
+  # other modules have nothing to read yet, which stops the check with an error.
+  sed 's|{ "socket": "/run/faraman-chrony.sock", "clients": true }|{}|' /etc/faraman/agent.json > port.json
+  if grep -q chrony.sock port.json; then exit 1; fi
+  install -m 640 -g faraman port.json /etc/faraman/port.json
+  { runuser -u faraman -- faraman agent -config /etc/faraman/port.json -check || true; } | tee port.txt
+  grep -q '^time: ok$' port.txt
+  rm /etc/faraman/port.json
 }
 
 # The same machine, configured by the assistant.
@@ -446,7 +465,9 @@ assistant() {
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, certificates, start,
   # deletion of the file. Only the clients of chrony must be asked for.
-  { printf '\n\n\n\ny\n'; yes ""; } | faraman setup $file
+  { printf '\n\n\n\ny\n'; yes "" | head -n 40; } | faraman setup $file > agent.txt || { cat agent.txt; exit 1; }
+  cat agent.txt
+  grep -q 'does not answer on its local port' agent.txt
   [ ! -e $file ]
   if faraman setup < /dev/null 2> again.log; then echo "the assistant accepts to start again"; exit 1; fi
 }
@@ -479,8 +500,6 @@ case "$1" in
     systemd-tmpfiles --create --boot --prefix=/run/openvpn-server
     [ ! -s /run/openvpn-server/status-server.log ]
     systemctl start openvpn-server@server
-    systemctl restart faraman-agent # it keeps its last answer for a moment
-    sleep 2
     ;;
   restarted)
     cd $work
@@ -555,8 +574,8 @@ case "$1" in
     ;;
   *) echo "unknown action: $1" >&2; exit 1 ;;
 esac
-case "$1" in install | folder | restarted) vpn ;; esac
-ask_time
+# The other actions have just started the agent, and the clients are still there.
+case "$1" in install | folder | restarted) vpn; clients ;; esac
 check
 services
 case "$1" in

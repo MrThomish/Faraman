@@ -9,6 +9,8 @@ import (
 
 type disk struct {
 	mount, kind string
+	// closed: the agent is not allowed to reach the folder, so to measure it.
+	closed bool
 	Space
 }
 
@@ -21,18 +23,18 @@ var local = []string{"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "jfs
 type mount struct{ id, parent, device, root, path, kind string }
 
 // disks measures each file system once, at the shortest of its paths. It also
-// names those that the agent is not allowed to reach, and tells whether its
-// service hides /home, on which a disk is often mounted.
-func (r *reader) disks() (list []disk, closed []string, noHome bool, err error) {
+// tells whether the service of the agent hides /home, on which a disk is often
+// mounted.
+func (r *reader) disks() (list []disk, noHome bool, err error) {
 	// Not a regular file: it has no size.
 	raw, err := os.ReadFile(r.path("/proc/self/mountinfo"))
 	if err != nil {
-		return nil, nil, false, err
+		return nil, false, err
 	}
 	mounts := parseMounts(raw)
 	slices.SortStableFunc(mounts, func(a, b mount) int { return strings.Compare(a.path, b.path) })
 	list = []disk{}
-	seen, refused := map[string]bool{}, map[string]string{}
+	seen, refused := map[string]bool{}, map[string]disk{}
 	for _, m := range mounts {
 		// What systemd puts in place of a folder, for ProtectHome=yes.
 		noHome = noHome || m.path == "/home" && strings.HasSuffix(m.root, "/systemd/inaccessible/dir")
@@ -45,8 +47,8 @@ func (r *reader) disks() (list []disk, closed []string, noHome bool, err error) 
 		}
 		s, err := r.Space(m.path)
 		if err != nil {
-			if refused[m.device] == "" {
-				refused[m.device] = m.path
+			if _, known := refused[m.device]; !known {
+				refused[m.device] = disk{mount: m.path, kind: m.kind, closed: true}
 			}
 			continue
 		}
@@ -58,14 +60,18 @@ func (r *reader) disks() (list []disk, closed []string, noHome bool, err error) 
 		seen[m.device] = true
 		list = append(list, disk{mount: m.path, kind: m.kind, Space: s})
 	}
-	for device, path := range refused {
+	for device, d := range refused {
 		if !seen[device] {
-			closed = append(closed, path)
+			list = append(list, d)
 		}
 	}
-	slices.Sort(closed)
-	return list, closed, noHome, nil
+	slices.SortFunc(list, func(a, b disk) int { return strings.Compare(a.mount, b.mount) })
+	return list, noHome, nil
 }
+
+// starts tells that a disk only holds what starts the machine. On a hardened
+// one, /boot is closed on purpose: it is no reason to give the agent an access.
+func (d *disk) starts() bool { return strings.HasPrefix(d.mount, "/boot/") }
 
 // used is the share that df shows: what root alone can use counts for nothing.
 func (d *disk) used() string {

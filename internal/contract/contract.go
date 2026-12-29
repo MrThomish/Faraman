@@ -71,7 +71,7 @@ type Document struct {
 	Service  Service `json:"service"`
 	// ReadAt is when the module read its source.
 	ReadAt time.Time `json:"read_at"`
-	// DataAt is when the service last wrote the data, if known.
+	// DataAt is when the service last wrote or gave the data, if known.
 	DataAt   *time.Time `json:"data_at,omitempty"`
 	Status   Status     `json:"status"`
 	Messages []Text     `json:"messages,omitempty"`

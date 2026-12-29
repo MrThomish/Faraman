@@ -196,7 +196,11 @@ func TestInterfaceAndAgent(t *testing.T) {
 	if info, err := os.Stat(m.Authority); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("the folder of the authority is open: %v %v", info, err)
 	}
-	contains(t, m.out.String(), "scp "+m.Authority+"/dhcp.faraman root@127.0.0.1:/root/", "faraman setup /root/vpn.faraman")
+	contains(t, m.out.String(), "127.0.0.1: this is this very machine. Configure its agent, as root:\n     faraman setup "+m.Authority+"/dhcp.faraman\n",
+		"scp "+m.Authority+"/vpn.faraman root@vpn.example.org:/root/", "faraman setup /root/vpn.faraman")
+	if strings.Contains(m.out.String(), "root@127.0.0.1") {
+		t.Error("the file of the agent goes from this machine to itself")
+	}
 
 	// The file made for the agent goes to its machine.
 	a := newMachine(t)
@@ -215,6 +219,9 @@ func TestInterfaceAndAgent(t *testing.T) {
 	}
 	if got.Name != "dhcp" || got.Listen != "127.0.0.1:9443" || len(got.Runners) != 1 || got.Runners[0].Type != "kea-dhcp4" {
 		t.Errorf("unexpected agent: %+v", got)
+	}
+	if strings.Contains(a.out.String(), "9443 of this machine") {
+		t.Error("a port that nobody uses from outside must be opened")
 	}
 	contains(t, a.read(dropIn), "[Service]\nSupplementaryGroups=_kea\n")
 	contains(t, strings.Join(a.commands, "\n"), "systemctl daemon-reload\nrunuser -u faraman -g faraman -G _kea -- /usr/bin/faraman agent -config /etc/faraman/agent.json -check\nsystemctl enable --now faraman-agent")
@@ -521,7 +528,8 @@ func TestLinux(t *testing.T) {
 	}
 }
 
-// The list of the clients of chrony is only opened for those who want it.
+// The clients of chrony are only shown to those who want it, and its socket is
+// only opened if they do, or if there is no other way.
 func TestChrony(t *testing.T) {
 	m := newMachine(t)
 	if err := m.run(invite(t, func(*invitation) {}, "chrony"), "", "", "", ""); err != nil {
@@ -541,14 +549,33 @@ func TestChrony(t *testing.T) {
 			t.Fatalf("%v\n%s", err, m.out)
 		}
 		service := m.read(unitFolder + "faraman-chrony@.service")
-		contains(t, service, "\nUser="+user+"\n", "chronyc -c -n -m clients activity\n")
+		contains(t, service, "\nUser="+user+"\n", "chronyc -c -n -m clients activity; ")
 		if strings.Count(service, "\nUser=") != 1 || m.read(socketDropIn) != string(faraman.AgentSocket) {
 			t.Errorf("unexpected service: %s", service)
 		}
-		contains(t, m.read(unitFolder+"faraman-chrony.socket"), "\nListenStream="+chronyClients+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
-		contains(t, m.read("/etc/faraman/agent.json"), `"clients_socket": "`+chronyClients+`"`)
-		contains(t, m.out.String(), chronyClients)
+		contains(t, m.read(unitFolder+"faraman-chrony.socket"), "\nListenStream="+chronySocket+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
+		contains(t, m.read("/etc/faraman/agent.json"), `"clients": true`, `"socket": "`+chronySocket+`"`)
+		contains(t, m.out.String(), chronySocket)
+		if strings.Contains(m.out.String(), "cmdport") {
+			t.Error("the local port is open here")
+		}
 		contains(t, strings.Join(m.commands, "\n"), "systemctl daemon-reload\nsystemctl enable --now faraman-chrony.socket\nrunuser ")
+	}
+
+	m = newMachine(t)
+	m.ChronyClosed = func() bool { return true }
+	m.put("/etc/passwd", "_chrony:x:101:103::/var/lib/chrony:/usr/sbin/nologin\n", 0o644)
+	if err := m.run(invite(t, func(*invitation) {}, "chrony"), "", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	contains(t, m.read("/etc/faraman/agent.json"), `"socket": "`+chronySocket+`"`)
+	contains(t, m.out.String(), "cmdport 0", chronySocket)
+	contains(t, strings.Join(m.commands, "\n"), "systemctl enable --now faraman-chrony.socket")
+	if strings.Contains(m.read("/etc/faraman/agent.json"), "clients") {
+		t.Error("the clients are shown without being asked for")
+	}
+	if got, err := config.LoadAgent(m.moved("/etc/faraman/agent.json")); err != nil || len(got.Runners) != 1 {
+		t.Errorf("unexpected agent: %+v %v", got, err)
 	}
 
 	m = newMachine(t)

@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/netip"
 	"path"
 	"regexp"
@@ -41,6 +40,7 @@ type reader struct {
 	System
 	path  string
 	names map[string]string
+	kept  module.Kept
 }
 
 // New builds the module from its settings.
@@ -69,8 +69,13 @@ func NewFor(s System, raw json.RawMessage) (module.Module, error) {
 			return nil, errors.New("names: the name of a peer cannot be a key")
 		}
 	}
-	return &reader{s, c.Socket, c.Names}, nil
+	return &reader{System: s, path: c.Socket, names: c.Names}, nil
 }
+
+// keep is the time during which an answer of the socket serves again. Its age is
+// shown, and a session that is used only changes every two minutes: that is
+// Rekey-After-Time, in https://www.wireguard.com/papers/wireguard.pdf
+const keep = 2 * time.Minute
 
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9+/]{43}=$`)
 
@@ -109,13 +114,16 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		doc.Status = status
 		doc.Messages = append(doc.Messages, contract.Text{"en": en, "fr": fr})
 	}
-	raw, err := r.Socket(ctx, r.path)
+	raw, at, err := r.kept.Ask(now, keep, func() ([]byte, error) { return r.Socket(ctx, r.path) })
 	if err != nil {
-		say(contract.StatusUnavailable, fmt.Sprintf("WireGuard cannot be read: %s does not answer the agent. See “WireGuard” in the installation guide.", r.path),
-			fmt.Sprintf("WireGuard ne peut pas être lu : %s ne répond pas à l’agent. Voir « WireGuard » dans le guide d’installation.", r.path))
+		en, fr := module.SocketError("WireGuard", r.path, err)
+		say(contract.StatusUnavailable, en, fr)
 		return doc
 	}
-	devices, peers, err := r.parse(string(raw), now)
+	devices, peers, err := r.parse(string(raw), at)
+	if err != nil {
+		r.kept.Forget()
+	}
 	switch {
 	case errors.Is(err, errCut):
 		say(contract.StatusUnavailable, "WireGuard cannot be read: the program wg failed, or is not installed. The log of the services faraman-wireguard@ of this machine says why.",
@@ -123,6 +131,12 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		return doc
 	case err != nil:
 		say(contract.StatusUnsupported, "The answer of the program wg is not recognised.", "La réponse du programme wg n’est pas reconnue.")
+		return doc
+	case len(devices) == 0:
+		// An empty table would say that nobody has an access.
+		r.kept.Forget()
+		say(contract.StatusUnavailable, "WireGuard has no interface on this machine: it is stopped, or it runs in a container or outside the kernel.",
+			"WireGuard n’a pas d’interface sur cette machine : il est arrêté, ou il fonctionne dans un conteneur ou hors du noyau.")
 		return doc
 	}
 	var closed []string
@@ -132,9 +146,11 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		}
 	}
 	if len(closed) > 0 {
+		r.kept.Forget()
 		say(contract.StatusPartial, "These interfaces of WireGuard cannot be read: "+strings.Join(closed, ", ")+".",
 			"Ces interfaces de WireGuard ne peuvent pas être lues : "+strings.Join(closed, ", ")+".")
 	}
+	doc.DataAt = &at
 	doc.Views = []contract.View{peersView(peers, len(devices) > 1), devicesView(devices)}
 	return doc
 }

@@ -1,17 +1,19 @@
 // Package chrony reads the state of the time server chrony on its own machine:
 // whether its clock is right, the sources it follows and, if the administrator
-// opens it, the list of the machines that take their time from it.
+// asks for it, the machines that take their time from it.
 //
 // It asks chronyc, the program of chrony, through the local port that only
 // answers questions. The Unix socket of chrony is deliberately not used: it can
 // also change the clock, and Faraman must never be able to change a service.
+// When this port is closed, or for the list of the clients, which it refuses to
+// give, packaging/faraman-chrony@.service asks a few fixed questions instead.
 package chrony
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"math/bits"
 	"net/netip"
@@ -28,9 +30,10 @@ import (
 )
 
 type settings struct {
-	// ClientsSocket gives the list of clients, see packaging/faraman-chrony.socket.
-	// Without it, the list is not asked for.
-	ClientsSocket string `json:"clients_socket"`
+	// Socket answers in place of the local port, see packaging/faraman-chrony.socket.
+	Socket string `json:"socket"`
+	// Clients shows who takes the time from chrony. Only the socket can tell.
+	Clients bool `json:"clients"`
 }
 
 // System is the machine, which tests and the demonstration imitate.
@@ -44,7 +47,9 @@ type System struct {
 
 type reader struct {
 	System
-	socket string
+	socket  string
+	clients bool
+	kept    module.Kept
 }
 
 // New builds the module from its settings.
@@ -58,11 +63,18 @@ func NewFor(s System, raw json.RawMessage) (module.Module, error) {
 	if err := module.DecodeSettings(raw, &c); err != nil {
 		return nil, err
 	}
-	if c.ClientsSocket != "" && !path.IsAbs(c.ClientsSocket) {
-		return nil, errors.New("clients_socket must be a whole path, which starts with /")
+	if c.Socket != "" && !path.IsAbs(c.Socket) {
+		return nil, errors.New("socket must be a whole path, which starts with /")
 	}
-	return &reader{System: s, socket: c.ClientsSocket}, nil
+	if c.Clients && c.Socket == "" {
+		return nil, errors.New("clients needs the setting socket: see \"chrony\" in the installation guide")
+	}
+	return &reader{System: s, socket: c.Socket, clients: c.Clients}, nil
 }
+
+// keep is the time during which an answer of the socket serves again. Its age is
+// shown, and chrony itself often waits longer between two measures.
+const keep = 5 * time.Minute
 
 // clock is what "chronyc tracking" says.
 type clock struct {
@@ -94,8 +106,10 @@ type client struct {
 	last              time.Time
 }
 
-// Errors of chronyc, which prints them in place of an answer.
 var (
+	errCut = errors.New("the answer was cut short")
+
+	// Errors of chronyc, which prints them in place of an answer.
 	errStopped  = errors.New("chrony does not answer")
 	errRefused  = errors.New("chrony refuses to answer")
 	errNoLog    = errors.New("chrony keeps no list of clients")
@@ -119,16 +133,23 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		doc.Messages = append(doc.Messages, contract.Text{"en": en, "fr": fr})
 	}
 	fail := func(err error) contract.Document {
+		r.kept.Forget()
 		switch {
 		case errors.Is(err, exec.ErrNotFound):
 			say(contract.StatusUnavailable, "The program chronyc is not on this machine: chrony is not installed.",
 				"Le programme chronyc n’est pas sur cette machine : chrony n’est pas installé.")
+		case errors.Is(err, errCut):
+			say(contract.StatusUnavailable, "chrony cannot be read: the program chronyc failed, or took too long. The log of the services faraman-chrony@ of this machine says why.",
+				"chrony ne peut pas être lu : le programme chronyc a échoué, ou a pris trop de temps. Le journal des services faraman-chrony@ de cette machine dit pourquoi.")
+		case errors.Is(err, errStopped) && r.socket != "":
+			say(contract.StatusUnavailable, "chrony does not answer: it is stopped, or the service faraman-chrony@ of this machine is not allowed to ask it.",
+				"chrony ne répond pas : il est arrêté, ou le service faraman-chrony@ de cette machine n’a pas le droit de l’interroger.")
 		case errors.Is(err, errStopped):
-			say(contract.StatusUnavailable, "chrony does not answer: it is stopped, or its setting “cmdport 0” closes its local port.",
-				"chrony ne répond pas : il est arrêté, ou son réglage « cmdport 0 » ferme son port local.")
+			say(contract.StatusUnavailable, "chrony does not answer: it is stopped, or its setting “cmdport 0” closes its local port. In this second case, see “chrony” in the installation guide.",
+				"chrony ne répond pas : il est arrêté, ou son réglage « cmdport 0 » ferme son port local. Dans ce second cas, voir « chrony » dans le guide d’installation.")
 		case errors.Is(err, errRefused):
-			say(contract.StatusUnavailable, "chrony refuses to answer the agent: its settings “cmddeny” or “opencommands” prevent it.",
-				"chrony refuse de répondre à l’agent : ses réglages « cmddeny » ou « opencommands » l’en empêchent.")
+			say(contract.StatusUnavailable, "chrony refuses to answer the agent: its settings “cmddeny” or “opencommands” prevent it. See “chrony” in the installation guide.",
+				"chrony refuse de répondre à l’agent : ses réglages « cmddeny » ou « opencommands » l’en empêchent. Voir « chrony » dans le guide d’installation.")
 		case errors.Is(err, errUnknown):
 			say(contract.StatusUnsupported, "The answer of chronyc is not recognised.", "La réponse de chronyc n’est pas reconnue.")
 		default:
@@ -136,12 +157,30 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		}
 		return doc
 	}
-	if out, _, err := r.Run(ctx, "chronyc", "--version"); err == nil {
+	switch out, _, err := r.Run(ctx, "chronyc", "--version"); {
+	case errors.Is(err, exec.ErrNotFound):
+		return fail(err)
+	case err == nil:
 		if m := version.FindSubmatch(out); m != nil {
 			doc.Service.Version = string(m[1])
 		}
 	}
-	lines, err := r.ask(ctx, "tracking")
+	ask := r.port
+	var given *time.Time
+	if r.socket != "" {
+		raw, at, err := r.kept.Ask(now, keep, func() ([]byte, error) { return r.listen(ctx) })
+		if err != nil {
+			en, fr := module.SocketError("chrony", r.socket, err)
+			say(contract.StatusUnavailable, en, fr)
+			return doc
+		}
+		found, err := split(string(raw))
+		if err != nil {
+			return fail(err)
+		}
+		ask, now, given = found.ask, at, &at
+	}
+	lines, err := ask(ctx, "tracking")
 	if err != nil {
 		return fail(err)
 	}
@@ -150,20 +189,32 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		return fail(err)
 	}
 	// The sources without an address are asked for too: their name is not found.
-	if lines, err = r.ask(ctx, "sources", "-a"); err != nil {
+	if lines, err = ask(ctx, "sources", "-a"); err != nil {
 		return fail(err)
 	}
 	origins, err := parseSources(lines, now)
 	if err != nil {
 		return fail(err)
 	}
-	origins = r.name(ctx, origins)
-	c.follow(origins)
-	doc.Views = []contract.View{clockView(c), sourcesView(origins)}
 	if r.socket == "" {
+		r.name(ctx, origins)
+	} else if lines, err = ask(ctx, "names"); err == nil {
+		copyNames(origins, lines)
+	}
+	origins = places(origins)
+	c.follow(origins)
+	doc.DataAt = given
+	doc.Views = []contract.View{clockView(c), sourcesView(origins)}
+	if !r.clients {
 		return doc
 	}
-	clients, err := r.clients(ctx, now)
+	var clients []client
+	if lines, err = ask(ctx, "clients"); err == nil {
+		clients, err = parseClients(lines, now)
+	}
+	if err != nil && !errors.Is(err, errNoLog) { // that one is a choice of the administrator
+		r.kept.Forget()
+	}
 	switch {
 	case errors.Is(err, errNoLog):
 		say(contract.StatusPartial, "chrony keeps no list of its clients: its setting “noclientlog” turns it off.",
@@ -172,8 +223,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		say(contract.StatusPartial, "The list of the clients of chrony is not recognised, or was cut short.",
 			"La liste des clients de chrony n’est pas reconnue, ou a été coupée.")
 	case err != nil:
-		say(contract.StatusPartial, fmt.Sprintf("The list of the clients of chrony cannot be read: %s does not answer the agent. See “chrony” in the installation guide.", r.socket),
-			fmt.Sprintf("La liste des clients de chrony ne peut pas être lue : %s ne répond pas à l’agent. Voir « chrony » dans le guide d’installation.", r.socket))
+		say(contract.StatusPartial, "chrony did not give the list of its clients.", "chrony n’a pas donné la liste de ses clients.")
 	default:
 		doc.Views = append(doc.Views, clientsView(clients))
 	}
@@ -186,17 +236,80 @@ var version = regexp.MustCompile(`^chronyc \(chrony\) version (\S+)`)
 // Without it, chronyc would try the Unix socket first.
 var local = []string{"-c", "-n", "-h", "127.0.0.1,::1"}
 
-func (r *reader) ask(ctx context.Context, question ...string) ([]string, error) {
+func (r *reader) port(ctx context.Context, question ...string) ([]string, error) {
 	out, _, err := r.Run(ctx, "chronyc", append(slices.Clone(local), question...)...)
 	if err != nil {
 		return nil, err
 	}
-	return answer(out)
+	return answer(string(out))
+}
+
+// PortClosed tells whether chrony works without answering on its local port, for
+// the assistant: only root and the user of chrony can see the difference with a
+// chrony that is stopped.
+func PortClosed(ctx context.Context, s System) bool {
+	r := &reader{System: s}
+	if _, err := r.port(ctx, "tracking"); !errors.Is(err, errStopped) && !errors.Is(err, errRefused) {
+		return false
+	}
+	out, _, err := r.Run(ctx, "chronyc", "-c", "-n", "tracking")
+	if err != nil {
+		return false
+	}
+	lines, err := answer(string(out))
+	return err == nil && len(lines) == 1
+}
+
+// sections are the questions of packaging/faraman-chrony@.service, each one
+// announced by its name between brackets.
+var sections = []string{"tracking", "sources", "names", "clients", "end"}
+
+// said holds the answer to each of them.
+type said map[string]string
+
+// listen reads the socket. The clients are not kept, even in memory, for an
+// administrator who did not ask for them.
+func (r *reader) listen(ctx context.Context) ([]byte, error) {
+	raw, err := r.Socket(ctx, r.socket)
+	if err != nil || r.clients {
+		return raw, err
+	}
+	before, after, _ := bytes.Cut(raw, []byte("[clients]\n"))
+	_, after, ended := bytes.Cut(after, []byte("[end]\n"))
+	if !ended {
+		return before, nil
+	}
+	return slices.Concat(before, []byte("[clients]\n[end]\n"), after), nil
+}
+
+func split(raw string) (said, error) {
+	found, next := said{}, 0
+	for line := range strings.Lines(raw) {
+		switch {
+		case next < len(sections) && line == "["+sections[next]+"]\n":
+			next++
+		case next == 0:
+			return nil, errUnknown
+		default:
+			found[sections[next-1]] += line
+		}
+	}
+	switch {
+	case next < len(sections):
+		return nil, errCut
+	case found["tracking"] == "": // chronyc writes elsewhere that it finds nobody
+		return nil, errStopped
+	}
+	return found, nil
+}
+
+func (s said) ask(_ context.Context, question ...string) ([]string, error) {
+	return answer(s[question[0]])
 }
 
 // answer splits an answer of chronyc into lines, up to its first error.
-func answer(out []byte) (lines []string, err error) {
-	for line := range strings.Lines(strings.ToValidUTF8(string(out), "\uFFFD")) {
+func answer(out string) (lines []string, err error) {
+	for line := range strings.Lines(strings.ToValidUTF8(out, "\uFFFD")) {
 		line = strings.TrimRight(line, "\r\n")
 		if !reply.MatchString(line) {
 			lines = append(lines, line)
@@ -345,7 +458,7 @@ func parseSources(lines []string, now time.Time) ([]origin, error) {
 var askable = regexp.MustCompile(`^(ID#[0-9A-F]{10}|[0-9a-fA-F:.]+)$`)
 
 // name asks for the name of each source, as written in the configuration.
-func (r *reader) name(ctx context.Context, origins []origin) []origin {
+func (r *reader) name(ctx context.Context, origins []origin) {
 	var questions []string
 	var asked []int
 	for i, o := range origins {
@@ -354,20 +467,54 @@ func (r *reader) name(ctx context.Context, origins []origin) []origin {
 		}
 	}
 	if len(asked) == 0 {
-		return origins
+		return
 	}
 	// chronyc stops at the first source that disappeared in the meantime: the
 	// names before it are right.
-	names, _ := r.ask(ctx, append([]string{"-m"}, questions...)...)
-	found := map[string]bool{}
+	names, _ := r.port(ctx, append([]string{"-m"}, questions...)...)
 	for n, i := range asked[:min(len(asked), len(names))] {
 		if o := &origins[i]; names[n] != o.id && names[n] != o.address {
 			o.name = names[n]
-			found[o.name] = found[o.name] || o.address != ""
 		}
 	}
-	// chrony keeps several places for a pool. Those that stay empty mean
-	// nothing when another one has an address, and are otherwise said once.
+}
+
+// copyNames takes the names from a second list of the same sources, in the same
+// order, where names replace addresses. If the lists differ, chrony changed its
+// sources in the meantime, and no name is sure.
+func copyNames(origins []origin, lines []string) {
+	names := make([]string, len(origins))
+	if len(lines) != len(origins) {
+		return
+	}
+	for i, line := range lines {
+		o, f := origins[i], newRow(line, 10)
+		if f.err != nil || kindKeys[f.cells[0]] != o.kind {
+			return
+		}
+		name := f.cells[2]
+		ip, err := netip.ParseAddr(name)
+		switch {
+		case o.kind == "device":
+			names[i] = o.name
+		case err == nil && ip.String() != o.address:
+			return
+		case err != nil && name != o.id && name != "?": // what chronyc prints for want of a name
+			names[i] = name
+		}
+	}
+	for i := range origins {
+		origins[i].name = names[i]
+	}
+}
+
+// places leaves out the empty places that chrony keeps for a pool. They mean
+// nothing when another one has an address, and are otherwise said once.
+func places(origins []origin) []origin {
+	found := map[string]bool{}
+	for _, o := range origins {
+		found[o.name] = found[o.name] || o.name != "" && o.address != ""
+	}
 	return slices.DeleteFunc(origins, func(o origin) bool {
 		if o.state != "unresolved" {
 			return false
@@ -378,21 +525,9 @@ func (r *reader) name(ctx context.Context, origins []origin) []origin {
 	})
 }
 
-// clients reads the 10 fields that chronyc(1) describes: address, requests,
+// parseClients reads the 10 fields that chronyc(1) describes: address, requests,
 // dropped ones, interval, limited interval, age of the last one, then four
 // about commands. A last line that is not about a client marks the end.
-func (r *reader) clients(ctx context.Context, now time.Time) ([]client, error) {
-	raw, err := r.Socket(ctx, r.socket)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := answer(raw)
-	if err != nil {
-		return nil, err
-	}
-	return parseClients(lines, now)
-}
-
 func parseClients(lines []string, now time.Time) ([]client, error) {
 	if len(lines) == 0 || strings.Count(lines[len(lines)-1], ",") != 4 { // that of "activity"
 		return nil, errUnknown

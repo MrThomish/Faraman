@@ -41,6 +41,7 @@ type fake struct {
 	root    string
 	kernel  string
 	answers map[string]string // by command; "!" and a number for a failure
+	said    string            // what the last program complained about
 	spaces  map[string]Space
 	asked   []string
 }
@@ -112,17 +113,17 @@ func (f *fake) module(settings string) *reader {
 			}
 			return Space{}, os.ErrPermission
 		},
-		Run: func(_ context.Context, name string, args ...string) ([]byte, int, error) {
+		Run: func(_ context.Context, name string, args ...string) ([]byte, []byte, int, error) {
 			command := strings.Join(append([]string{name}, args...), " ")
 			f.asked = append(f.asked, name)
 			out, ok := f.answers[command]
 			if !ok {
-				return nil, 0, fmt.Errorf("unexpected command: %s", command)
+				return nil, nil, 0, fmt.Errorf("unexpected command: %s", command)
 			}
 			if code, ok := strings.CutPrefix(out, "!"); ok {
-				return nil, len(code), nil
+				return nil, []byte(f.said), len(code), nil
 			}
-			return []byte(out), 0, nil
+			return []byte(out), []byte(f.said), 0, nil
 		},
 	}, json.RawMessage(settings))
 	if err != nil {
@@ -301,6 +302,81 @@ func TestUnknown(t *testing.T) {
 	}
 }
 
+// apt and dnf work without what they cannot read, and then forget updates.
+func TestClosedSettings(t *testing.T) {
+	const denied = " (13: Permission denied)\n"
+	const none = "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n"
+	unread := "W: Unable to read /etc/apt/sources.list.d/lab.sources - open" + denied
+	for name, c := range map[string]struct{ out, said, says string }{
+		"a repository": {none, unread, "read /etc/apt/sources.list.d/lab.sources, so"},
+		"a folder":     {none, "W: Unable to read /etc/apt/sources.list.d/ - opendir" + denied, "read /etc/apt/sources.list.d/, so"},
+		"everything": {none, "W: Unable to read /etc/apt/apt.conf.d/ - DirectoryExists" + denied + "W: Unable to read /etc/apt/sources.list - RealFileExists" + denied,
+			"read /etc/apt/apt.conf.d/, /etc/apt/sources.list, so"},
+		"a list": {"!", "E: Could not open file /var/lib/apt/lists/x_Packages.lz4 - open" + denied + "E: Problem opening /var/lib/apt/lists/x_Packages.lz4\n",
+			"read /var/lib/apt/lists/x_Packages.lz4, so"},
+		"the date of a list":     {"!", "E: can not open /var/lib/apt/lists/x_InRelease - fopen" + denied, "read /var/lib/apt/lists/x_InRelease, so"},
+		"the installed packages": {"!", "E: flAbsPath on /var/lib/dpkg/status failed - realpath" + denied, "read /var/lib/dpkg/status, so"},
+		"many":                   {none, strings.Repeat(unread, 2) + strings.ReplaceAll("W: Unable to read /1 - open|W: Unable to read /2 - open|W: Unable to read /3 - open|W: Unable to read /4 - open|W: Unable to read /5 - open|W: Unable to read /6 - open|", "|", denied), "/3, /4 and 2 others, so"},
+	} {
+		f := debian(t)
+		f.answers[simulate], f.said = c.out, c.said
+		if c.out == "!" {
+			f.answers[simulate] = "!x"
+		}
+		d := f.read(nothing)
+		if d.Status != contract.StatusPartial || slices.Contains(views(d), "updates") || cell(t, d, "machine", 0, "updates") != "" || !strings.Contains(fmt.Sprint(d.Messages), c.says) {
+			t.Errorf("%s: %s %v", name, d.Status, d.Messages)
+		}
+	}
+
+	// Root gets this warning too, and the same updates.
+	f := debian(t)
+	f.said = "W: Target Packages (main/binary-amd64/Packages) is configured multiple times in /etc/apt/sources.list:1 and /etc/apt/sources.list.d/twice.sources:1\n"
+	if d := f.read(nothing); d.Status != contract.StatusOK || cell(t, d, "machine", 0, "updates") != "5, of which 5 for security" {
+		t.Errorf("a harmless warning hides the updates: %v", d.Messages)
+	}
+}
+
+// Of these, neither apt nor dnf 4 says anything.
+func TestClosedWithoutAWord(t *testing.T) {
+	if os.Getuid() <= 0 { // -1 on Windows, where a mode closes nothing
+		t.Skip("nothing can be closed to this user")
+	}
+	alma := func(t *testing.T) *fake {
+		f := rpmSystem(t, "almalinux\nID_LIKE=\"rhel centos fedora\"", "10", "AlmaLinux", false)
+		f.put("etc/yum.repos.d/almalinux-baseos.repo", "", now)
+		return f
+	}
+	for path, machine := range map[string]func(*testing.T) *fake{
+		"/var/lib/apt/lists": debian, "/var/lib/apt": debian,
+		"/etc/yum.repos.d/almalinux-baseos.repo": alma, "/etc/yum.repos.d": alma, "/var/cache/dnf": alma, "/var/cache/dnf/baseos-1": alma,
+	} {
+		f := machine(t)
+		m, full := f.module(nothing), filepath.Join(f.root, path)
+		if d := check(t, m.Read(t.Context())); d.Status != contract.StatusOK {
+			t.Fatalf("%s: %v", path, d.Messages)
+		}
+		info, err := os.Stat(full)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(full, 0); err != nil {
+			t.Fatal(err)
+		}
+		d := check(t, m.Read(t.Context()))
+		if err := os.Chmod(full, info.Mode()); err != nil {
+			t.Fatal(err)
+		}
+		if d.Status != contract.StatusPartial || cell(t, d, "machine", 0, "updates") != "" || !strings.Contains(fmt.Sprint(d.Messages), "read "+path+", so") {
+			t.Errorf("%s: %s %v", path, d.Status, d.Messages)
+		}
+		// Opened again, the next reading counts at once.
+		if d := check(t, m.Read(t.Context())); d.Status != contract.StatusOK {
+			t.Errorf("%s: still %v", path, d.Messages)
+		}
+	}
+}
+
 func TestRestart(t *testing.T) {
 	for _, c := range []struct {
 		running   string
@@ -335,6 +411,33 @@ func TestRestart(t *testing.T) {
 			t.Errorf("%s with %v: %q instead of %q", c.running, c.installed, got, c.want)
 		}
 	}
+}
+
+// Only root enters /boot on a hardened machine: the packages say the same.
+func TestRestartFromPackages(t *testing.T) {
+	f := &fake{t: t, root: t.TempDir()}
+	list := func(name, kernel string) {
+		f.put("var/lib/dpkg/info/"+name+".list", "/.\n/boot\n/boot/System.map-"+kernel+"\n/boot/vmlinuz-"+kernel+"\n/usr/lib/modules/"+kernel+"\n", now)
+	}
+	want := func(running, state string) {
+		t.Helper()
+		if got := f.module(nothing).restart(running); got != state {
+			t.Errorf("%s: %q instead of %q", running, got, state)
+		}
+	}
+	want("6.12.57+deb13-amd64", "")
+	list("linux-image-6.12.57+deb13-amd64", "6.12.57+deb13-amd64")
+	want("6.12.57+deb13-amd64", "no")
+	want("6.12.48+deb13-amd64", "")
+	// Removed, not purged: the kernel is no longer there.
+	f.put("var/lib/dpkg/info/linux-image-6.12.63+deb13-amd64.list", "/etc\n/etc/kernel\n", now)
+	want("6.12.57+deb13-amd64", "no")
+	list("linux-image-6.12.73+deb13-amd64", "6.12.73+deb13-amd64")
+	want("6.12.57+deb13-amd64", "kernel")
+	list("proxmox-kernel-6.14.11-4-pve-signed", "6.14.11-4-pve")
+	want("6.14.11-4-pve", "no")
+	list("proxmox-kernel-6.17.2-1-pve-signed", "6.17.2-1-pve")
+	want("6.14.11-4-pve", "kernel")
 }
 
 func TestCompareVersions(t *testing.T) {
@@ -373,6 +476,7 @@ func TestDisks(t *testing.T) {
 		"39 38 0:61 / /covered rw - tmpfs tmpfs rw",
 		"40 29 254:0 /containers/hosts /etc/hosts rw - ext4 /dev/vdf rw",
 		"41 29 0:25 /systemd/inaccessible/dir /home ro - tmpfs tmpfs rw",
+		"42 29 253:33 / /boot/efi rw - vfat /dev/vda15 rw",
 		"cut",
 	}, "\n"), now)
 	f.spaces["/srv/my files"] = Space{Size: 10, Free: 10, Available: 10, Device: "253:16", Folder: true}
@@ -384,12 +488,22 @@ func TestDisks(t *testing.T) {
 	for _, r := range v.Rows {
 		got = append(got, r[0]+" "+r[1])
 	}
-	if strings.Join(got, ", ") != "/ 64, /data 67, /srv/my files 0" {
+	if strings.Join(got, ", ") != "/ 64, /boot/efi , /data 67, /secret/disk , /srv/my files 0" {
 		t.Errorf("unexpected disks: %v", got)
 	}
-	if says := fmt.Sprint(d.Messages); d.Status != contract.StatusPartial || !strings.Contains(says, "reach /secret/disk,") || !strings.Contains(says, "hides /home") || strings.Contains(says, "covered") {
+	f.expect(d, map[string]string{"disks/1/free": "", "disks/1/size": "", "disks/1/type": "vfat", "disks/3/free": "", "disks/3/size": ""})
+	if says := fmt.Sprint(d.Messages); d.Status != contract.StatusPartial || !strings.Contains(says, "reach /secret/disk,") || !strings.Contains(says, "hides /home") || strings.Contains(says, "covered") || strings.Contains(says, "/boot") {
 		t.Errorf("unexpected messages: %v", says)
 	}
+
+	// The partition that starts the machine is often closed on purpose.
+	f = debian(t)
+	f.put("proc/self/mountinfo", "29 1 253:0 / / rw shared:1 - ext4 /dev/vda1 rw\n42 29 253:15 / /boot/efi rw - vfat /dev/vda15 rw\n", now)
+	d = f.read(nothing)
+	if d.Status != contract.StatusOK || len(d.Messages) != 0 {
+		t.Errorf("a closed /boot is a problem: %v", d.Messages)
+	}
+	f.expect(d, map[string]string{"disks/1/folder": "/boot/efi", "disks/1/used": "", "disks/1/size": ""})
 }
 
 // certified makes a certificate, and the key that goes with it.
@@ -522,7 +636,7 @@ func TestCountIsKept(t *testing.T) {
 
 // A slow machine shows the rest at once, and the updates later.
 func TestSlowCount(t *testing.T) {
-	var u updates
+	u := updates{patience: countPatience}
 	free := make(chan struct{})
 	read := func(context.Context) count { <-free; return count{held: 7} }
 	ctx, cancel := context.WithCancel(t.Context())
@@ -545,6 +659,29 @@ func TestSlowCount(t *testing.T) {
 	}
 }
 
+// A check waits for the count: nobody would read its second answer.
+func TestPrepare(t *testing.T) {
+	m := debian(t).module(nothing)
+	run := m.Run
+	m.Run = func(ctx context.Context, name string, args ...string) ([]byte, []byte, int, error) {
+		if name == "apt-get" {
+			time.Sleep(50 * time.Millisecond)
+		}
+		return run(ctx, name, args...)
+	}
+	m.updates.patience = time.Millisecond
+	if d := check(t, m.Read(t.Context())); d.Status != contract.StatusPartial || !strings.Contains(fmt.Sprint(d.Messages), "being counted") {
+		t.Errorf("the first reading waits: %s %v", d.Status, d.Messages)
+	}
+	m.Prepare(t.Context())
+	if d := check(t, m.Read(t.Context())); d.Status != contract.StatusOK {
+		t.Errorf("%s %v", d.Status, d.Messages)
+	}
+	if m.updates.patience != countPatience {
+		t.Error("the next readings would wait as well")
+	}
+}
+
 func FuzzAnswers(f *testing.F) {
 	for _, name := range []string{"apt-debian-13.txt", "apt-ubuntu-24.04.txt", "dnf-fedora-45-upgrades.txt", "failed-257.txt", "os-release-debian-13"} {
 		b, err := os.ReadFile(filepath.Join("testdata", name))
@@ -556,14 +693,15 @@ func FuzzAnswers(f *testing.F) {
 	f.Add([]byte(`31 29 253:16 / /srv/my\040files rw - xfs /dev/vdb rw`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		c := parseApt(b)
+		aptClosed(b)
 		for _, m := range parseMounts(b) {
 			splitKernel(m.path)
 			compareVersions(m.path, m.root)
 		}
 		_, _ = parseRPM(b)
 		answers := map[string]string{manager: "Version=1\n", failed: string(b), simulate: string(b)}
-		m := &reader{System: System{Root: t.TempDir(), Run: func(_ context.Context, name string, args ...string) ([]byte, int, error) {
-			return []byte(answers[strings.Join(append([]string{name}, args...), " ")]), 0, nil
+		m := &reader{System: System{Root: t.TempDir(), Run: func(_ context.Context, name string, args ...string) ([]byte, []byte, int, error) {
+			return []byte(answers[strings.Join(append([]string{name}, args...), " ")]), nil, 0, nil
 		}}}
 		var about machine
 		_ = m.systemd(t.Context(), &about)

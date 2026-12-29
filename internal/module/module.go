@@ -17,6 +17,22 @@ type Module interface {
 	Read(ctx context.Context) contract.Document
 }
 
+// Preparer is a module that works in the background when its answer is long to
+// find. Prepare waits for the end of this work.
+type Preparer interface {
+	Prepare(ctx context.Context)
+}
+
+// Prepare waits for the modules that work in the background. Somebody who
+// checks a configuration wants the whole answer, not the first one.
+func Prepare(ctx context.Context, runners []*Runner) {
+	for _, r := range runners {
+		if p, ok := r.Module.(Preparer); ok {
+			p.Prepare(ctx)
+		}
+	}
+}
+
 // Factory builds a module from its settings. It must reject unknown settings.
 type Factory func(settings json.RawMessage) (Module, error)
 

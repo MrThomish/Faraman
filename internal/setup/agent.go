@@ -40,7 +40,7 @@ const (
 	linuxDropIn   = "/etc/systemd/system/faraman-agent.service.d/linux.conf"
 	socketDropIn  = "/etc/systemd/system/faraman-agent.service.d/socket.conf"
 	unitFolder    = "/etc/systemd/system/"
-	chronyClients = "/run/faraman-chrony.sock"    // as in packaging/faraman-chrony.socket
+	chronySocket  = "/run/faraman-chrony.sock"    // as in packaging/faraman-chrony.socket
 	wgPeers       = "/run/faraman-wireguard.sock" // as in packaging/faraman-wireguard.socket
 )
 
@@ -137,7 +137,7 @@ func (s *Setup) agent(from string) error {
 	for _, u := range r.units {
 		switch u.name {
 		case "faraman-chrony":
-			s.say("So that it can read the clients of chrony, and only them, systemd opens %s to the group faraman. chrony is neither changed nor restarted.", chronyClients)
+			s.say("So that it can read the state of chrony, but never change its clock, systemd opens %s to the group faraman. chrony is neither changed nor restarted.", chronySocket)
 		case "faraman-wireguard":
 			s.say("So that it can read the peers of WireGuard, but no private key, systemd opens %s to the group faraman. WireGuard is neither changed nor restarted.", wgPeers)
 		}
@@ -181,8 +181,12 @@ func (s *Setup) agent(from string) error {
 		return err
 	}
 	s.title("What remains to do")
-	s.say("1. Open the TCP port %d of this machine to the interface only.", i.Port)
-	s.say("2. Look at Faraman: this machine appears there within a minute.")
+	if loopback(i.Host) {
+		s.say("Look at Faraman: this machine appears there within a minute.")
+	} else {
+		s.say("1. Open the TCP port %d of this machine to the interface only.", i.Port)
+		s.say("2. Look at Faraman: this machine appears there within a minute.")
+	}
 	return s.forget(from)
 }
 
@@ -301,13 +305,20 @@ func (s *Setup) chrony(r *reading) error {
 	}
 	settings := map[string]any{}
 	if clients {
+		settings["clients"] = true
+	}
+	closed := s.ChronyClosed != nil && s.ChronyClosed()
+	if closed {
+		s.say("chrony does not answer on its local port here, for example because of its setting \"cmdport 0\". systemd will ask it for the agent.")
+	}
+	if clients || closed {
 		user, err := s.chronyUser()
 		if err != nil {
 			return err
 		}
 		service := bytes.Replace(faraman.ChronyService, []byte("\nUser=_chrony\n"), []byte("\nUser="+user+"\n"), 1)
 		r.units = append(r.units, unit{"faraman-chrony", faraman.ChronySocket, service})
-		settings["clients_socket"] = chronyClients
+		settings["socket"] = chronySocket
 	}
 	r.modules = append(r.modules, agentModule{r.freeModule("time"), "chrony", settings})
 	return nil
@@ -429,15 +440,28 @@ var groupOf = func(info fs.FileInfo) string {
 // listens on all of them.
 func listen(i *invitation) string {
 	port := strconv.Itoa(i.Port)
-	if ip := net.ParseIP(i.Host); ip != nil {
-		own, _ := net.InterfaceAddrs()
-		for _, a := range own {
-			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
-				return net.JoinHostPort(i.Host, port)
-			}
-		}
+	if own(i.Host) {
+		return net.JoinHostPort(i.Host, port)
 	}
 	return ":" + port
+}
+
+// own tells whether an address is one of this machine.
+func own(host string) bool {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	all, _ := net.InterfaceAddrs()
+	return slices.ContainsFunc(all, func(a net.Addr) bool {
+		n, ok := a.(*net.IPNet)
+		return ok && n.IP.Equal(ip)
+	})
+}
+
+// loopback tells whether an address never leaves the machine.
+func loopback(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
 }
 
 func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {

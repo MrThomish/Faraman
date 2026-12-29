@@ -27,6 +27,8 @@ type Setup struct {
 	Authority string
 	// Admin creates the first administrator, given the configuration file.
 	Admin func(config string) error
+	// ChronyClosed tells that chrony works, but not on its local port.
+	ChronyClosed func() bool
 	// System runs a command of the system and shows what it says.
 	System func(name string, args ...string) error
 	// Program is the path of Faraman itself.
