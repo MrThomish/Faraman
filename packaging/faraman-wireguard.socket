@@ -1,0 +1,16 @@
+# Gives the agent the peers of WireGuard, see "WireGuard" in the installation
+# guide. The right that reads them can also change the network, and gives the
+# private key: the agent gets this socket instead.
+[Unit]
+Description=Peers of WireGuard, for the Faraman agent
+Documentation=https://github.com/MrThomish/faraman
+
+[Socket]
+ListenStream=/run/faraman-wireguard.sock
+SocketGroup=faraman
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

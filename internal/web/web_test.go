@@ -188,8 +188,8 @@ func TestVersionOfTheAgents(t *testing.T) {
 	} {
 		body := situation(name)
 		s.has(body, text, "Les 4 sources répondent.") // the data itself is right
-		// One of them gives two services: Linux, and chrony on the same machine.
-		if n := strings.Count(body, "Données à jour"); n != 5 {
+		// Two of them give two services: OpenVPN and WireGuard, Linux and chrony.
+		if n := strings.Count(body, "Données à jour"); n != 6 {
 			t.Errorf("%s: %d services with data up to date", name, n)
 		}
 	}

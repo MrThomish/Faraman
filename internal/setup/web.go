@@ -223,7 +223,7 @@ func (s *Setup) timezone() string {
 // services asks what to read, one machine after the other.
 func (s *Setup) services(c *webFile) error {
 	s.title("Services to read")
-	s.say("Kea, OpenVPN, chrony and the state of Linux are read by an agent, on the machine itself. Proxmox VE needs none.")
+	s.say("Kea, OpenVPN, WireGuard, chrony and the state of Linux are read by an agent, on the machine itself. Proxmox VE needs none.")
 	var labels []string
 	for _, k := range kinds {
 		labels = append(labels, k.label)

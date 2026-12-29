@@ -7,7 +7,7 @@
 | `cmd/faraman` | Command line |
 | `internal/contract` | Document exchanged between modules and interface, and its checks |
 | `internal/module` | What a module is, and how it is isolated |
-| `internal/module/chrony`, `internal/module/kea`, `internal/module/linux`, `internal/module/openvpn`, `internal/module/proxmox` | The modules, which share `internal/module/view` |
+| `internal/module/chrony`, `internal/module/kea`, `internal/module/linux`, `internal/module/openvpn`, `internal/module/proxmox`, `internal/module/wireguard` | The modules, which share `internal/module/view` |
 | `internal/modules` | List of the modules built in |
 | `internal/agent` | Serves the documents of the modules |
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
@@ -39,7 +39,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
 - **An assistant, not a second way to install.** `faraman setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
 - **The interface alone in the image.** It only needs the network and three folders. An agent needs the files of a service and the groups of its machine, which a container would have to be given one by one: it would be longer to install, and no better kept apart than by systemd. The image starts from nothing and adds the program and the public authorities, so it has no system to update.
-- **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service. For chrony and the state of a Linux machine, files do not say everything: see [below](#reading-chrony).
+- **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service. For WireGuard, chrony and the state of a Linux machine, files do not say everything: see [below](#reading-wireguard).
 
 ## Accounts and rights
 
@@ -72,6 +72,17 @@ Files do not say whether Kea is running. A quiet network and a stopped server lo
 ## Reading OpenVPN
 
 OpenVPN rewrites its status file in place. The module reads it until two readings are identical, and checks that the end marker is there. When the file is no longer updated, the document says so.
+
+## Reading WireGuard
+
+WireGuard writes no file about its sessions, and the kernel answers [the same right](https://github.com/torvalds/linux/blob/v6.12/drivers/net/wireguard/netlink.c), `CAP_NET_ADMIN`, for reading and for changing. Its answer holds the private key. An agent with this right could change the addresses, the routes and the firewall of the machine, so it does not get it:
+
+- **A service that only answers.** systemd listens on a socket reserved to the group `faraman`, and starts for each connection `packaging/faraman-wireguard@.service`. It runs `wg show` with fixed arguments, as a user that exists only during the answer, with this single right. Nothing sent to the socket is read.
+- **No question about a private key.** [`wg show all dump`](https://git.zx2c4.com/wireguard-tools/about/src/man/wg.8) would give everything at once, with the private and the preshared keys. The service asks for each other thing apart, so that no key has to be taken out of an answer afterwards. A test refuses any other question.
+- **Session, not connection.** WireGuard has no connected state. Without a new handshake, a key is refused [after 180 seconds](https://www.wireguard.com/papers/wireguard.pdf): the module calls a session open until then.
+- **An interface that cannot be read is named.** The service first asks for the list of the interfaces. If one of them is missing from the other answers, the document is `partial` and says which.
+- **Two ways to write the endpoints.** The versions of `wg` up to 1.0.20210914 name an interface once, the later ones before each peer. Both are read.
+- **Names.** WireGuard has none. The administrator can give them in the configuration of the agent. The file `/etc/wireguard/*.conf`, where some write them as comments, is not read: it holds the private key.
 
 ## Reading chrony
 

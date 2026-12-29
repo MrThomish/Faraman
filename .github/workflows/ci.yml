@@ -43,6 +43,7 @@ jobs:
           go test ./internal/module/linux -run '^$' -fuzz '^FuzzAnswers$' -fuzztime 20s -fuzzminimizetime 5x
           go test ./internal/module/openvpn -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s -fuzzminimizetime 5x
           go test ./internal/module/proxmox -run '^$' -fuzz '^FuzzResources$' -fuzztime 20s -fuzzminimizetime 5x
+          go test ./internal/module/wireguard -run '^$' -fuzz '^FuzzAnswers$' -fuzztime 20s -fuzzminimizetime 5x
 
   windows:
     # The demonstration must also start on a Windows computer.

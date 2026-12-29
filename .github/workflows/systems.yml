@@ -12,6 +12,8 @@ on:
       - internal/module/command.go
       - internal/module/chrony/**
       - internal/module/linux/**
+      - internal/module/socket.go
+      - internal/module/wireguard/**
       - scripts/build-*.sh
       - scripts/machine.py
       - scripts/systemd-test.sh

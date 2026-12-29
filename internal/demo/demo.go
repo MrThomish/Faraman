@@ -133,7 +133,7 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		return s.listen()
 	}
 	// reader starts an agent whose module reads the made-up files.
-	reader := func(id string, all []string, kind string, settings map[string]string) error {
+	reader := func(id string, all []string, kind string, settings map[string]string, others ...*module.Runner) error {
 		raw, err := json.Marshal(settings)
 		if err != nil {
 			return err
@@ -142,16 +142,20 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		if err != nil {
 			return err
 		}
-		return start(id, all, runners)
+		return start(id, all, append(runners, others...))
 	}
 	if err := reader("dhcp", []string{ok, down, unknown, otherAgent, oldAgent}, "kea-dhcp4", map[string]string{
 		"config_file": filepath.Join(d.dir, "kea-dhcp4.conf"), "lease_file": filepath.Join(d.dir, "kea-leases4.csv"),
 	}); err != nil {
 		return err
 	}
+	tunnels, err := d.wireguard()
+	if err != nil {
+		return err
+	}
 	if err := reader("vpn", []string{ok, down, stopped, unknown}, "openvpn", map[string]string{
 		"status_file": filepath.Join(d.dir, "status.log"),
-	}); err != nil {
+	}, tunnels); err != nil {
 		return err
 	}
 

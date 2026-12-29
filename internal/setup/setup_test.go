@@ -507,12 +507,12 @@ func TestChrony(t *testing.T) {
 		if err := m.run(invite(t, func(*invitation) {}, "chrony"), "y", "", "", ""); err != nil {
 			t.Fatalf("%v\n%s", err, m.out)
 		}
-		service := m.read(chronyService)
+		service := m.read(unitFolder + "faraman-chrony@.service")
 		contains(t, service, "\nUser="+user+"\n", "chronyc -c -n -m clients activity\n")
 		if strings.Count(service, "\nUser=") != 1 || m.read(socketDropIn) != string(faraman.AgentSocket) {
 			t.Errorf("unexpected service: %s", service)
 		}
-		contains(t, m.read(chronySocket), "\nListenStream="+chronyClients+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
+		contains(t, m.read(unitFolder+"faraman-chrony.socket"), "\nListenStream="+chronyClients+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
 		contains(t, m.read("/etc/faraman/agent.json"), `"clients_socket": "`+chronyClients+`"`)
 		contains(t, m.out.String(), chronyClients)
 		contains(t, strings.Join(m.commands, "\n"), "systemctl daemon-reload\nsystemctl enable --now faraman-chrony.socket\nrunuser ")
@@ -526,6 +526,29 @@ func TestChrony(t *testing.T) {
 	if len(m.commands) != 0 {
 		t.Errorf("commands were run: %v", m.commands)
 	}
+}
+
+func TestWireGuard(t *testing.T) {
+	m := newMachine(t)
+	file := invite(t, func(*invitation) {}, "chrony", "wireguard")
+	m.put("/etc/passwd", "_chrony:x:101:103::/var/lib/chrony:/usr/sbin/nologin\n", 0o644)
+	if err := m.run(file, "y", "", "", ""); err == nil || !strings.Contains(err.Error(), "wireguard-tools") || len(m.commands) != 0 {
+		t.Errorf("WireGuard is accepted without its program: %v %v", err, m.commands)
+	}
+	m.put("/usr/bin/wg", "", 0o755)
+	if err := m.run(file, "y", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	got, err := config.LoadAgent(m.moved("/etc/faraman/agent.json"))
+	if err != nil || len(got.Runners) != 2 || got.Runners[1].Type != "wireguard" || got.Runners[1].ID != "wireguard" {
+		t.Errorf("unexpected agent: %+v %v", got, err)
+	}
+	contains(t, m.read(unitFolder+"faraman-wireguard.socket"), "\nListenStream="+wgPeers+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
+	if m.read(unitFolder+"faraman-wireguard@.service") != string(faraman.WireGuardService) || m.read(socketDropIn) != string(faraman.AgentSocket) {
+		t.Error("the files of WireGuard are not those of the package")
+	}
+	contains(t, m.out.String(), wgPeers)
+	contains(t, strings.Join(m.commands, "\n"), "systemctl enable --now faraman-chrony.socket\nsystemctl enable --now faraman-wireguard.socket\nrunuser ")
 }
 
 func TestWrongInvitation(t *testing.T) {

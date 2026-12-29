@@ -5,6 +5,8 @@ machine.py < ANSWER
     missing.
 machine.py ask-time ADDRESS
     asks a server for the time, as its clients do.
+machine.py read-socket PATH
+    prints what a Unix socket says.
 """
 import json
 import socket
@@ -23,6 +25,14 @@ if sys.argv[1:2] == ["ask-time"]:
             except OSError:
                 time.sleep(1)  # chrony is starting
     sys.exit("chrony does not give the time")
+
+if sys.argv[1:2] == ["read-socket"]:
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(10)
+        s.connect(sys.argv[2])
+        while part := s.recv(65536):
+            sys.stdout.write(part.decode())
+    sys.exit()
 
 documents = {d["module"]: d for d in json.load(sys.stdin)["documents"]}
 
@@ -45,7 +55,7 @@ def show(facts):
     print(", ".join("%s: %s" % (name, value or "?") for name, value in facts.items()))
 
 
-linux, chrony = views("linux"), views("chrony")
+linux, chrony, wireguard = views("linux"), views("chrony"), views("wireguard")
 machine = linux["machine"][0]
 show(machine)
 for view in ("updates", "services", "disks", "certificates"):
@@ -54,6 +64,8 @@ print("chrony %s" % documents["chrony"]["service"].get("version", "?"))
 show(chrony["clock"][0])
 for view in ("sources", "clients"):
     print("%s: %d, for example %s" % (view, len(chrony[view]), chrony[view][:1]))
+for peer in wireguard["peers"] + wireguard["interfaces"]:
+    show(peer)
 
 wrong = [name for name in ("name", "system", "kernel", "started", "services", "updates", "lists") if not machine[name]]
 if not any(s["name"] == "made-up-failure.service" for s in linux["services"]):
@@ -70,5 +82,10 @@ if not chrony["clock"][0]["state"] or not documents["chrony"]["service"].get("ve
     wrong.append("the clock")
 if not any(c["address"] == "192.0.2.50" and c["last"] for c in chrony["clients"]):
     wrong.append("the client of chrony")
+if [(p["tunnel-ip"], p["state"], p["real-ip"]) for p in wireguard["peers"]] != [
+    ("198.18.220.2", "Session open", "192.0.2.50"), ("198.18.220.3", "Never seen", "")] or wireguard["peers"][0]["received"] == "0":
+    wrong.append("the peers of WireGuard")
+if [(i["name"], i["peers"], i["open"], i["port"]) for i in wireguard["interfaces"]] != [("wg0", "2", "1", "51820")]:
+    wrong.append("the interface of WireGuard")
 if wrong:
     sys.exit("missing or wrong: " + ", ".join(wrong))

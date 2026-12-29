@@ -10,6 +10,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
 | Linux machines module | Tried on four new systems in containers, and checked on the supported ones by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#state-of-linux-machines) |
 | chrony module | Tried with four versions of chrony in containers, and checked on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#chrony) |
+| WireGuard module | Tried with three versions of its tools in containers, and with the WireGuard of the kernel on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#wireguard) |
 | Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. Blocking, resets, open sessions and lost access by e-mail are tested with made-up accounts only |
 | Packages | Tested on the supported systems with made-up clients. The change from 0.1.0 to the Debian package, then the update to 0.3.0, were done on one real installation, for the interface and both agents. Going back, and the `.rpm`, were not |
 | Assistant, `faraman setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
@@ -25,7 +26,8 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [x] Add a module for the state of Linux machines: updates, restart, services, disks, certificates.
 - [x] Add a module for chrony, the time server.
-- [ ] Try the modules for Linux machines and chrony on a real installation.
+- [x] Add a module for WireGuard.
+- [ ] Try the modules for Linux machines, chrony and WireGuard on a real installation.
 - [ ] Add what an administration machine needs: file integrity reports, Ansible runs, backups. Its content is still to be defined.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
 - [ ] Publish a program for 64-bit ARM too, for example for a Raspberry Pi, as a second file of each version.
@@ -56,8 +58,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   - Nextcloud, with the token made for monitoring;
   - Proxmox Backup Server, with the role `DatastoreAudit`;
   - Traefik, through its API;
-  - dnsmasq, for its DHCP leases;
-  - WireGuard, whose command also shows the private key: the agent must leave it out.
+  - dnsmasq, for its DHCP leases.
 - History of the data. It would reveal the habits of the people on the network, so it needs its own study.
 - SNMP and syslog sources.
 - Signed packages in a repository, so that `apt upgrade` also updates Faraman. It then needs a contact address in `packaging/deb/control`, where it is a GitHub address that receives nothing. The same for `dnf` is not planned.

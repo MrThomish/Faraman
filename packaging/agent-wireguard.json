@@ -1,0 +1,22 @@
+// Configuration of an agent beside WireGuard: /etc/faraman/agent.json
+{
+  "name": "wireguard",
+  "listen": "192.0.2.50:9443",
+  "tls": {
+    "ca": "/etc/faraman/ca.crt",
+    "cert": "/etc/faraman/wireguard.crt",
+    "key": "/etc/faraman/wireguard.key"
+  },
+  "modules": [
+    {
+      "id": "wireguard",
+      "type": "wireguard",
+      "settings": {
+        // WireGuard only knows the public keys: the names are yours
+        "names": {
+          // "public key of the peer": "laptop-alice"
+        }
+      }
+    }
+  ]
+}

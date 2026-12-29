@@ -21,6 +21,8 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 
 `chrony/testdata` holds what `chronyc` answered on a network made for the tests, with a made-up server, clients and faults: one file for each version from 4.5 to 4.9, then a pool, names that do not exist, a clock connected to the machine, a server that gives the time of its own clock, a list of clients turned off and a closed port, all with 4.6.1.
 
+`wireguard/testdata` holds the answers of the service `faraman-wireguard@`, with three versions of `wg` and tunnels made for the tests: one peer with a session, one never seen, one with a network behind it, and an interface without peer. These tunnels ran outside the kernel, with `wireguard-go`, which does not tell its port. All the keys were made for this, and none is private.
+
 `proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. So were the answers about containers, clusters and minor versions in `proxmox_test.go`. Replace them with recorded answers, without real names, once some are available.
 
 To support a new version, produce the same files with it and add its number to the tests.
@@ -58,13 +60,19 @@ In December 2026, the module was tried by hand with chrony 4.5 on Ubuntu 24.04, 
 
 In these containers chrony did not steer the clock, which is that of the host. Not tried: a real installation, a real clock connected to the machine, a source that chrony calls wrong or too variable, clients that use NTS or IPv6.
 
+## WireGuard
+
+`scripts/systemd-test.sh` opens a tunnel between a made-up device and the WireGuard of the kernel, on each system below. The agent must then show the session, the real address, a peer never seen and the port. The script also checks that neither the socket nor the agent gives the private key or the preshared one, and that the user `faraman` cannot read WireGuard by itself.
+
+Not tried: a real installation, several interfaces of the kernel, a peer over IPv6, thousands of peers.
+
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea, a real OpenVPN server and a real chrony from the packages of the system, and made-up clients. The agent must then return the lease, the VPN session, the client of chrony and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
+The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea, a real OpenVPN server, a real WireGuard and a real chrony from the packages of the system, and made-up clients. The agent must then return the lease, both VPN sessions, the client of chrony and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
 
 | | Ubuntu 24.04 and 26.04 | Debian 13, AlmaLinux 10 | Debian 12, AlmaLinux 9, Fedora 45 |
 | --- | --- | --- | --- |
-| When | At each change | When the guide, the assistant, the service files, the reading of Linux machines or chrony, or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
+| When | At each change | When the guide, the assistant, the service files, the reading of Linux machines, chrony or WireGuard, or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
 | Where | The machine that GitHub Actions provides | A virtual machine made from the official image of the system | A container started with systemd |
 | Installation | 26.04: with the package. 24.04: by hand, then the change to the package | With the package | Fedora: with the package. The others: by hand, then the change to the package |
 | Configuration | With the assistant after a package, by hand otherwise | With the assistant | The same as for Ubuntu |
