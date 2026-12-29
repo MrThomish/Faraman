@@ -58,21 +58,33 @@ func SocketError(service, path string, err error) (en, fr string) {
 type Kept struct {
 	answer []byte
 	at     time.Time
+	// doubt is how long an answer that shows a problem serves, and before is
+	// the same for the answer that came before it.
+	doubt, before time.Duration
 }
+
+// soon is shorter than the time between two readings: a problem is first
+// checked at the next one.
+const soon = 20 * time.Second
 
 // Ask gives an answer that is younger than keep, and when it was given. Runner
 // never reads a module twice at the same time, so nothing is locked.
 func (k *Kept) Ask(now time.Time, keep time.Duration, ask func() ([]byte, error)) (answer []byte, at time.Time, err error) {
+	if k.doubt > 0 {
+		keep = min(keep, k.doubt)
+	}
 	if age := now.Sub(k.at); !k.at.IsZero() && age >= 0 && age < keep {
 		return k.answer, k.at, nil
 	}
-	k.Forget()
 	if answer, err = ask(); err != nil {
+		*k = Kept{}
 		return nil, now, err
 	}
-	k.answer, k.at = answer, now
+	*k = Kept{answer: answer, at: now, before: k.doubt}
 	return answer, now, nil
 }
 
-// Forget is for an answer that lacks something: the next reading asks again.
-func (k *Kept) Forget() { *k = Kept{} }
+// Doubt is for an answer that shows a problem, which may end at once, as after a
+// restart, or last for days. It serves for a short time, then twice as long each
+// time that the problem is still there, up to the usual time.
+func (k *Kept) Doubt() { k.doubt = max(soon, 2*k.before) }

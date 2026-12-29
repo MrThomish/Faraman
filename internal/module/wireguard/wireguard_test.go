@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -175,7 +176,8 @@ func TestNoAnswer(t *testing.T) {
 	}
 }
 
-// An answer serves for two minutes, with its age, unless it shows a problem.
+// An answer serves for two minutes, with its age. One that shows a problem serves
+// less at first, then as long as the others.
 func TestKept(t *testing.T) {
 	at, asked, answer := now, 0, recorded(t, "tools-20250521")
 	m, err := NewFor(System{Now: func() time.Time { return at }, Socket: func(context.Context, string) ([]byte, error) {
@@ -195,14 +197,27 @@ func TestKept(t *testing.T) {
 			t.Errorf("after %s: asked %d times, read at %s, given at %s", c.after, asked, doc.ReadAt, doc.DataAt)
 		}
 	}
-	answer, at = "[version]\n", now.Add(time.Hour)
-	for range 2 {
-		if doc := m.Read(t.Context()); doc.DataAt != nil || doc.Status != contract.StatusUnavailable {
-			t.Error(doc.Status, doc.DataAt)
+	for name, wrong := range map[string]string{"cut": "[version]\n", "stopped": "[version]\nwireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/\n[interfaces]\n\n[public-key]\n[listen-port]\n[endpoints]\n[allowed-ips]\n[latest-handshakes]\n[transfer]\n[end]\n"} {
+		right := answer
+		answer, at, asked = wrong, at.Add(time.Hour), 0
+		var when []int
+		for i := range 20 { // the interface reads every 30 seconds
+			before := asked
+			if doc := m.Read(t.Context()); doc.DataAt != nil || doc.Status != contract.StatusUnavailable {
+				t.Error(name, doc.Status, doc.DataAt)
+			}
+			if asked > before {
+				when = append(when, i)
+			}
+			at = at.Add(30 * time.Second)
 		}
-	}
-	if asked != 4 {
-		t.Error("an answer that shows a problem is kept")
+		if got := fmt.Sprint(when); got != "[0 1 3 6 10 14 18]" {
+			t.Errorf("%s: asked at the readings %s", name, got)
+		}
+		answer, at = right, at.Add(2*time.Minute)
+		if doc := m.Read(t.Context()); doc.Status != contract.StatusOK {
+			t.Errorf("%s: %s after the repair", name, doc.Status)
+		}
 	}
 }
 

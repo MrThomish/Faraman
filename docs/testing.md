@@ -79,7 +79,7 @@ In these containers chrony did not steer the clock, which is that of the host. N
 
 In December 2026, an interface of version 0.4.0 was tried by hand with an agent of this version: it shows the peers, finds them and exports them, and says that the two versions differ.
 
-An installed WireGuard without any interface was tried by hand on Debian 13: it is said not to run.
+In December 2026, a draft of 0.5.0 was tried by hand on a hardened virtual machine with Debian 13, `auditd` and AIDE. WireGuard answered within 1.3 seconds although the machine was emulated, its stop and its start were seen within 2 minutes, and the lines of `auditd` were counted for WireGuard and chrony. After a restart of the machine, everything came back alone, and AIDE named no file of Faraman. What the version does since then, asking a service that is stopped less and less often, was only tried with made-up answers and in a container.
 
 Not tried: a real installation, several interfaces of the kernel, a peer over IPv6, thousands of peers.
 

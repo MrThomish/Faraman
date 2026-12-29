@@ -397,7 +397,9 @@ systemctl restart faraman-agent
 "settings": { "names": { "public key of the laptop": "laptop-alice", "public key of the phone": "phone-bob" } }
 ```
 
-**How recent it is.** The agent keeps each answer of this socket for 2 minutes, and that of the socket of chrony for 5 minutes. Faraman shows its age. systemd starts a service for each answer, and `auditd`, on the machines that have it, writes two lines each time that a service starts and stops: about 1,440 lines a day for WireGuard, and 580 for chrony.
+**How recent it is.** The agent keeps each answer of this socket for 2 minutes, and that of the socket of chrony for 5 minutes. Faraman shows its age. An answer that shows a problem, such as a WireGuard that is stopped or a chrony that has just started, is asked again after 30 seconds, then less and less often.
+
+**On a machine that has `auditd`,** systemd starts a service for each answer, and the log of `auditd` receives lines each time: about 5,600 a day for WireGuard (0.6 MB) and 1,130 for chrony (0.2 MB). They say that a service started and stopped, and that systemd loaded then removed the filters that keep it away from the network and the devices (`type=BPF`). This was measured on Debian 13.
 
 **What it does not see:** a WireGuard that runs in a container, such as wg-easy, or outside the kernel, such as `wireguard-go`.
 

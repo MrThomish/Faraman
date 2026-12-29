@@ -182,8 +182,8 @@ func TestSocket(t *testing.T) {
 	}
 }
 
-// An answer of the socket serves for five minutes, with its age, unless it shows
-// a problem. The local port is asked each time.
+// An answer of the socket serves for five minutes, with its age. One that shows
+// a problem serves less, at first. The local port is asked each time.
 func TestKept(t *testing.T) {
 	f, at := recorded(t, "no-port"), now
 	asked := 0
@@ -203,14 +203,23 @@ func TestKept(t *testing.T) {
 	if doc := m.Read(t.Context()); asked != 2 || !doc.DataAt.Equal(at) {
 		t.Errorf("asked %d times, given at %s", asked, doc.DataAt)
 	}
+	right := f.answers["socket"]
 	f.answers["socket"], at = "[tracking]\n[sources]\n[names]\n[clients]\n[end]\n", now.Add(time.Hour)
 	for range 2 {
 		if doc := m.Read(t.Context()); doc.DataAt != nil || doc.Status != contract.StatusUnavailable {
 			t.Error(doc.Status, doc.DataAt)
 		}
+		at = at.Add(30 * time.Second)
 	}
-	if asked != 4 {
-		t.Error("a stopped chrony is kept")
+	// It starts again: the first answer says that its clock is not right yet.
+	_, others, _ := strings.Cut(right, "\n[sources]\n")
+	f.answers["socket"], at = "[tracking]\n00000000,,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,0.0,Not synchronised\n[sources]\n"+others, now.Add(2*time.Hour)
+	if doc := m.Read(t.Context()); asked != 5 || !strings.HasPrefix(table(t, doc, "clock"), "no") {
+		t.Errorf("asked %d times: %v", asked, doc.Messages)
+	}
+	f.answers["socket"], at = right, at.Add(time.Minute+20*time.Second)
+	if doc := m.Read(t.Context()); asked != 6 || !strings.HasPrefix(table(t, doc, "clock"), "yes") {
+		t.Errorf("asked %d times, a clock that is right again is not seen", asked)
 	}
 	f = recorded(t, "no-port")
 	r := &reader{System: System{Socket: f.Socket}}

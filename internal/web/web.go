@@ -801,7 +801,18 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 	// The file leaves Faraman: say who took which table. The filter is left out,
 	// it may hold the name of a person's device.
 	slog.Info("table exported", "address", address(r), "user", viewer(r).Name, "table", st.ID+"/"+d.ID+"/"+v.ID)
-	name := fmt.Sprintf("faraman-%s-%s-%s-%s.csv", st.ID, d.ID, v.ID, l.now.In(s.Zone).Format("20060102-1504"))
+	// Once saved, the file is far from the warnings of the page: its name says
+	// when the data was read, and whether the page had something to say about it.
+	table, at := st.ID+"-"+d.ID+"-"+v.ID, st.LastSuccess
+	if d.Kept {
+		at = d.KeptFrom
+	}
+	if h := l.health(st, d); h.Kept != "" {
+		table += "-" + l.T("table.csv.old")
+	} else if h.Status != string(contract.StatusOK) {
+		table += "-" + l.T("table.csv.partial")
+	}
+	name := fmt.Sprintf("faraman-%s-%s.csv", table, at.In(s.Zone).Format("20060102-1504"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	_, _ = out.WriteTo(w)
