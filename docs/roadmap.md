@@ -34,6 +34,12 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) for this, free of charge for public repositories.
   - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o faraman ./cmd/faraman`
 - [ ] Keep the layout of the overview with the account rather than in the browser, so that it follows the reader from one device to another.
+- [ ] Once the repository is public, let administrators manage the certificate of the web page in the interface. Today they [replace two files](install.md#to-finish) by hand.
+  - See who signed it, for which names, and when it expires.
+  - Have it signed by an authority of their choice. Faraman makes the key and a signing request to download, then checks the signed certificate and takes it. The private key never leaves the machine.
+  - Go back to the certificate made during the installation. A bad certificate must not lock people out, so this also has to work without the pages.
+  - Later, renew it automatically from an authority that offers ACME, such as an internal one. [`golang.org/x/crypto/acme`](https://pkg.go.dev/golang.org/x/crypto/acme) does it without a new dependency.
+  - The certificates of the agents, and the authority that signs them, stay out of the pages: someone who takes over the interface could otherwise create false agents.
 
 ## Before the repository becomes public
 
