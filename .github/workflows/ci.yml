@@ -1,20 +1,27 @@
 name: Checks
+# After a merge, main.yml decides whether they are needed again.
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     # Once a month, look for newly published vulnerabilities.
     - cron: "17 5 1 * *"
   workflow_dispatch:
-  # The release workflow runs these checks first.
+  # main.yml and release.yml run these checks.
   workflow_call:
 
 permissions:
   contents: read
 
+# A new commit makes the checks of the one before useless.
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# A draft cannot be merged: nothing runs before "Ready for review".
 jobs:
   code:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -23,12 +30,17 @@ jobs:
         with:
           go-version: "1.27.x"
           check-latest: true
+          # A cache of its own, with the tools below already compiled. The other
+          # jobs share a smaller one, without them.
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/ci.yml
       - name: Format
         run: test -z "$(gofmt -l . | tee /dev/stderr)"
       - run: go vet ./...
       - run: go mod verify
       - name: Tests
-        run: go test -race ./...
+        run: go test -race -count=1 ./... # never a result kept in the cache
       - name: Static analysis
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - name: Security analysis
@@ -47,6 +59,7 @@ jobs:
 
   windows:
     # The demonstration must also start on a Windows computer.
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -70,12 +83,13 @@ jobs:
           name: faraman-demo
           path: faraman-demo.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
   systems:
     # The installation guide on the Ubuntu versions listed in README.md: with
     # the package on one, by hand and then with the package on the other. Each
     # run gets a new machine, so it can be changed.
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
@@ -109,6 +123,7 @@ jobs:
           try remove
 
   browser:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -133,7 +148,7 @@ jobs:
             dist/*.rpm
             dist/SHA256SUMS
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: faraman-image
@@ -142,7 +157,7 @@ jobs:
             dist/compose.yaml
             dist/SHA256SUMS
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
       - name: Complete installation
         run: sh scripts/deploy-test.sh ./faraman 1000
       - name: The interface in a container

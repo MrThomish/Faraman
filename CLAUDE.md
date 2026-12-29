@@ -32,4 +32,6 @@ cd e2e && npm ci && npx playwright test
 
 The browser tests start the program built just before, so build again after each change. `.github/workflows/ci.yml` also runs the race detector, static and security analysis, random inputs, the installation guide on Ubuntu, and the demonstration on Windows. `.github/workflows/systems.yml` follows the guide on Debian and AlmaLinux when it or the service files change. All of them must pass before a merge.
 
+While the repository is private, GitHub counts the minutes of these checks. Open a pull request as a draft, on which nothing runs, and press "Ready for review" once the checks above pass on your computer. Then group the corrections in one push. [Tests](docs/testing.md#on-github) says what runs, and when.
+
 Versions are made as described in `docs/releasing.md`. Publishing one needs the owner's agreement.

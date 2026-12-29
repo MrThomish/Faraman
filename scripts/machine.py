@@ -2,7 +2,7 @@
 
 machine.py < ANSWER
     prints the state of the machine and of its clock, or stops with what is
-    missing.
+    missing, the session of the VPN client included.
 machine.py ask-time ADDRESS
     asks a server for the time, as its clients do.
 machine.py read-socket PATH
@@ -70,6 +70,9 @@ for peer in wireguard["peers"] + wireguard["interfaces"]:
 wrong = [name for name in ("name", "system", "kernel", "started", "services", "updates", "lists") if not machine[name]]
 if not any(s["name"] == "made-up-failure.service" for s in linux["services"]):
     wrong.append("the service that failed")
+# Its name is also that of a certificate, so only the sessions count.
+if not any("faraman-interface" in row.values() for rows in views("openvpn").values() for row in rows):
+    wrong.append("the session of the VPN client")
 if not any(d["folder"] == "/" and d["used"] for d in linux["disks"]):
     wrong.append("the disk of the system")
 if len(linux["certificates"]) < 2 or any(c["state"] != "Valid" for c in linux["certificates"]):
