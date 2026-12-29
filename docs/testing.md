@@ -45,10 +45,10 @@ In December 2026, the module was tried by hand on Debian 13, Ubuntu 24.04, AlmaL
 | | Tried on a real system | Automatic tests with made-up files only |
 | --- | --- | --- |
 | Restart needed | | A newer kernel, on the five families of version numbers of Debian, Ubuntu, AlmaLinux, Fedora and Proxmox VE. The file `/run/reboot-required` |
-| Disks | ext4, and those of the machines of GitHub Actions | btrfs, xfs, network disks, folders closed to the agent |
-| Systems | The four above, and Ubuntu 26.04 with GitHub Actions | Those that are updated as an image, or unknown |
+| Disks | ext4, XFS | btrfs, network disks, folders closed to the agent |
+| Systems | The four above in containers, then Debian 13, AlmaLinux 10, Ubuntu 24.04 and 26.04 as whole machines with GitHub Actions | Those that are updated as an image, or unknown |
 
-Not tried: a real installation, Debian 12, AlmaLinux 9, a host of Proxmox VE, ZFS.
+Not tried: a real installation, Debian 12, AlmaLinux 9, a host of Proxmox VE, btrfs and ZFS on a real disk.
 
 ## Systems
 
