@@ -4,6 +4,16 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
+### Added
+
+- Five sets of colours to choose from on the page "Display", each in light and dark: Lighthouse, the usual one, Slate, Salt pans, Garrigue and High contrast. The choice stays in the browser, in a cookie named on the page "Your data". Nothing to do when updating.
+
+### Changed
+
+- The colours of the statuses are further apart. For some people who are colour-blind, "Incomplete" and "Unreachable" had almost the same colour in the light theme, and so did "Data up to date" and "Unreachable" in the dark one. The icon and the words already told them apart, and still do.
+- A device that asks for more contrast now gets the set High contrast, whatever was chosen, and the page "Display" says so.
+- In the dark theme, the search field of the header has a visible outline.
+
 ## [0.4.0] - 2026-12-29
 
 Planier is now called Faraman, and has a licence.
