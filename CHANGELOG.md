@@ -4,9 +4,13 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
+**To do when updating from 0.4.0:** nothing is required. To let `apt` install the next versions on Debian and Ubuntu, run once the commands of "With apt" in the installation guide, on each machine.
+
 ### Added
 
-- Five sets of colours to choose from on the page "Display", each in light and dark: Lighthouse, the usual one, Slate, Salt pans, Garrigue and High contrast. The choice stays in the browser, in a cookie named on the page "Your data". Nothing to do when updating.
+- `apt` installs Faraman on Debian and Ubuntu, and `apt upgrade` updates it with the rest of the system. There is one file to download on each machine, which tells `apt` where the versions are and which key signs them. A version that is not signed with this key is refused. For AlmaLinux and Fedora, the package is still downloaded at each version.
+- The checksums of the files of a version are signed too: see "With a downloaded package" in the installation guide.
+- Five sets of colours to choose from on the page "Display", each in light and dark: Lighthouse, the usual one, Slate, Salt pans, Garrigue and High contrast. The choice stays in the browser, in a cookie named on the page "Your data".
 
 ### Changed
 

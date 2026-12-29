@@ -44,6 +44,7 @@ The [list of systems](../README.md#supported-systems) comes from three kinds of 
 | --- | --- | --- | --- |
 | When | At each change | When the guide, the assistant, the service files or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
 | Where | The machine that GitHub Actions provides | A virtual machine made from the official image of the system | A container started with systemd |
+| Where the package comes from | `apt`, from an imitation of the releases of GitHub | Debian: the same. AlmaLinux: a file | Debian: the same. The others: a file |
 | Installation | 26.04: with the package. 24.04: by hand, then the change to the package | With the package | Fedora: with the package. The others: by hand, then the change to the package |
 | Configuration | With the assistant after a package, by hand otherwise | With the assistant | The same as for Ubuntu |
 | Update, return, removal | Yes | Yes | Yes |
@@ -59,6 +60,8 @@ sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
 ```
 
 `scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it, checks again, then updates and removes the package. Nothing is left afterwards.
+
+With `apt`, the same script signs the packages with a key made for the test, and checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards. The imitation answers without encryption, from the machine itself. In December 2026, the exact commands of the guide were also run by hand on Debian 12 and 13, in containers without any network, where the addresses of GitHub led to an imitation over HTTPS. The real ones can only be tried once the repository is public: the workflow "Published version" then does it after each publication, on Debian 12 and 13, Ubuntu 24.04 and 26.04.
 
 The change [from Planier](install.md#from-planier-the-former-name), the former name, was tried once in December 2026 in a container with Debian 13, a real Kea, a real OpenVPN server and made-up clients. From the published package of Planier 0.3.0: its removal with the commands of the guide, the installation of Faraman with the assistant on the same machine, then the way back, after which the former accounts and services answered again.
 
