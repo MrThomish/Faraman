@@ -4,6 +4,10 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
+### Fixed
+
+- Installation guide: AIDE also reports a folder of the agent after each of its restarts. The guide said that a machine with only an agent needed nothing. If AIDE watches such a machine, add the rules of "If AIDE watches the machine" there too. On the machine of the interface, the rules that you already added are enough, unless it also runs an agent.
+
 ## [0.3.0] - 2026-12-29
 
 Packages and an assistant to install Planier, and accounts managed in the interface.

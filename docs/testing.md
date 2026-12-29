@@ -23,17 +23,18 @@ To support a new version, produce the same files with it and add its number to t
 
 ## Real installation
 
-In December 2026, Planier was tried on one real installation, on Debian 13, with a package built from `main` at commit 17d6dff.
+In December 2026, Planier was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`.
 
 | | Tried for real | Automatic tests only |
 | --- | --- | --- |
 | Proxmox VE | Version 9.3.1, one host with virtual machines, read directly by the interface. Token with its own rights and the role `PVEAuditor`, certificate checked with the authority of the host. Machines, host, storage and network cards all matched the documentation of the installation | Versions 9.0 to 9.2, containers, clusters of several hosts |
 | Failures of Proxmox VE | None | Host that is off or does not answer, token revoked or expired, then the repair |
-| Kea and OpenVPN | The agents, after the change to the package | OpenVPN sessions after a restart of the VPN server, or of its machine |
+| Kea and OpenVPN | Both agents, with each of these packages. With 0.3.0, leases and sessions are read, and the update neither changed nor restarted Kea and OpenVPN | OpenVPN sessions after a restart of the VPN server, or of its machine |
 | Accounts | Creating an account, groups with different rights, second factor with the QR code | Blocking, resets, open sessions, lost access by e-mail |
-| Installation | The change from 0.1.0 to the Debian package, for the interface and both agents | The assistant, the other systems, the container |
+| Installation | The change from 0.1.0 to the Debian package, then the update to 0.3.0, for the interface and both agents. This update kept accounts, certificates and configuration | Going back to an earlier package, the assistant, the other systems and the `.rpm`, the container |
+| AIDE | Rules equivalent to those of the guide, on the machines of the interface and of the agents: nothing is reported after a restart of the services | None: the rules exactly as the guide gives them were tried by hand, in a container |
 
-What changed in the program after this commit was not part of the trial. In the Proxmox VE module: the text about "Running for", the title "Static IPv4 address", and what is shown of a host that is offline in a cluster.
+The lines about Proxmox VE and accounts describe the trial of the first package. With 0.3.0, the overview showed both agents in this version with "Data up to date", and the same Proxmox VE was read without error. What is shown of a host that is offline in a cluster, new in 0.3.0, needs a cluster: it was not seen for real.
 
 ## Systems
 
@@ -63,7 +64,7 @@ The change from the published version 0.2.0, installed by hand, to the package a
 
 Interface and agents of different versions were also mixed by hand in December 2026, with a made-up VPN session: this interface with the agent of 0.2.0 and with that of the first prototype, and the interface of 0.2.0 with this agent. All could be read.
 
-The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface are no longer reported, while another mode on the log or an unknown file beside it still is.
+The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface or of an agent are no longer reported, while another mode on the log or an unknown file beside it still is.
 
 With SELinux enabled, Planier works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Planier: the limits come from the service files.
 
