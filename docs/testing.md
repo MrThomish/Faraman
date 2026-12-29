@@ -110,6 +110,8 @@ With `apt`, the same script signs the packages with a key made for the test, and
 
 The change [from Planier](install.md#from-planier-the-former-name), the former name, was tried once in December 2026 in a container with Debian 13, a real Kea, a real OpenVPN server and made-up clients. From the published package of Planier 0.3.0: its removal with the commands of the guide, the installation of Faraman with the assistant on the same machine, then the way back, after which the former accounts and services answered again.
 
+The update from the published package of 0.4.0 to version 0.5.0, then the way back, were tried by hand in December 2026, in containers with Debian 13: one for the interface, one for a real Kea, one for a real OpenVPN server, and a new one for chrony. The interface kept its accounts and its port, 443, which had been given by hand. Kea and OpenVPN were not restarted. An interface and an agent of the two versions understood each other in both directions. After the way back, the agent only started once the module for Linux machines was taken away from its configuration, as the guide says.
+
 The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface or of an agent are no longer reported, while another mode on the log or an unknown file beside it still is.
 
 With SELinux enabled, Faraman works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Faraman: the limits come from the service files.
