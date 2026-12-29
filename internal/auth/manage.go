@@ -301,11 +301,10 @@ func (a *Auth) MayAsk(name, address string) bool {
 	if len(a.asks) > maxTracked {
 		clear(a.asks)
 	}
-	may := true
-	keys := map[string]int{"address " + address: asksPerAddress, "account " + name: asksPerAccount}
+	keys := limits(name, address, asksPerAccount, asksPerAddress)
 	for k, most := range keys {
 		if f := a.asks[k]; f != nil && now.Before(f.until) && f.count >= most {
-			may = false
+			return false // nothing is written, so that refused requests take no memory
 		}
 	}
 	for k := range keys {
@@ -314,11 +313,9 @@ func (a *Auth) MayAsk(name, address string) bool {
 			f = &failures{until: now.Add(time.Hour)}
 			a.asks[k] = f
 		}
-		if may {
-			f.count++
-		}
+		f.count++
 	}
-	return may
+	return true
 }
 
 // Enrol prepares a second factor. The secret travels in the form, encrypted
@@ -350,7 +347,7 @@ func (a *Auth) UseLink(token, password, secret, code, address string) (name stri
 			return u.Name, Wrong, err
 		}
 	}
-	keys := map[string]int{"address " + address: freeTriesPerAddress, "account " + u.Name: freeTriesPerAccount}
+	keys := limits(u.Name, address, freeTriesPerAccount, freeTriesPerAddress)
 	if a.waiting(keys) {
 		return u.Name, TooMany, nil
 	}
@@ -420,7 +417,11 @@ func (a *Auth) SetOwn(token, password, secret, code string) (renewed string, err
 		if err != nil {
 			return "", err
 		}
-		if err := all.User(v.Name).CheckPassword(password); err != nil {
+		u := all.User(v.Name)
+		if u == nil { // deleted since the session was read
+			return "", NotAllowed
+		}
+		if err := u.CheckPassword(password); err != nil {
 			return "", err
 		}
 		hash = a.hash(password)

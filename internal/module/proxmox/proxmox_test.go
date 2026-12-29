@@ -26,6 +26,11 @@ import (
 
 const token = "planier@pve!test=01234567-89ab-4cde-8f01-23456789abcd"
 
+// everywhere is what a token with the role PVEAuditor on / holds: Proxmox VE
+// also lists its main paths, with the rights that they get from there.
+const everywhere = `{"/":{"VM.Audit":1,"Sys.Audit":1,"Datastore.Audit":1,"Pool.Audit":1,"VM.GuestAgent.Audit":1},
+	"/access":{"Sys.Audit":1},"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":"1"},"/vms":{"VM.Audit":1,"VM.GuestAgent.Audit":1}}`
+
 // server answers like the API, from a list of paths. A number instead of a
 // text is an error.
 type server struct {
@@ -51,7 +56,7 @@ func start(t *testing.T) *server {
 	}
 	s := &server{T: t, dir: t.TempDir(), valid: token, answers: map[string]any{
 		"/version":            `{"data":{"version":"9.2.2","release":"9.2","repoid":"0123456789abcdef"}}`,
-		"/access/permissions": `{"data":{"/":{"VM.Audit":1,"Sys.Audit":1,"Datastore.Audit":0,"Pool.Audit":1,"VM.GuestAgent.Audit":1}}}`,
+		"/access/permissions": `{"data":` + everywhere + `}`,
 		"/cluster/resources":  string(resources),
 		"/nodes/node-a/qemu/100/config": `{"data":{"onboot":1,"name":"web","cipassword":"**********","description":"private note",
 			"net1":"e1000=02:00:5E:10:00:02,bridge=vmbr1,link_down=1","net0":"virtio=02:00:5E:10:00:01,bridge=vmbr0,firewall=1,tag=20","digest":"x"}}`,
@@ -339,12 +344,20 @@ func TestRights(t *testing.T) {
 		`{"/":{"VM.Audit":1,"VM.PowerMgmt":1,"Sys.Audit":1,"Datastore.Audit":1}}`: {contract.StatusUnavailable, "refuses to use it"},
 		`{"/":{"VM.Audit":1,"Sys.Audit":1},"/vms/100":{"VM.Config.Disk":0}}`:      {contract.StatusUnavailable, "refuses to use it"},
 		`{}`:                      {contract.StatusUnavailable, "has no right"},
-		`{"/vms":{"VM.Audit":1}}`: {contract.StatusPartial, "Datastore.Audit, Sys.Audit"},
+		everywhere:                {contract.StatusPartial, "db"}, // one guest cannot be read, see start
+		`{"/vms":{"VM.Audit":1}}`: {contract.StatusPartial, "Missing: Datastore.Audit (/storage), Sys.Audit (/nodes)."},
+		// Proxmox VE then leaves out the other guests without saying so.
+		`{"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":1},"/vms/100":{"VM.Audit":1}}`: {contract.StatusPartial, "Missing: VM.Audit (/vms)."},
+		// A right that stops at its path does not cover what is below.
+		`{"/":{"VM.Audit":0},"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":1},"/vms":{"VM.Audit":0}}`: {contract.StatusPartial, "Missing: VM.Audit (/vms)."},
 	} {
 		s.answers["/access/permissions"] = `{"data":` + rights + `}`
 		s.seen = nil
 		d := s.read()
 		s.expect(d, want.status, want.words)
+		if words := d.Messages[0]["en"]; rights == everywhere && strings.Contains(words, "token") {
+			t.Errorf("a token that sees everything: %s", words)
+		}
 		if want.status == contract.StatusUnavailable && len(s.seen) != 2 {
 			t.Errorf("%s: went on after the refusal: %v", rights, s.seen)
 		}

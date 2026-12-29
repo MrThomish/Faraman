@@ -123,7 +123,7 @@ func TestArrangeTheOverview(t *testing.T) {
 	}
 	body = s.arrange("add", "dhcp/dhcp/leases", "to", "1")
 	is(body, "DHCP-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, Sessions VPN-DEMO")
-	s.has(body, "10.77.10.20", "Les 10 premières lignes sur 180", "Les 3 sources répondent")
+	s.has(body, "198.18.10.20", "Les 10 premières lignes sur 180", "Les 3 sources répondent")
 	if n := len(rowHeaders(body)); n != 14 { // 4 sessions and 10 leases
 		t.Errorf("%d rows", n)
 	}

@@ -4,8 +4,14 @@ What changes for those who use or install Planier, most recent version first. Th
 
 ## [Unreleased]
 
+Nothing to do when updating, except for the two cases named below.
+
 ### Fixed
 
+- Proxmox VE: a token whose role covers only a part of the server, for example a single machine, was accepted without a word, and the rest was missing from the tables. The document is now shown as incomplete, and says which right is missing and where. If this appears after the update, give the role `PVEAuditor` on the path `/`, as in the [installation guide](docs/install.md#6-proxmox-ve). A token made with the commands of the guide is not affected.
+- Lost access by e-mail: anyone who could open the sign-in page, even without an account, could stop the interface. A few thousand requests for a link, sent in seconds under other names, took more memory than the service is allowed. systemd then started it again, and everyone was signed out. They also cancelled the limit on the messages sent to an account. Refused requests are no longer remembered. This only concerns installations with the section `mail`: update them.
+- Tables saved as CSV: a name that starts with a line feed, or with a wide sign such as `＝`, is now neutralised as the other formulas are.
+- A page opened at the very moment when its account was deleted answers "Page not found" instead of nothing.
 - Installation guide: AIDE also reports a folder of the agent after each of its restarts. The guide said that a machine with only an agent needed nothing. If AIDE watches such a machine, add the rules of "If AIDE watches the machine" there too. On the machine of the interface, the rules that you already added are enough, unless it also runs an agent.
 
 ## [0.3.0] - 2026-12-29

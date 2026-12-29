@@ -104,7 +104,7 @@ func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
 		if resp.Request.URL.Path != "/login" {
 			t.Errorf("%s leads to %s", path, resp.Request.URL.Path)
 		}
-		if strings.Contains(body, "10.77.") || strings.Contains(body, "DHCP-DEMO") {
+		if strings.Contains(body, "198.18.") || strings.Contains(body, "DHCP-DEMO") {
 			t.Errorf("%s shows data", path)
 		}
 	}
@@ -122,16 +122,16 @@ func TestAcceptance(t *testing.T) {
 	s := open(t).signIn()
 
 	// Find a device by its name, its address and its hardware address.
-	for _, q := range []string{"laptop-alice", "10.77.10.100", "02:00:5e:00:00:00", "02-00-5E-00-00-00", "0200.5e00.0000"} {
+	for _, q := range []string{"laptop-alice", "198.18.10.100", "02:00:5e:00:00:00", "02-00-5E-00-00-00", "0200.5e00.0000"} {
 		body := s.get("/search?q=" + url.QueryEscape(q))
-		s.has(body, "laptop-alice", "10.77.10.100", "Baux")
+		s.has(body, "laptop-alice", "198.18.10.100", "Baux")
 	}
 	s.has(s.get("/search?q=laptop-alice"), "203.0.113.24", "Sessions") // also in the VPN
 	s.has(s.get("/search?q=nowhere"), "Rien ne correspond")
 
 	// Read every table.
-	s.has(s.get("/s/dhcp/dhcp/subnets"), "10.77.10.0/24", "10.77.10.1", "Occupation")
-	s.has(s.get("/s/dhcp/dhcp/options"), "domain-name-servers", "10.77.10.53", "Tous les réseaux")
+	s.has(s.get("/s/dhcp/dhcp/subnets"), "198.18.10.0/24", "198.18.10.1", "Occupation")
+	s.has(s.get("/s/dhcp/dhcp/options"), "domain-name-servers", "198.18.10.53", "Tous les réseaux")
 	s.has(s.get("/s/dhcp/dhcp/reservations"), "scanner", "Aucun")
 	s.has(s.get("/s/dhcp/dhcp/leases"), "Conflit d’adresse", "Page 1 sur 2")
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Authentification en cours", "Lu il y a")
@@ -258,10 +258,10 @@ func TestSortFilterAndPages(t *testing.T) {
 	if n := len(rowHeaders(s.get(path + "?page=all"))); n != 180 {
 		t.Errorf("%d rows in all", n)
 	}
-	// 10.77.10.20 comes before 10.77.10.100: addresses are not sorted as text.
+	// 198.18.10.20 comes before 198.18.10.100: addresses are not sorted as text.
 	up := rowHeaders(s.get(path + "?sort=ip&page=all"))
 	down := rowHeaders(s.get(path + "?sort=ip&dir=desc&page=all"))
-	if up[0] != "10.77.10.20" || up[2] != "10.77.10.100" {
+	if up[0] != "198.18.10.20" || up[2] != "198.18.10.100" {
 		t.Errorf("order: %v", up[:3])
 	}
 	slices.Reverse(down)
@@ -299,10 +299,10 @@ func TestCSV(t *testing.T) {
 		t.Error(resp.Header.Get("Content-Disposition"))
 	}
 	lines := strings.Split(strings.TrimSpace(body), "\r\n")
-	if len(lines) != 4 || !strings.HasPrefix(lines[0], "\ufeffAdresse;Nom;") || !strings.HasPrefix(lines[1], "10.77.10.100;laptop-alice;") {
+	if len(lines) != 4 || !strings.HasPrefix(lines[0], "\ufeffAdresse;Nom;") || !strings.HasPrefix(lines[1], "198.18.10.100;laptop-alice;") {
 		t.Errorf("%q", lines)
 	}
-	for in, want := range map[string]string{"=1+1": "'=1+1", "@x": "'@x", "-2": "'-2", "laptop": "laptop", "": ""} {
+	for in, want := range map[string]string{"=1+1": "'=1+1", "@x": "'@x", "-2": "'-2", "\n=1": "'\n=1", "＝1+1": "'＝1+1", "laptop": "laptop", "": ""} {
 		if got := harmless(in); got != want {
 			t.Errorf("%q becomes %q", in, got)
 		}
