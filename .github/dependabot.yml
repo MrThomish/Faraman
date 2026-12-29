@@ -1,0 +1,22 @@
+# Once a month, one pull request that updates what the project uses: the
+# modules of Go, the actions of the workflows, and the browser tests.
+version: 2
+
+multi-ecosystem-groups:
+  monthly:
+    schedule:
+      interval: monthly
+
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: monthly
+  - package-ecosystem: npm
+    directory: /e2e
+    patterns: ["*"]
+    multi-ecosystem-group: monthly

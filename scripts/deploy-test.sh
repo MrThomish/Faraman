@@ -89,7 +89,7 @@ class API(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.removeprefix("/api2/json")
         body = {"/version": '{"data":{"version":"9.2.2"}}', "/cluster/resources": resources,
-                "/access/permissions": '{"data":{"/":{"VM.Audit":1,"Sys.Audit":1,"Datastore.Audit":1}}}'}.get(path, '{"data":{}}')
+                "/access/permissions": '{"data":{"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":1},"/vms":{"VM.Audit":1}}}'}.get(path, '{"data":{}}')
         self.send_response(200 if self.headers["Authorization"].startswith("PVEAPIToken=planier@pve!test=") else 401)
         self.end_headers()
         self.wfile.write(body.encode())

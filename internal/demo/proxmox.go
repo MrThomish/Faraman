@@ -81,7 +81,7 @@ var machines = []machine{
 	{id: 103, kind: "qemu", name: "test-lab", state: "stopped", cpus: 2, memory: 4, disk: 20,
 		config: object{"net0": "virtio=02:00:5E:00:01:04,bridge=vmbr0,tag=40,link_down=1"}},
 	{id: 200, kind: "lxc", name: "wiki", state: "running", cpus: 1, cpu: 0.01, mem: 0.33, memory: 1, disk: 8, started: 90, tags: "home",
-		config: object{"onboot": 1, "net0": "name=eth0,bridge=vmbr0,firewall=1,gw=10.77.10.1,hwaddr=02:00:5E:00:01:05,ip=10.77.10.30/24,tag=10,type=veth"}},
+		config: object{"onboot": 1, "net0": "name=eth0,bridge=vmbr0,firewall=1,gw=198.18.10.1,hwaddr=02:00:5E:00:01:05,ip=198.18.10.30/24,tag=10,type=veth"}},
 	{id: 9000, kind: "qemu", name: "debian-template", state: "stopped", template: true, cpus: 2, memory: 2, disk: 10,
 		config: object{"template": 1, "net0": "virtio=02:00:5E:00:01:06,bridge=vmbr0"}},
 }
@@ -106,7 +106,7 @@ func (d *Demo) proxmox(s *source) http.Handler {
 			if situation == writer {
 				rights["VM.PowerMgmt"] = 1
 			}
-			data = object{"/": rights}
+			data = object{"/": rights, "/nodes": rights, "/storage": rights, "/vms": rights}
 		case path == "/cluster/resources":
 			data = d.world.resources(node, situation == stopped, wave)
 		default:

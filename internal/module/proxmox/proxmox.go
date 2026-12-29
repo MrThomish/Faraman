@@ -114,8 +114,8 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 	}
 	if len(missing) > 0 {
 		list := strings.Join(missing, ", ")
-		partial("The token lacks a right, so that some tables are incomplete: "+list+".",
-			"Il manque un droit au jeton, donc des tableaux sont incomplets : "+list+".")
+		partial("The token does not see everything, so that some tables may be incomplete. Give it the role PVEAuditor on the path /. Missing: "+list+".",
+			"Le jeton ne voit pas tout, donc des tableaux peuvent être incomplets. Donnez-lui le rôle PVEAuditor sur le chemin /. Il manque : "+list+".")
 	}
 
 	var all []resource
@@ -153,13 +153,20 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 	return nil
 }
 
-// needed are the rights without which a table would be silently incomplete.
-var needed = []string{"Datastore.Audit", "Sys.Audit", "VM.Audit"}
+// needed are the rights without which a table would be silently incomplete,
+// and the path that covers everything they are about. Proxmox VE leaves out of
+// its answers what the token cannot see, without saying so.
+var needed = []struct{ right, path string }{
+	{"Datastore.Audit", "/storage"}, {"Sys.Audit", "/nodes"}, {"VM.Audit", "/vms"},
+}
 
 // checkRights refuses a token that can change something. All the rights that
 // only allow reading end with ".Audit".
+//
+// Proxmox VE always lists the paths of needed, with the rights that come from
+// above. The value of a right says if it also holds for what is below.
 func checkRights(rights map[string]map[string]any) (missing []string, err error) {
-	held := map[string]bool{}
+	some := false
 	for _, list := range rights {
 		for right := range list {
 			if !strings.HasSuffix(right, ".Audit") {
@@ -167,17 +174,17 @@ func checkRights(rights map[string]map[string]any) (missing []string, err error)
 					"The token can change Proxmox VE, so Planier refuses to use it. Give it the role PVEAuditor only.",
 					"Le jeton peut modifier Proxmox VE : Planier refuse de l’utiliser. Donnez-lui seulement le rôle PVEAuditor.")
 			}
-			held[right] = true
+			some = true
 		}
 	}
-	if len(held) == 0 {
+	if !some {
 		return nil, unavailable(
 			"The token has no right. The role PVEAuditor must be given to both the user and the token.",
 			"Le jeton n’a aucun droit. Le rôle PVEAuditor doit être donné à la fois à l’utilisateur et au jeton.")
 	}
-	for _, right := range needed {
-		if !held[right] {
-			missing = append(missing, right)
+	for _, n := range needed {
+		if below := fmt.Sprint(rights[n.path][n.right]); below != "1" && below != "true" {
+			missing = append(missing, n.right+" ("+n.path+")")
 		}
 	}
 	return missing, nil

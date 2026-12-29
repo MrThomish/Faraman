@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -159,6 +160,32 @@ func TestSessionsEnd(t *testing.T) {
 	}
 	if user, ok := f.End(list[0].ID); !ok || user != "bob" || f.who(second) != "" || f.who(first) != "alice" {
 		t.Error("the wrong session was closed")
+	}
+}
+
+// What a visitor without an account types must not fill the memory, nor make
+// Planier forget the limits of the others.
+func TestVisitorsCannotFillTheMemory(t *testing.T) {
+	f := setup(t)
+	for range asksPerAccount {
+		f.MayAsk("bob", "192.0.2.1")
+	}
+	for i := range maxTracked + 1 {
+		f.MayAsk(fmt.Sprint(strings.Repeat("x", 10_000), i), "192.0.2.99")
+	}
+	if len(f.asks) > 2*(1+asksPerAddress) {
+		t.Errorf("%d requests remembered", len(f.asks))
+	}
+	if f.MayAsk("bob", "192.0.2.2") {
+		t.Error("the limit of an account was forgotten")
+	}
+	f.SignIn(strings.Repeat("y", 10_000), "wrong", "", "192.0.2.9", false)
+	for _, m := range []map[string]*failures{f.asks, f.failures} {
+		for k := range m {
+			if len(k) > 100 {
+				t.Errorf("a name of %d bytes is remembered", len(k))
+			}
+		}
 	}
 }
 

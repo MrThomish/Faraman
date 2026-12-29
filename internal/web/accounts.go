@@ -375,7 +375,12 @@ func (s *Server) ownAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	l := s.locale(r)
 	v := viewer(r)
-	p := accountPage{Name: v.Name, Own: true, Facts: s.facts(l, all, all.User(v.Name))[1:], Obstacle: s.Auth.Obstacle(),
+	u := all.User(v.Name)
+	if u == nil { // deleted since the rights were read
+		s.message(w, r, http.StatusNotFound, "notfound")
+		return
+	}
+	p := accountPage{Name: v.Name, Own: true, Facts: s.facts(l, all, u)[1:], Obstacle: s.Auth.Obstacle(),
 		Sessions: s.sessionTable(l, r, v.Name, false)}
 	if done := r.URL.Query().Get("done"); slices.Contains([]string{"password", "code", "email"}, done) {
 		p.Done = l.T("done." + done)

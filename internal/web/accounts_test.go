@@ -103,7 +103,7 @@ func TestAUserSeesOnlyTheirSources(t *testing.T) {
 	s.has(home, "VPN-DEMO", "La source répond")
 	for _, path := range []string{"/", "/search?q=alice", "/search?q=nas", "/s/vpn/vpn/sessions", "/account", "/help", "/display", "/missing"} {
 		_, body := s.send("GET", path, nil)
-		s.lacks(body, "DHCP-DEMO", "PVE-DEMO", "10.77.10.", "Administration", "/admin/")
+		s.lacks(body, "DHCP-DEMO", "PVE-DEMO", "198.18.10.", "Administration", "/admin/")
 	}
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob")
 	for _, path := range []string{"/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/s/pve/pve/guests", "/s/pve/pve/guests/csv"} {
@@ -121,7 +121,7 @@ func TestAUserSeesOnlyTheirSources(t *testing.T) {
 	for _, path := range []string{"/", "/?did=add&block=dhcp", "/?did=remove&block=dhcp&at=0"} {
 		_, body := s.send("GET", path, nil, "Cookie", "planier-overview=dhcp.dhcp/dhcp/leases.pve/pve/guests")
 		s.has(body, "VPN-DEMO")
-		s.lacks(body, "dhcp", "10.77.10.", "pve")
+		s.lacks(body, "dhcp", "198.18.10.", "pve")
 	}
 	// A source that fails is not named to those who may not see it.
 	open(t).signIn()

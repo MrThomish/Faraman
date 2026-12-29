@@ -92,10 +92,17 @@ const (
 	maxSessions         = 10_000
 )
 
+// limits names what is counted, with how many tries each one has. The name is
+// what someone typed: it is cut, because only names that no account can have
+// are longer.
+func limits(name, address string, perAccount, perAddress int) map[string]int {
+	return map[string]int{"account " + name[:min(len(name), 40)]: perAccount, "address " + address: perAddress}
+}
+
 // verify checks a password and a code together, and never says which is wrong.
 // When it accepts them, a.mu is held and the caller must release it.
 func (a *Auth) verify(name, password, code, address string) (*Accounts, *User, Failure) {
-	keys := map[string]int{"address " + address: freeTriesPerAddress, "account " + name: freeTriesPerAccount}
+	keys := limits(name, address, freeTriesPerAccount, freeTriesPerAddress)
 	if a.waiting(keys) {
 		return nil, nil, TooMany
 	}

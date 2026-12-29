@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MrThomish/planier/internal/auth"
 	"github.com/MrThomish/planier/internal/collector"
@@ -804,9 +805,10 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 }
 
 // harmless stops a spreadsheet from running a cell as a formula. Device names
-// are chosen by the devices themselves, so they cannot be trusted.
+// are chosen by the devices themselves, so they cannot be trusted. The list is
+// that of OWASP: the wide signs count as the others in some languages.
 func harmless(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if first, _ := utf8.DecodeRuneInString(s); s != "" && strings.ContainsRune("=+-@\t\r\n＝＋－＠", first) {
 		return "'" + s
 	}
 	return s

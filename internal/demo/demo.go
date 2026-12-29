@@ -369,7 +369,7 @@ func newWorld(leases int, now time.Time) *world {
 	add := func(subnet, host int, name string, life int64) *device {
 		n := len(w.devices)
 		w.devices = append(w.devices, device{
-			ip: fmt.Sprintf("10.77.%d.%d", subnet, host), name: name, subnet: subnet, life: life,
+			ip: fmt.Sprintf("198.18.%d.%d", subnet, host), name: name, subnet: subnet, life: life,
 			mac:    fmt.Sprintf("02:00:5e:%02x:%02x:%02x", n>>16&255, n>>8&255, n&255),
 			expire: now.Unix() + life/2 + w.random.Int64N(life/2),
 		})
@@ -397,9 +397,9 @@ func newWorld(leases int, now time.Time) *world {
 	h := now.Unix()
 	w.booted = h - 1_987_000
 	w.clients = []vpnClient{
-		{"laptop-alice", "203.0.113.24:51820", "10.77.200.2", h - 7260, 48_300_211, 512_003_120},
-		{"phone-bob", "198.51.100.77:40112", "10.77.200.3", h - 540, 1_204_551, 9_882_004},
-		{"tablet-kitchen", "203.0.113.180:61022", "10.77.200.4", h - 266_400, 890_114_332, 3_812_774_905},
+		{"laptop-alice", "203.0.113.24:51820", "198.18.200.2", h - 7260, 48_300_211, 512_003_120},
+		{"phone-bob", "198.51.100.77:40112", "198.18.200.3", h - 540, 1_204_551, 9_882_004},
+		{"tablet-kitchen", "203.0.113.180:61022", "198.18.200.4", h - 266_400, 890_114_332, 3_812_774_905},
 		{"UNDEF", "198.51.100.9:33711", "", h - 6, 3_120, 2_870},
 	}
 	return w
@@ -462,32 +462,32 @@ func (w *world) config() string {
     "lease-database": { "type": "memfile", "name": "kea-leases4.csv" },
     "valid-lifetime": 86400,
     "option-data": [
-      { "name": "domain-name-servers", "data": "10.77.10.53" },
-      { "name": "ntp-servers", "data": "10.77.10.123" },
+      { "name": "domain-name-servers", "data": "198.18.10.53" },
+      { "name": "ntp-servers", "data": "198.18.10.123" },
       { "name": "domain-name", "data": "home.example" }
     ],
     "subnet4": [
       {
-        "id": 10, "subnet": "10.77.10.0/24",
-        "pools": [ { "pool": "10.77.10.100 - 10.77.10.199" } ],
-        "option-data": [ { "name": "routers", "data": "10.77.10.1" } ],
+        "id": 10, "subnet": "198.18.10.0/24",
+        "pools": [ { "pool": "198.18.10.100 - 198.18.10.199" } ],
+        "option-data": [ { "name": "routers", "data": "198.18.10.1" } ],
         "reservations": [
-          { "hw-address": "02:00:5e:00:00:0c", "ip-address": "10.77.10.20", "hostname": "printer" },
-          { "hw-address": "02:00:5e:00:00:0d", "ip-address": "10.77.10.21", "hostname": "nas" },
-          { "hw-address": "02:00:5e:00:ff:01", "ip-address": "10.77.10.22", "hostname": "scanner" }
+          { "hw-address": "02:00:5e:00:00:0c", "ip-address": "198.18.10.20", "hostname": "printer" },
+          { "hw-address": "02:00:5e:00:00:0d", "ip-address": "198.18.10.21", "hostname": "nas" },
+          { "hw-address": "02:00:5e:00:ff:01", "ip-address": "198.18.10.22", "hostname": "scanner" }
         ]
       },
       {
-        "id": 30, "subnet": "10.77.30.0/24", "valid-lifetime": 43200,
-        "pools": [ { "pool": "10.77.30.50 - 10.77.30.59" } ],
-        "option-data": [ { "name": "routers", "data": "10.77.30.1" } ]
+        "id": 30, "subnet": "198.18.30.0/24", "valid-lifetime": 43200,
+        "pools": [ { "pool": "198.18.30.50 - 198.18.30.59" } ],
+        "option-data": [ { "name": "routers", "data": "198.18.30.1" } ]
       },
       {
-        "id": 40, "subnet": "10.77.40.0/22", "valid-lifetime": 3600,
-        "pools": [ { "pool": "10.77.40.2 - 10.77.43.254" } ],
+        "id": 40, "subnet": "198.18.40.0/22", "valid-lifetime": 3600,
+        "pools": [ { "pool": "198.18.40.2 - 198.18.43.254" } ],
         "option-data": [
-          { "name": "routers", "data": "10.77.40.1" },
-          { "name": "domain-name-servers", "data": "10.77.40.1" }
+          { "name": "routers", "data": "198.18.40.1" },
+          { "name": "domain-name-servers", "data": "198.18.40.1" }
         ]
       }
     ]

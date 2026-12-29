@@ -78,7 +78,7 @@ OpenVPN rewrites its status file in place. The module reads it until two reading
 Three requests give everything but the settings of the guests: `/version`, `/access/permissions` and `/cluster/resources`. One more per guest reads its settings, for its network cards and its start with the host.
 
 - **Only reading.** The API can also change everything. The module sends `GET` requests only, and refuses a token that holds any right other than the `.Audit` ones, which is what the role `PVEAuditor` gives.
-- **No silent gap.** Proxmox VE leaves out what a token may not see, without an error. The module compares the rights of the token with those it needs, and says what is missing.
+- **No silent gap.** Proxmox VE leaves out what a token may not see, without an error. The module checks that the token can read everything under `/nodes`, `/storage` and `/vms`, and says what is missing. One case escapes it: an exception with the role `NoAccess` on a single guest, host or storage. Proxmox VE lists it nowhere, and what it hides is then missing without a message.
 - **No guest agent.** It would give the IP addresses, but its requests are run inside the guests. The MAC address links a guest to its DHCP lease instead.
 - **Running time.** For a virtual machine, Proxmox VE gives the [age of the QEMU process](https://github.com/proxmox/qemu-server/blob/master/src/PVE/QemuServer.pm), in `vmstatus`. A restart from inside the machine, or the button "Reset", keeps this process. A stop and start, the button "Reboot" and a live migration make a new one. A container has no such gap: Proxmox VE starts it again even when the restart was asked from inside. The real age of the system of a virtual machine is known to that system only.
 - **Measures.** They come from `pvestatd`, about every 10 seconds. When it stops, Proxmox VE gives the state "unknown", and the document says so.
@@ -98,7 +98,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | The accounts file leaks, for example in a backup | Passwords are hashed, second factors and e-mail addresses are encrypted. The key is not in the same folder. |
 | An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
 | Someone reads the mailbox of an account | A link sent by e-mail also asks for the other factor. Each change is announced to the address in place before it. |
-| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address. Existing or not, a name gets the same answer. |
+| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Planier forget the others. |
 | The mail server is listened to or imitated | TLS is mandatory and the certificate is checked, unless the server is on the same machine. The password of the mailbox is in a file of its own and is never sent without TLS. |
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
