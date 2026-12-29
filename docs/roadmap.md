@@ -45,11 +45,10 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [ ] Ask ANSSI, the French cybersecurity agency, whether publishing Faraman needs a [declaration of a means of cryptology](https://cyber.gouv.fr/controle-relatif-un-moyen-de-cryptologie). Faraman encrypts its connections, and French law asks the supplier for one before supply, with some exceptions. Debian [made one](https://www.debian.org/legal/anssi.en.html).
 - [ ] Read again the [European rules on the security of software](privacy.md#for-the-authors-of-faraman) if Faraman is ever sold, or offered with paid versions or paid updates.
 - [ ] Protect `main`: required checks, no direct push.
-- [ ] Let `apt` install and update Faraman, with signed versions. The program part is ready, and was tried with an imitation of GitHub only, because `apt` cannot read a private repository. What remains, in this order:
-  1. Before: [create the key](releasing.md#create-it-once), and add its public part and its fingerprint in a pull request.
-  2. The very day: make the repository public, [give the key to GitHub](releasing.md#give-it-to-github), then make and publish a version as in [releasing.md](releasing.md#steps). From the opening to this version, the commands of the guide do not work yet.
-  3. Look at the workflow "Published version", which installs this version from GitHub with the commands of the guide.
-  4. Remove from `install.md`, `releasing.md` and `release.yml` what they say about a private repository.
+- [ ] Let `apt` install and update Faraman, with signed versions. The program part and the key are ready. They were tried separately, with an imitation of GitHub and another key, because `apt` cannot read a private repository and only the owner has the secret part. What remains, in this order:
+  1. The very day: make the repository public, [give the key to GitHub](releasing.md#give-it-to-github), then make and publish a version as in [releasing.md](releasing.md#steps). From the opening to this version, the commands of the guide do not work yet.
+  2. Look at the workflow "Published version", which installs this version from GitHub with the commands of the guide.
+  3. Remove from `install.md`, `releasing.md` and `release.yml` what they say about a private repository.
 - [ ] Sign the published programs with [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). GitHub reserves them to public repositories, except for its Enterprise Cloud plan.
 - [ ] Have someone who has never seen Faraman follow the installation guide.
 

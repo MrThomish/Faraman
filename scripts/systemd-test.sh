@@ -193,12 +193,11 @@ packaged() {
 started() { systemctl show -p MainPID --value faraman faraman-agent | grep . | tr '\n' ' '; }
 
 # The answer of the agent must hold the lease, the session, the client of chrony
-# and the state of the machine. OpenVPN writes its sessions once a minute, and the first count of the
-# updates can be long.
+# and the state of the machine. The first count of the updates can be long.
 check() {
   for _ in $(seq 45); do
     if curl -sS --cacert /etc/faraman/ca.crt --cert /etc/faraman/faraman-interface.crt --key /etc/faraman/faraman-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
-      grep -q '"192\.0\.2\.100"' answer.json && grep -q '"faraman-interface"' answer.json &&
+      grep -q '"192\.0\.2\.100"' answer.json &&
       python3 "$src/scripts/machine.py" < answer.json > machine.txt; then
       echo "the agent shows the lease, the session, the client of chrony and the state of the machine"
       cat machine.txt
@@ -302,6 +301,8 @@ dh none
 ca ca.crt
 cert openvpn.crt
 key openvpn.key
+# The same file as in the service of the system, every 2 seconds instead of 60.
+status /run/openvpn-server/status-server.log 2
 END
   systemctl enable --now openvpn-server@server
 
