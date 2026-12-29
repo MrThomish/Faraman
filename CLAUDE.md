@@ -15,7 +15,7 @@ A read-only web view of self-hosted services, in one Go program that is both the
 
 - Write code, comments, documentation, commits and pull requests in English. Interface texts exist in English and French, in `internal/web/i18n`; keep both complete.
 - Add a module for a real use, not in advance. Follow `docs/modules.md`.
-- An interface change must keep WCAG 2.2 AA: keyboard, screen reader, 320 px, both themes, no meaning carried by colour alone, and pages that work without JavaScript.
+- An interface change must keep WCAG 2.2 AA: keyboard, screen reader, 320 px, both themes and every set of colours, no meaning carried by colour alone, and pages that work without JavaScript.
 - A change of the exchanged document follows the last section of `docs/contract.md`.
 - Data about people follows the rules of `docs/modules.md` and `docs/privacy.md`. A new field, cookie or log line about a person is described there and on the page "Your data" in the same pull request.
 - Add a line under `Unreleased` in `CHANGELOG.md` for each change that a user or an administrator notices, and say what they must do when they update.

@@ -2,8 +2,8 @@
 # Follows docs/install.md on this very machine, with the service files, then
 # checks that the agent reads a lease of a real Kea, a session of a real OpenVPN
 # server, a peer of a real WireGuard and a client of a real chrony, all installed
-# from the packages of the system, and the state of the machine, and that the interface manages its
-# accounts within the limits of its service.
+# from the packages of the system, and the state of the machine, and that the
+# interface manages its accounts within the limits of its service.
 # On Debian and Ubuntu, apt installs and updates the package from an imitation
 # of the releases of GitHub, signed with a key made here.
 # It changes the system and cleans nothing: only for a machine made for tests.
@@ -214,8 +214,8 @@ packaged() {
 started() { systemctl show -p MainPID --value faraman faraman-agent | grep . | tr '\n' ' '; }
 
 # The answer of the agent must hold the lease, both sessions, the client of chrony
-# and the state of the machine. OpenVPN writes its sessions once a minute, and the first count of the
-# updates can be long.
+# and the state of the machine. OpenVPN writes its sessions once a minute, and
+# the first count of the updates can be long.
 check() {
   for _ in $(seq 45); do
     if curl -sS --cacert /etc/faraman/ca.crt --cert /etc/faraman/faraman-interface.crt --key /etc/faraman/faraman-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&

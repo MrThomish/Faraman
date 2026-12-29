@@ -12,6 +12,13 @@ At each change, on every page, in both themes, with [axe-core](https://github.co
 - targets of at least 24 by 24 px;
 - errors and failures written in words.
 
+The other sets of colours only change colours: on every page and in both themes, axe-core checks their contrasts. High contrast must reach 7:1 for every text (criterion 1.4.6).
+
+`TestColours` in `internal/web/colours_test.go` reads the style sheet and refuses a set of colours when:
+
+- a text has less than 4.5:1, or a useful outline or icon less than 3:1 (criteria 1.4.3 and 1.4.11);
+- two statuses, or a status and a link, are too close for a person with protanopia, deuteranopia or tritanopia. These are calculated with the [model of Machado, Oliveira and Fernandes](https://www.inf.ufrgs.br/~oliveira/pubs_files/CVD_Simulation/CVD_Simulation.html). The least distance is 2.5 times the smallest one that can be noticed, 0.02 in Oklab according to [CSS Color 4](https://www.w3.org/TR/css-color-4/). The factor 2.5 is our choice, not a standard.
+
 ## Choices
 
 - A status always has an icon with its own shape and a text. Colour only repeats it.
@@ -24,7 +31,8 @@ At each change, on every page, in both themes, with [axe-core](https://github.co
 - Removing or blocking an account has a page of its own, which says what will happen before it does (criterion 3.3.4).
 - Sign-in allows pasting and password managers, and asks for no puzzle (criterion 3.3.8).
 - The assistant in the terminal, `faraman setup`, asks one question per line, with numbers to choose from. Nothing is drawn or erased on the screen, and `-qr=false` leaves out the QR code.
-- Theme, text size and row spacing can be chosen. The contrast and forced colours settings of the device are followed, and nothing moves.
+- Colours, theme, text size and row spacing can be chosen. There is no separate mode for people who are colour-blind: every set of colours must suit them, since many [do not know that they are](https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/color-blindness), and since the sign-in page comes before any choice.
+- A device that asks for more contrast gets the set High contrast, whatever was chosen. The forced colours of the device are followed, and nothing moves.
 
 ## Still to be done by people
 
@@ -32,5 +40,6 @@ At each change, on every page, in both themes, with [axe-core](https://github.co
 - [ ] Go through `faraman setup` with a screen reader.
 - [ ] Use the interface with the browser zoomed to 200 % and 400 %.
 - [ ] Use it in Windows contrast themes.
+- [ ] Have the sets of colours read by people who are colour-blind or have low vision. Only calculations were made.
 - [ ] Have it tried by people with disabilities.
 - [ ] Review it against the RGAA grid, and against RGAA 5 once published.

@@ -1,7 +1,9 @@
-/* Colours come in pairs, light then dark. Contrasts are checked by the
-   end-to-end tests in both themes. */
-:root {
-  color-scheme: light dark;
+/* Colours. Each set comes in pairs, light then dark. A set is used only if
+   TestColours accepts it: contrasts, and statuses that stay distinct from each
+   other and from links for people who are colour-blind. The end-to-end tests
+   then check the pages themselves. */
+/* Night blue and lamp yellow, the default */
+:root, [data-palette="lighthouse"] {
   --ground: light-dark(#ffffff, #0e1b22);
   --soft: light-dark(#f0f5f7, #16272f);
   --ink: light-dark(#10232c, #e8eff2);
@@ -10,14 +12,120 @@
   --edge: light-dark(#6a828d, #7e97a2);
   --sea: light-dark(#0c3a4d, #0a2a38);
   --current: light-dark(#0c3a4d, #1d4d62);
+  --on-current: #ffffff;
   --link: light-dark(#0a5d7c, #7fd0ef);
-  --action: light-dark(#0a5d7c, #7fd0ef);
   --on-action: light-dark(#ffffff, #06212c);
   --lamp: #ffc94d;
-  --good: light-dark(#1b7340, #6fd394);
-  --warning: light-dark(#955400, #ffc05c);
-  --bad: light-dark(#b3261e, #ff9b92);
-  --mark: light-dark(#ffffff, #0e1b22);
+  --on-lamp: #10232c;
+  --good: light-dark(#0f7a5a, #86ecb9);
+  --warning: light-dark(#6e3c00, #ffc05c);
+  --bad: light-dark(#c8281f, #ff8078);
+}
+
+/* Greys and one blue */
+[data-palette="slate"] {
+  --ground: light-dark(#ffffff, #17191c);
+  --soft: light-dark(#f3f4f6, #212428);
+  --ink: light-dark(#1c1f24, #eceef1);
+  --quiet: light-dark(#555b65, #b3b9c2);
+  --line: light-dark(#d6d9de, #3b4047);
+  --edge: light-dark(#747b86, #8b929d);
+  --sea: light-dark(#2a2e35, #0c0d0f);
+  --current: light-dark(#2a2e35, #464d58);
+  --on-current: #ffffff;
+  --link: light-dark(#2b56a8, #a3c3ff);
+  --on-action: light-dark(#ffffff, #10203f);
+  --lamp: #cfdcf2;
+  --on-lamp: #1c1f24;
+  --good: light-dark(#0f7a5a, #86ecb9);
+  --warning: light-dark(#6e3c00, #ffc05c);
+  --bad: light-dark(#c8281f, #ff8078);
+}
+
+/* Plum, pink and sand, after the salt pans of the Camargue */
+[data-palette="salt"] {
+  --ground: light-dark(#fffdfa, #1f161b);
+  --soft: light-dark(#f8f0e9, #2c2027);
+  --ink: light-dark(#2e1a26, #f5ebe8);
+  --quiet: light-dark(#6b535d, #cbb5b9);
+  --line: light-dark(#e5d5cc, #4c3a43);
+  --edge: light-dark(#8f747c, #a0868f);
+  --sea: light-dark(#54213f, #361428);
+  --current: light-dark(#54213f, #6e3556);
+  --on-current: #ffffff;
+  --link: light-dark(#8e3b94, #e490d2);
+  --on-action: light-dark(#ffffff, #3a0f2b);
+  --lamp: #ffbfae;
+  --on-lamp: #2e1a26;
+  --good: light-dark(#0f7a5a, #86ecb9);
+  --warning: light-dark(#6e3c00, #ffc05c);
+  --bad: light-dark(#c8281f, #ff8078);
+}
+
+/* Deep green and saffron; its links are lavender, since green is a status */
+[data-palette="garrigue"] {
+  --ground: light-dark(#fefefb, #161c17);
+  --soft: light-dark(#f1f4ea, #212a22);
+  --ink: light-dark(#1d281f, #eaf0e6);
+  --quiet: light-dark(#535f50, #b2c0ae);
+  --line: light-dark(#d5dccb, #3a473b);
+  --edge: light-dark(#758270, #879683);
+  --sea: light-dark(#2c4433, #17271c);
+  --current: light-dark(#2c4433, #3f5d47);
+  --on-current: #ffffff;
+  --link: light-dark(#574a91, #c8c0f7);
+  --on-action: light-dark(#ffffff, #1f1a3d);
+  --lamp: #e9c46a;
+  --on-lamp: #1d281f;
+  --good: light-dark(#0f7a5a, #86ecb9);
+  --warning: light-dark(#6e3c00, #ffc05c);
+  --bad: light-dark(#c8281f, #ff8078);
+}
+
+/* Black, white and yellow: every text reaches 7:1 */
+[data-palette="contrast"] {
+  --ground: light-dark(#ffffff, #000000);
+  --soft: light-dark(#f2f2f2, #141414);
+  --ink: light-dark(#000000, #ffffff);
+  --quiet: light-dark(#333333, #dedede);
+  --line: light-dark(#858585, #757575);
+  --edge: light-dark(#333333, #dedede);
+  --sea: #000000;
+  --current: light-dark(#000000, #ffffff);
+  --on-current: light-dark(#ffffff, #000000);
+  --link: light-dark(#00317a, #9adcff);
+  --on-action: light-dark(#ffffff, #000000);
+  --lamp: #ffe14d;
+  --on-lamp: #000000;
+  --good: light-dark(#02553f, #a6fad0);
+  --warning: light-dark(#4a2600, #fcbe54);
+  --bad: light-dark(#a00808, #ff9088);
+}
+/* A device that asks for more contrast gets the last set, whatever was chosen. */
+@media (prefers-contrast: more) {
+  :root[data-palette] {
+    --ground: light-dark(#ffffff, #000000);
+    --soft: light-dark(#f2f2f2, #141414);
+    --ink: light-dark(#000000, #ffffff);
+    --quiet: light-dark(#333333, #dedede);
+    --line: light-dark(#858585, #757575);
+    --edge: light-dark(#333333, #dedede);
+    --sea: #000000;
+    --current: light-dark(#000000, #ffffff);
+    --on-current: light-dark(#ffffff, #000000);
+    --link: light-dark(#00317a, #9adcff);
+    --on-action: light-dark(#ffffff, #000000);
+    --lamp: #ffe14d;
+    --on-lamp: #000000;
+    --good: light-dark(#02553f, #a6fad0);
+    --warning: light-dark(#4a2600, #fcbe54);
+    --bad: light-dark(#a00808, #ff9088);
+  }
+}
+:root {
+  color-scheme: light dark;
+  --action: var(--link);
+  --mark: var(--ground);
   --gap: 0.5rem;
   font-size: 100%;
 }
@@ -26,14 +134,6 @@
 [data-size="large"] { font-size: 118.75%; }
 [data-size="larger"] { font-size: 143.75%; }
 [data-spacing="wide"] { --gap: 0.95rem; }
-@media (prefers-contrast: more) {
-  :root {
-    --ink: light-dark(#000000, #ffffff);
-    --quiet: light-dark(#26363e, #dbe6ea);
-    --line: light-dark(#48606b, #a9bcc5);
-    --link: light-dark(#003e55, #b5e6fa);
-  }
-}
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; overflow-wrap: break-word; }
@@ -48,8 +148,8 @@ svg { flex: none; }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; border-radius: 3px; }
 main:focus { outline: none; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip { position: absolute; left: 0.5rem; top: -6rem; z-index: 2; padding: 0.75rem 1rem; background: var(--lamp); color: #10232c; font-weight: 600; }
-.skip:focus { top: 0.5rem; outline-color: #10232c; }
+.skip { position: absolute; left: 0.5rem; top: -6rem; z-index: 2; padding: 0.75rem 1rem; background: var(--lamp); color: var(--on-lamp); font-weight: 600; }
+.skip:focus { top: 0.5rem; outline-color: var(--on-lamp); }
 
 /* Controls */
 input, select, button, .button { font: inherit; min-height: 2.75rem; border-radius: 6px; }
@@ -62,23 +162,23 @@ button:disabled, .button.plain:disabled { border-color: var(--line); background:
 label { font-weight: 600; }
 
 /* Header */
-.top { background: var(--sea); color: #ffffff; }
+.top { border-bottom: 1px solid light-dark(transparent, var(--line)); background: var(--sea); color: #ffffff; }
 .top :focus-visible { outline-color: var(--lamp); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 2rem; padding: 0.75rem 1.5rem; }
 .brand { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; color: #ffffff; font-size: 1.35rem; font-weight: 700; text-decoration: none; }
 .brand svg { fill: #ffffff; }
 .brand .beam { fill: var(--lamp); }
 .search { display: flex; flex: 1 1 18rem; max-width: 34rem; }
-.search input { border: 0; border-radius: 6px 0 0 6px; }
+.search input { border: 1px solid light-dark(transparent, var(--edge)); border-right: 0; border-radius: 6px 0 0 6px; }
 .search input::placeholder { color: var(--quiet); opacity: 1; }
-.search button { border: 0; border-radius: 0 6px 6px 0; background: var(--lamp); color: #10232c; }
+.search button { border: 0; border-radius: 0 6px 6px 0; background: var(--lamp); color: var(--on-lamp); }
 .links { margin-left: auto; }
 .links ul { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; }
 .links a, .links button { display: inline-flex; align-items: center; min-height: 2.75rem; color: #ffffff; }
 .links [aria-current] { font-weight: 700; text-decoration-thickness: 3px; }
 .account { display: flex; align-items: center; gap: 0.75rem; }
 .links button.plain { padding: 0; border: 0; background: none; font-weight: 400; text-decoration: underline; text-underline-offset: 0.18em; }
-.demo { padding: 0.35rem 1.5rem; background: var(--lamp); color: #10232c; font-weight: 600; font-size: 0.9375rem; }
+.demo { padding: 0.35rem 1.5rem; background: var(--lamp); color: var(--on-lamp); font-weight: 600; font-size: 0.9375rem; }
 
 /* Frame */
 .frame { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: calc(100vh - 4.25rem); }
@@ -86,7 +186,7 @@ label { font-weight: 600; }
 .menu { padding: 1.5rem 0.75rem; background: var(--soft); border-right: 1px solid var(--line); }
 .menu a { display: flex; align-items: center; min-height: 2.5rem; padding: 0.25rem 0.75rem; border-radius: 6px; color: var(--ink); text-decoration: none; }
 .menu a:hover { text-decoration: underline; }
-.menu a[aria-current] { background: var(--current); color: #ffffff; font-weight: 600; }
+.menu a[aria-current] { background: var(--current); color: var(--on-current); font-weight: 600; }
 .menu details { margin-top: 0.35rem; }
 .menu summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; padding: 0.25rem 0.75rem; border-radius: 6px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
 .menu summary::-webkit-details-marker { display: none; }
@@ -235,6 +335,14 @@ fieldset { margin: 0; padding: 0.75rem 1.25rem 1rem; border: 1px solid var(--lin
 legend { padding: 0 0.4rem; font-weight: 700; }
 fieldset label { display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; font-weight: 400; }
 input[type="radio"], input[type="checkbox"] { flex: none; width: 1.25rem; min-height: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--action); }
+/* The colours of a set, shown beside its name. */
+.swatch { display: flex; flex: 0 1 3.75rem; min-width: 1.5rem; height: 1.5rem; margin-left: auto; overflow: hidden; border: 1px solid var(--edge); border-radius: 6px; background: var(--ground); forced-color-adjust: none; }
+.swatch i { flex: 1; background: var(--soft); }
+.swatch i:first-child { flex: 2; background: var(--sea); }
+.swatch i:nth-child(2) { background: var(--lamp); }
+.swatch i:last-child { background: var(--link); }
+.more-contrast { display: none; }
+@media (prefers-contrast: more) { .more-contrast { display: block; } }
 .card.wide { max-width: 40rem; margin: 0; }
 .alone .card.wide { margin: 2rem auto; }
 .stacked fieldset, .stacked h2, .stacked svg { margin-top: 0.9rem; }

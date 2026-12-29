@@ -28,7 +28,7 @@ type cookie struct {
 func (s *Server) cookies() []cookie {
 	return []cookie{
 		{[]string{s.cookieName()}, "privacy.cookie.session"},
-		{[]string{"faraman-lang", "faraman-theme", "faraman-size", "faraman-spacing"}, "privacy.cookie.display"},
+		{[]string{"faraman-lang", "faraman-palette", "faraman-theme", "faraman-size", "faraman-spacing"}, "privacy.cookie.display"},
 		{[]string{"faraman-menu"}, "privacy.cookie.menu"},
 		{[]string{"faraman-overview"}, "privacy.cookie.overview"},
 	}
