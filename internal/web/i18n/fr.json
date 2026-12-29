@@ -58,7 +58,7 @@
   "agent.other": "L’agent est en version {v} de Faraman, et l’interface en version {own}. Le plus ancien des deux est à mettre à jour.",
   "agent.old": "L’agent ne donne pas sa version, car il est plus ancien que l’interface, qui est en version {own}. L’agent est à mettre à jour.",
   "fresh.read": "Lu {ago}, à {at}.",
-  "fresh.data": "Dernière écriture par le service {ago}, le {at}.",
+  "fresh.data": "Données fournies par le service {ago}, le {at}.",
   "fresh.kept": "Données anciennes, lues {ago}, le {at}. Elles ne sont peut-être plus vraies.",
   "fresh.never": "Jamais lu depuis le démarrage de Faraman.",
   "refresh": "Actualiser",

@@ -297,13 +297,23 @@ Prefer an address when the agent cannot open the file, as with the folder of cer
 echo 'APT::Periodic::Update-Package-Lists "1";' > /etc/apt/apt.conf.d/10periodic
 ```
 
-**What it does not see:** a service that still uses the old version of a library after an update, the updates of Flatpak, Snap or containers, the disks of the network, and the health of the disks themselves.
+The agent must be able to read the settings of `apt` or `dnf`, as any user can by default. Otherwise they leave out the repositories that they cannot read, so Faraman says "Not known" and names the file, rather than giving a wrong number. Files created by root with the umask 027 are in this case. Open the file, unless it holds a password:
+
+```sh
+chmod 644 /etc/apt/sources.list.d/example.sources
+```
+
+With `apt`, the password of a repository or of a proxy belongs in a file of [`/etc/apt/auth.conf.d/`](https://manpages.debian.org/trixie/apt/apt_auth.conf.5.en.html), which Faraman does not need to read. For another file that must stay closed, let only the agent read it: `chgrp faraman FILE && chmod 640 FILE`.
+
+**A hardened machine.** Where only root can enter `/boot`, as the [guide of ANSSI](https://messervices.cyber.gouv.fr/documents-guides/linux_configuration-en-v2.pdf) advises (R29), Debian, Ubuntu and Proxmox VE still tell whether a newer kernel waits for a restart, because the agent finds the kernels in the lists of the packages. On AlmaLinux and Fedora, it is then "Not known". The space of `/boot/efi` is not known either. Neither is a reason to open `/boot`.
+
+**What it does not see:** a service that still uses the old version of a library after an update, a repository whose list was never downloaded, the updates of Flatpak, Snap or containers, the disks of the network, and the health of the disks themselves.
 
 ### chrony
 
 An agent beside the time server chrony shows whether the clock of its machine is right, by how much it can be wrong, and the sources that chrony follows. If you want it, it also shows the machines that ask chrony for the time. It has been tried with chrony 4.5, 4.6.1, 4.8 and 4.9, on Ubuntu 24.04, Debian 13, AlmaLinux 10 and Fedora 45.
 
-**On a machine that already has an agent,** add this line to the list `modules` of `/etc/faraman/agent.json`, after a comma. The clock and the sources need no right.
+**On a machine that already has an agent,** add this line to the list `modules` of `/etc/faraman/agent.json`, after a comma. The clock and the sources need no right, unless [the local port of chrony is closed](#when-the-local-port-is-closed-or-to-see-who-asks-for-the-time).
 
 ```
 { "id": "time", "type": "chrony", "settings": {} }
@@ -316,7 +326,11 @@ runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check     #
 systemctl restart faraman-agent
 ```
 
-**The machines that ask for the time.** chrony gives their list on its own socket only, and who can open that one can also change the clock. So the agent does not get it. Instead, systemd opens another socket to the group `faraman`: whoever connects gets the list, and nothing else can be asked. chrony is neither changed nor restarted. This list holds addresses and times, see [privacy.md](privacy.md).
+#### When the local port is closed, or to see who asks for the time
+
+The agent asks chrony through a port that only this machine can reach, UDP 323. It is closed if `/etc/chrony/chrony.conf` holds `cmdport 0`, which is often advised to harden a machine: Faraman then says that chrony does not answer. And this port never gives the list of the machines that ask for the time.
+
+chrony also has a socket of its own, but who can open that one can change the clock, so the agent does not get it. Instead, systemd opens another socket to the group `faraman`: whoever connects gets the state of the clock, the sources and the clients, and nothing else can be asked. chrony is neither changed nor restarted, and `cmdport 0` can stay. The assistant does all this by itself.
 
 ```sh
 cd /usr/share/faraman
@@ -330,10 +344,18 @@ systemctl enable --now faraman-chrony.socket
 Then give the socket to the module, check and restart as above:
 
 ```
-{ "id": "time", "type": "chrony", "settings": { "clients_socket": "/run/faraman-chrony.sock" } }
+{ "id": "time", "type": "chrony", "settings": { "socket": "/run/faraman-chrony.sock" } }
 ```
 
-chrony keeps this list in memory: it starts again from nothing when chrony restarts, and holds [up to 4,096 addresses](https://chrony-project.org/doc/4.8/chrony.conf.html) by default. With the setting `noclientlog`, there is none. To stop showing it, take the setting `clients_socket` away, restart the agent, then:
+**The machines that ask for the time** are only shown if you add the setting `clients`. Their list holds addresses and times: read [privacy.md](privacy.md) first.
+
+```
+{ "id": "time", "type": "chrony", "settings": { "socket": "/run/faraman-chrony.sock", "clients": true } }
+```
+
+chrony keeps this list in memory: it starts again from nothing when chrony restarts, and holds [up to 4,096 addresses](https://chrony-project.org/doc/4.8/chrony.conf.html) by default. With the setting `noclientlog`, there is none.
+
+To go back to the local port, take both settings away, restart the agent, then:
 
 ```sh
 systemctl disable --now faraman-chrony.socket
@@ -374,6 +396,8 @@ systemctl restart faraman-agent
 ```
 "settings": { "names": { "public key of the laptop": "laptop-alice", "public key of the phone": "phone-bob" } }
 ```
+
+**How recent it is.** The agent keeps each answer of this socket for 2 minutes, and that of the socket of chrony for 5 minutes. Faraman shows its age. systemd starts a service for each answer, and `auditd`, on the machines that have it, writes two lines each time that a service starts and stops: about 1,440 lines a day for WireGuard, and 580 for chrony.
 
 **What it does not see:** a WireGuard that runs in a container, such as wg-easy, or outside the kernel, such as `wireguard-go`.
 
@@ -510,9 +534,10 @@ Faraman signs in to the mail server with a password, not with OAuth. Google only
 [AIDE](https://aide.github.io/) reports the files that change on a machine. The rules that come with it on Debian do not know those of Faraman:
 
 - **On the machine of the interface**, the log is kept apart from that of the machine, in a folder of its own: `/var/log/journal/`, then the identifier of the machine followed by `.faraman`. Each report names this folder, and `/run/systemd/journal.faraman`.
+- **Beside chrony or WireGuard**, systemd creates the socket that answers the agent, `/run/faraman-chrony.sock` or `/run/faraman-wireguard.sock`, again each time that the machine starts. The report names it each time.
 - **On every machine where Faraman runs**, systemd creates an empty folder again each time that the service starts: `/run/systemd/propagate/faraman.service` for the interface, `/run/systemd/propagate/faraman-agent.service` for an agent. The report names it after each restart.
 
-On Debian 13, this adds the missing rules. The file is the same on every machine: rules about a folder that a machine does not have do nothing there.
+On Debian 13, this adds the missing rules. The file is the same on every machine: rules about a folder or a socket that a machine does not have do nothing there.
 
 ```sh
 cat > /etc/aide/aide.conf.d/31_aide_faraman <<'END'
@@ -528,6 +553,9 @@ cat > /etc/aide/aide.conf.d/31_aide_faraman <<'END'
 !/@@{RUN}/systemd/journal\\.faraman/streams/[[:digit:]]+:[[:digit:]]+$ f
 # The folder that systemd creates at each start of the interface or of an agent.
 !/@@{RUN}/systemd/propagate/faraman(-agent)?\\.service$ d
+# The sockets that answer for chrony and WireGuard, created at each start of the
+# machine: only their owner and their mode count.
+ /@@{RUN}/faraman-(chrony|wireguard)\\.sock$ s OwnerMode
 END
 chmod 644 /etc/aide/aide.conf.d/31_aide_faraman      # the daily check does not run as root: it must be able to read this file
 aide --config=/etc/aide/aide.conf --config-check     # says nothing when the rules are correct

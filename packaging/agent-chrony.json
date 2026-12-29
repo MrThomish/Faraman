@@ -12,8 +12,10 @@
       "id": "time",
       "type": "chrony",
       "settings": {
-        // To show who asks for the time, see "chrony" in the installation guide
-        // "clients_socket": "/run/faraman-chrony.sock"
+        // For a chrony whose local port is closed, or to show who asks for the
+        // time, see "chrony" in the installation guide
+        // "socket": "/run/faraman-chrony.sock",
+        // "clients": true
       }
     }
   ]

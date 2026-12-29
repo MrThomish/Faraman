@@ -1,8 +1,8 @@
-# Gives the agent the list of the machines that take their time from chrony, see
-# "chrony" in the installation guide. chrony has a socket of its own, but who
-# can open it can also change the clock: the agent gets this one instead.
+# Gives the agent the state of chrony, with the machines that take their time from
+# it, see "chrony" in the installation guide. chrony has a socket of its own, but
+# who can open it can also change the clock: the agent gets this one instead.
 [Unit]
-Description=Clients of chrony, for the Faraman agent
+Description=State of chrony, for the Faraman agent
 Documentation=https://github.com/MrThomish/faraman
 
 [Socket]

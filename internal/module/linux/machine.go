@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -53,7 +54,7 @@ var unescape = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\$`, `$`, "\\`", "`")
 // systemd asks when the system started, and which units failed. "systemctl
 // show" is made for programs, unlike the other outputs of systemctl.
 func (r *reader) systemd(ctx context.Context, m *machine) error {
-	out, code, err := r.Run(ctx, "systemctl", "show", "--timestamp=unix", "--property=Version,UserspaceTimestamp")
+	out, _, code, err := r.Run(ctx, "systemctl", "show", "--timestamp=unix", "--property=Version,UserspaceTimestamp")
 	if err != nil || code != 0 {
 		return errors.Join(err, errors.New("systemctl failed"))
 	}
@@ -63,7 +64,7 @@ func (r *reader) systemd(ctx context.Context, m *machine) error {
 	}
 	m.started = timestamp(about[0]["UserspaceTimestamp"])
 
-	out, code, err = r.Run(ctx, "systemctl", "show", "--timestamp=unix", "--state=failed",
+	out, _, code, err = r.Run(ctx, "systemctl", "show", "--timestamp=unix", "--state=failed",
 		"--property=Id,Description,Result,StateChangeTimestamp", "*")
 	if err != nil || code != 0 {
 		return errors.Join(err, errors.New("systemctl failed"))
@@ -121,10 +122,25 @@ func (r *reader) restart(running string) string {
 	if asked, _ := r.exists("/run/reboot-required"); asked {
 		return "asked"
 	}
+	var kernels []string
+	for _, path := range r.glob(kernelFile + "*") {
+		kernels = append(kernels, strings.TrimPrefix(filepath.Base(path), "vmlinuz-"))
+	}
+	if state := newerKernel(running, kernels); state != "" {
+		return state
+	}
+	// On a hardened machine, only root can enter /boot. The list of the files of
+	// each package says the same on Debian, Ubuntu and Proxmox VE.
+	return newerKernel(running, r.packagedKernels())
+}
+
+const kernelFile = "/boot/vmlinuz-"
+
+func newerKernel(running string, installed []string) string {
 	version, flavour := splitKernel(running)
 	found, newer := false, false
-	for _, path := range r.glob("/boot/vmlinuz-*") {
-		v, f := splitKernel(strings.TrimPrefix(filepath.Base(path), "vmlinuz-"))
+	for _, one := range installed {
+		v, f := splitKernel(one)
 		if f != flavour {
 			continue // for example "cloud", which is another choice
 		}
@@ -139,6 +155,25 @@ func (r *reader) restart(running string) string {
 	}
 	// A container, or a system that keeps its kernels elsewhere.
 	return ""
+}
+
+// packagedKernels reads the lists that dpkg keeps. That of a package that was
+// removed but not purged only names its settings, so not its kernel.
+func (r *reader) packagedKernels() (kernels []string) {
+	for _, pattern := range []string{"linux-image-*.list", "*-kernel-*.list"} {
+		for _, path := range r.glob("/var/lib/dpkg/info/" + pattern) {
+			raw, err := os.ReadFile(path) // #nosec G304 -- fixed folder
+			if err != nil {
+				continue
+			}
+			for line := range strings.Lines(string(raw)) {
+				if one, ok := strings.CutPrefix(strings.TrimSpace(line), kernelFile); ok {
+					kernels = append(kernels, one)
+				}
+			}
+		}
+	}
+	return kernels
 }
 
 // kernelVersion is the part of a release that holds the version. What comes

@@ -7,25 +7,20 @@ CollectMode=inactive-or-failed
 [Service]
 Type=oneshot
 # Neither "dump" nor a question about a key other than the public ones: the
-# private and preshared keys never leave this service.
-ExecStart=/usr/bin/echo [version]
-ExecStart=/usr/bin/wg --version
-ExecStart=/usr/bin/echo [interfaces]
-ExecStart=/usr/bin/wg show interfaces
-ExecStart=/usr/bin/echo [public-key]
-ExecStart=-/usr/bin/wg show all public-key
-ExecStart=/usr/bin/echo [listen-port]
-ExecStart=-/usr/bin/wg show all listen-port
-ExecStart=/usr/bin/echo [endpoints]
-ExecStart=-/usr/bin/wg show all endpoints
-ExecStart=/usr/bin/echo [allowed-ips]
-ExecStart=-/usr/bin/wg show all allowed-ips
-ExecStart=/usr/bin/echo [latest-handshakes]
-ExecStart=-/usr/bin/wg show all latest-handshakes
-ExecStart=/usr/bin/echo [transfer]
-ExecStart=-/usr/bin/wg show all transfer
-# Without this last line, the answer was cut short.
-ExecStart=/usr/bin/echo [end]
+# private and preshared keys never leave this service. The shell only runs this
+# fixed text. One command for each question would make systemd prepare the limits
+# below as many times, which takes seconds on a slow machine.
+# Without its last line, the answer was cut short.
+ExecStart=/bin/sh -c '\
+  echo "[version]"; /usr/bin/wg --version || exit; \
+  echo "[interfaces]"; /usr/bin/wg show interfaces || exit; \
+  echo "[public-key]"; /usr/bin/wg show all public-key; \
+  echo "[listen-port]"; /usr/bin/wg show all listen-port; \
+  echo "[endpoints]"; /usr/bin/wg show all endpoints; \
+  echo "[allowed-ips]"; /usr/bin/wg show all allowed-ips; \
+  echo "[latest-handshakes]"; /usr/bin/wg show all latest-handshakes; \
+  echo "[transfer]"; /usr/bin/wg show all transfer; \
+  echo "[end]"'
 StandardInput=null
 StandardOutput=socket
 StandardError=journal

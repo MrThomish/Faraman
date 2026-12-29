@@ -1,20 +1,27 @@
-# Answers on faraman-chrony.socket: one fixed question, whatever is asked.
+# Answers on faraman-chrony.socket: the same questions, whatever is asked.
 [Unit]
-Description=Clients of chrony, for the Faraman agent
+Description=State of chrony, for the Faraman agent
 Documentation=https://github.com/MrThomish/faraman
 CollectMode=inactive-or-failed
 
 [Service]
+Type=oneshot
 # The user of chrony: _chrony on Debian and Ubuntu, chrony on AlmaLinux and Fedora.
 User=_chrony
-# The second question marks the end: a list cut short is not taken for a whole one.
-ExecStart=/usr/bin/chronyc -c -n -m clients activity
-# No failed service when chrony is stopped.
-SuccessExitStatus=1
+# These questions change nothing, and the shell only runs this fixed text. The
+# names are those of the configuration, in the order of the sources. "activity"
+# marks the end of the clients: a list cut short is not taken for a whole one.
+# Without its last line, the answer was cut short.
+ExecStart=/bin/sh -c '\
+  echo "[tracking]"; /usr/bin/chronyc -c -n tracking; \
+  echo "[sources]"; /usr/bin/chronyc -c -n sources -a; \
+  echo "[names]"; /usr/bin/chronyc -c -N sources -a; \
+  echo "[clients]"; /usr/bin/chronyc -c -n -m clients activity; \
+  echo "[end]"'
 StandardInput=null
 StandardOutput=socket
 StandardError=journal
-RuntimeMaxSec=5
+TimeoutStartSec=5
 # No line in the log each time that the agent reads.
 LogLevelMax=notice
 

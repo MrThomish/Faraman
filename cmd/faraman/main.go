@@ -31,6 +31,8 @@ import (
 	"github.com/MrThomish/faraman/internal/config"
 	"github.com/MrThomish/faraman/internal/contract"
 	"github.com/MrThomish/faraman/internal/demo"
+	"github.com/MrThomish/faraman/internal/module"
+	"github.com/MrThomish/faraman/internal/module/chrony"
 	"github.com/MrThomish/faraman/internal/pki"
 	"github.com/MrThomish/faraman/internal/qr"
 	"github.com/MrThomish/faraman/internal/setup"
@@ -173,6 +175,7 @@ func runAgent(ctx context.Context, args []string) error {
 		return err
 	}
 	if check {
+		module.Prepare(ctx, c.Runners)
 		problems := 0
 		for _, d := range agent.Collect(ctx, c.Name, c.Runners).Documents {
 			if !report(&d) {
@@ -239,6 +242,9 @@ func runServe(ctx context.Context, args []string) error {
 		}
 		if c.Privacy == nil {
 			fmt.Println("privacy: not given, so the page \"Your data\" names nobody. Except for private use at home, see docs/privacy.md")
+		}
+		for _, s := range c.Sources {
+			module.Prepare(ctx, s.Runners)
 		}
 		col.ReadAll(ctx)
 		problems := 0
@@ -387,6 +393,11 @@ func runSetup(args []string) error {
 		return err
 	}
 	s := &setup.Setup{In: stdin, Out: os.Stdout, Password: readPassword, Authority: *authority, Program: program, Container: container,
+		ChronyClosed: func() bool {
+			ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			return chrony.PortClosed(ctx, chrony.System{Run: module.Command})
+		},
 		Admin: func(conf string) error {
 			return runUser([]string{"init", "-config", conf, fmt.Sprintf("-qr=%t", *showQR)})
 		},

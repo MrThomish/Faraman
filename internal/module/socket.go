@@ -3,12 +3,17 @@ package module
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"os"
 	"time"
 )
 
-const socketTime = 3 * time.Second
+// socketTime leaves a module the time to say that a socket is slow.
+const socketTime = 4 * time.Second
+
+var errSlow = errors.New("the socket is too slow")
 
 // ReadSocket reads all that a Unix socket says, and sends nothing. It serves
 // the sockets of packaging/, which give an answer that the agent has no right to
@@ -30,5 +35,44 @@ func ReadSocket(ctx context.Context, path string) ([]byte, error) {
 	if err == nil && len(out) > maxOutput {
 		err = errors.New("the answer is too long")
 	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		err = errSlow
+	}
 	return out, err
 }
+
+// SocketError explains why nothing was read. The guide has a section of the
+// same name as the service.
+func SocketError(service, path string, err error) (en, fr string) {
+	if errors.Is(err, errSlow) {
+		seconds := int(socketTime / time.Second)
+		return fmt.Sprintf("%s cannot be read: %s did not finish its answer within %d seconds. This machine is slow, or very busy.", service, path, seconds),
+			fmt.Sprintf("%s ne peut pas être lu : %s n’a pas terminé sa réponse en %d secondes. Cette machine est lente, ou très occupée.", service, path, seconds)
+	}
+	return fmt.Sprintf("%[1]s cannot be read: %[2]s does not answer the agent. See “%[1]s” in the installation guide.", service, path),
+		fmt.Sprintf("%[1]s ne peut pas être lu : %[2]s ne répond pas à l’agent. Voir « %[1]s » dans le guide d’installation.", service, path)
+}
+
+// Kept is the last answer of such a socket. systemd starts a service for each
+// answer, and each start and stop is a line in the audit log of the machine.
+type Kept struct {
+	answer []byte
+	at     time.Time
+}
+
+// Ask gives an answer that is younger than keep, and when it was given. Runner
+// never reads a module twice at the same time, so nothing is locked.
+func (k *Kept) Ask(now time.Time, keep time.Duration, ask func() ([]byte, error)) (answer []byte, at time.Time, err error) {
+	if age := now.Sub(k.at); !k.at.IsZero() && age >= 0 && age < keep {
+		return k.answer, k.at, nil
+	}
+	k.Forget()
+	if answer, err = ask(); err != nil {
+		return nil, now, err
+	}
+	k.answer, k.at = answer, now
+	return answer, now, nil
+}
+
+// Forget is for an answer that lacks something: the next reading asks again.
+func (k *Kept) Forget() { *k = Kept{} }
