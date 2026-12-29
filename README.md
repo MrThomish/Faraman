@@ -4,7 +4,7 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Planier is named after a French lighthouse.
 
-> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). No licence has been chosen yet, so no right to reuse the code is granted for now.
+> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation).
 
 ## What it does
 
@@ -63,6 +63,8 @@ One program plays both roles. A service that has its own API needs no agent. The
 - [Changelog](CHANGELOG.md), and [how versions are made](docs/releasing.md)
 - [Roadmap](docs/roadmap.md)
 
+To report a problem or propose a change, read [CONTRIBUTING.md](CONTRIBUTING.md). A flaw is reported in private, see [SECURITY.md](SECURITY.md).
+
 ## Supported systems
 
 Planier is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Reading it only takes a browser, on any system.
@@ -93,3 +95,9 @@ Hosting Planier on macOS or Windows is not planned: create a Linux virtual machi
 | Proxmox VE | 9.3.1, one host with virtual machines | 9.0 to 9.2, containers, and clusters of several hosts, written from the official source code |
 
 An unknown format is shown as "not supported", never guessed.
+
+## Licence
+
+Planier, © 2026 its authors, is free software, under the [GNU Affero General Public License, version 3 only](LICENSE). It comes without any warranty. You can use, study, change and share it. If you change it and open it to other people, even without giving them the program, you must offer them your source code: put its address in place of ours on the help page, in `internal/web/templates/help.html`.
+
+[THIRD-PARTY.md](THIRD-PARTY.md) names the work of others that it holds. `planier license` shows all these texts.

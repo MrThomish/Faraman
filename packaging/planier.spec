@@ -4,7 +4,7 @@ Name: planier
 Version: %{number}
 Release: 1
 Summary: Read-only web view of self-hosted services
-License: LicenseRef-Planier-not-chosen
+License: AGPL-3.0-only AND BSD-3-Clause
 URL: https://github.com/MrThomish/Planier
 Requires(pre): systemd >= 245
 Requires(post,preun,postun): systemd
@@ -31,7 +31,9 @@ cp -a %{prepared}/. %{buildroot}/
 /usr/lib/systemd/system/planier-agent.service
 /usr/lib/sysusers.d/planier.conf
 /usr/share/planier
-%doc /usr/share/doc/planier
+%dir /usr/share/doc/planier
+%doc /usr/share/doc/planier/*.md
+%license /usr/share/doc/planier/copyright
 %config(noreplace) /etc/systemd/journald@planier.conf
 %dir %attr(750, root, planier) /etc/planier
 %dir %attr(700, planier, planier) /var/lib/planier

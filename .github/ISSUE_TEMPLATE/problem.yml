@@ -1,0 +1,35 @@
+name: Report a problem
+description: Something does not work, or shows something wrong
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Do not paste any name, address, domain, configuration, log or screenshot of a real installation. Replace them with made-up ones, such as `192.0.2.10` and `example.org`.
+
+        A flaw that puts installations at risk is reported [in private](https://github.com/MrThomish/Planier/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected and what you saw.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Planier
+      description: The answer of "planier version", on the machine concerned.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System, and version of the service that is read
+      placeholder: Debian 13, Kea 2.6.3
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before sending
+      options:
+        - label: I replaced every real name, address and domain
+          required: true

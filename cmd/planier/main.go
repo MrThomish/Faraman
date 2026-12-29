@@ -24,6 +24,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/MrThomish/planier"
 	"github.com/MrThomish/planier/internal/agent"
 	"github.com/MrThomish/planier/internal/auth"
 	"github.com/MrThomish/planier/internal/collector"
@@ -50,6 +51,7 @@ Usage:
   planier user add|remove|list -config FILE [-name NAME] [-groups LIST]
   planier pki init|agent|interface|web -dir DIR [-name NAME] [-hosts LIST]
   planier version
+  planier license                           show the licences
 
 -check reads the configuration, reports problems and stops.
 `
@@ -80,6 +82,8 @@ func main() {
 		err = runPKI(args)
 	case "version", "-version", "--version":
 		fmt.Println("planier", describe())
+	case "license", "licence":
+		fmt.Print(planier.License, "\n\n", planier.ThirdParty)
 	case "help", "-h", "-help", "--help":
 		fmt.Print(usage)
 	default:

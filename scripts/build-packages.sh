@@ -29,7 +29,16 @@ for unit in planier.service planier-agent.service; do
 done
 install -D -m 644 packaging/sysusers.conf "$root/usr/lib/sysusers.d/planier.conf"
 install -D -m 644 -t "$root/usr/share/planier" packaging/planier.json packaging/agent-dhcp.json packaging/agent-vpn.json
-install -D -m 644 -t "$root/usr/share/doc/planier" docs/install.md docs/privacy.md CHANGELOG.md packaging/deb/copyright
+install -D -m 644 -t "$root/usr/share/doc/planier" docs/install.md docs/privacy.md CHANGELOG.md
+# The licences, in the layout of Debian: a space before each line, a dot on the
+# empty ones. That of Go is the block of code of THIRD-PARTY.md.
+awk '/^```/ { on = !on; next } on' THIRD-PARTY.md > "$dir/bsd"
+awk -v dir="$dir" '
+  function put(file, line) { while ((getline line < file) > 0) print (line == "" ? " ." : " " line) }
+  $0 == "@LICENSE@" { put("LICENSE"); next }
+  $0 == "@BSD@" { put(dir "/bsd"); next }
+  { print }' packaging/deb/copyright > "$dir/copyright"
+install -m 644 "$dir/copyright" "$root/usr/share/doc/planier/"
 install -D -m 644 -t "$root/etc/systemd" packaging/journald@planier.conf
 install -d -m 750 "$root/etc/planier"
 install -d -m 700 "$root/var/lib/planier"
