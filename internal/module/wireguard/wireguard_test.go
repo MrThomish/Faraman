@@ -195,8 +195,10 @@ func TestUnknownAnswers(t *testing.T) {
 			}
 		}
 	}
-	if doc := read(t, "hello\n"+recorded(t, "tools-20250521"), nil, `{}`); doc.Status != contract.StatusUnsupported {
-		t.Error(doc.Status)
+	for _, before := range []string{"hello\n", "hello\t"} {
+		if doc := read(t, before+recorded(t, "tools-20250521"), nil, `{}`); doc.Status != contract.StatusUnsupported {
+			t.Errorf("%q before the answer is accepted: %s", before, doc.Status)
+		}
 	}
 }
 

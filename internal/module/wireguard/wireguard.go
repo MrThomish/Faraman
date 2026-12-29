@@ -152,7 +152,7 @@ func split(raw string) (map[string][][]string, error) {
 		if next < len(sections) && cells[last] == "["+sections[next]+"]" {
 			// Before 2021 ended, wg left the name of an interface without peer at
 			// the end of its answer about endpoints, without ending the line.
-			if last > 0 && sections[next-1] != "endpoints" {
+			if last > 0 && (next == 0 || sections[next-1] != "endpoints") {
 				return nil, errUnknown
 			}
 			next++
