@@ -95,16 +95,34 @@ func New(sources []Source, conf *tls.Config, refresh time.Duration) *Collector {
 	return c
 }
 
+// soon is the first wait after an agent that does not answer yet.
+const soon = time.Second
+
+// wait returns the time before the next reading of a source. An agent that
+// starts just after the interface, as when an update restarts both, refuses
+// the first reading: it is tried again soon, then less and less often.
+// Everything else waits for its turn, so that a wrong right or certificate is
+// not repeated to a service that counts the refusals.
+func (c *Collector) wait(i, tries int) time.Duration {
+	c.mu.RLock()
+	s := c.states[i]
+	c.mu.RUnlock()
+	if s.Failure != ReasonRefused || !s.LastSuccess.IsZero() || tries > 5 {
+		return c.refresh
+	}
+	return min(c.refresh, soon<<tries)
+}
+
 // Start reads each source now, then regularly until ctx ends.
 func (c *Collector) Start(ctx context.Context) {
 	for i := range c.states {
 		go func() {
-			for {
+			for tries := 0; ; tries++ {
 				c.read(ctx, i)
 				select {
 				case <-ctx.Done():
 					return
-				case <-time.After(c.refresh):
+				case <-time.After(c.wait(i, tries)):
 				}
 			}
 		}()
