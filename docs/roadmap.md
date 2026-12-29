@@ -48,6 +48,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - The state of Linux machines: updates that wait, restart needed, services that failed, disks, certificates about to expire. It could include the administration machine named above.
 - A page "To watch": a DHCP range almost full, an old backup, a certificate about to expire. It is read like the others, and sends nothing.
 - More services, one at a time, each with an access that can only read:
+  - chrony, the time server: whether its clock is right, the sources it follows, and the machines that take their time from it. This list of machines needs the setting [`opencommands`](https://chrony-project.org/doc/4.8/chronyc.html): the local socket would give it too, but it also allows changes;
   - TrueNAS, with its role `READONLY_ADMIN`;
   - Nextcloud, with the token made for monitoring;
   - Proxmox Backup Server, with the role `DatastoreAudit`;
