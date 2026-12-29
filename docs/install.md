@@ -43,18 +43,18 @@ On Debian and Ubuntu:
 
 ```sh
 cd /tmp
-sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman_0.4.0_amd64.deb: OK
-apt install ./faraman_0.4.0_amd64.deb             # the ./ matters: it says that this is a file
-faraman version                                   # must answer: faraman 0.4.0
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman_0.5.0_amd64.deb: OK
+apt install ./faraman_0.5.0_amd64.deb             # the ./ matters: it says that this is a file
+faraman version                                   # must answer: faraman 0.5.0
 ```
 
 On AlmaLinux and Fedora:
 
 ```sh
 cd /tmp
-sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman-0.4.0-1.x86_64.rpm: OK
-dnf install ./faraman-0.4.0-1.x86_64.rpm          # the ./ matters: it says that this is a file
-faraman version                                   # must answer: faraman 0.4.0
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman-0.5.0-1.x86_64.rpm: OK
+dnf install ./faraman-0.5.0-1.x86_64.rpm          # the ./ matters: it says that this is a file
+faraman version                                   # must answer: faraman 0.5.0
 ```
 
 If the first answer is not `OK`, the file is damaged or is not the published one: do not install it. This check shows that the download is complete, not who made it. For that, download `SHA256SUMS.asc` and `faraman.asc` too, then:
@@ -84,12 +84,12 @@ The package creates:
 
 ### Without a package
 
-For another Linux system with systemd. Download `faraman-0.4.0-linux-amd64` and `SHA256SUMS`, and the archive "Source code", which holds the folder `packaging/`. In the folder where they are:
+For another Linux system with systemd. Download `faraman-0.5.0-linux-amd64` and `SHA256SUMS`, and the archive "Source code", which holds the folder `packaging/`. In the folder where they are:
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS                      # must answer: faraman-0.4.0-linux-amd64: OK
-install -m 755 faraman-0.4.0-linux-amd64 /usr/local/bin/faraman    # copies it and makes it executable
-faraman version                                                    # must answer: faraman 0.4.0
+sha256sum --check --ignore-missing SHA256SUMS                      # must answer: faraman-0.5.0-linux-amd64: OK
+install -m 755 faraman-0.5.0-linux-amd64 /usr/local/bin/faraman    # copies it and makes it executable
+faraman version                                                    # must answer: faraman 0.5.0
 ```
 
 Then create what the package would have created, from the folder of the source code:
@@ -113,7 +113,7 @@ You need git, [Go](https://go.dev/dl/) 1.27, and the tools `dpkg-deb` and `rpmbu
 
 ```sh
 git clone https://github.com/MrThomish/Faraman.git && cd Faraman
-git checkout v0.4.0
+git checkout v0.5.0
 sh scripts/build-release.sh final
 ```
 
@@ -568,7 +568,7 @@ Otherwise, download and check the new package as in section 1, then install it o
 
 ```sh
 faraman version                              # the version in place
-apt install ./faraman_0.4.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./faraman-0.4.1-1.x86_64.rpm
+apt install ./faraman_0.5.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./faraman-0.5.1-1.x86_64.rpm
 faraman version                              # the new version
 ```
 
@@ -576,10 +576,10 @@ To change from a downloaded package to `apt`, run the commands of [With apt](#wi
 
 Restarting the interface signs everyone out. The help page then shows its new version, at the very bottom, and the overview shows the version of each agent. Until all of them are updated, it says which ones differ from the interface. Their data stays readable in the meantime, unless the changelog says otherwise.
 
-To go back, download the previous package from the [releases](https://github.com/MrThomish/Faraman/releases), check it as in section 1, and install it:
+To go back, first look in the changelog whether the previous version knows all the modules in `/etc/faraman/agent.json`. If not, take the others away from this file: an agent does not start with a module that it does not know. Then download the previous package from the [releases](https://github.com/MrThomish/Faraman/releases), check it as in section 1, and install it:
 
 ```sh
-apt install --allow-downgrades ./faraman_0.4.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./faraman-0.4.0-1.x86_64.rpm
+apt install --allow-downgrades ./faraman_0.5.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./faraman-0.5.0-1.x86_64.rpm
 apt-mark hold faraman                                        # with apt only: "apt upgrade" now leaves Faraman as it is
 ```
 
@@ -594,7 +594,7 @@ Download and check the new program as in section 1, without installing it. Then 
 ```sh
 faraman version                                                    # the version in place
 cp -p /usr/local/bin/faraman /usr/local/bin/faraman.previous       # keeps it
-install -m 755 faraman-0.4.0-linux-amd64 /usr/local/bin/faraman    # puts the new one in place
+install -m 755 faraman-0.5.0-linux-amd64 /usr/local/bin/faraman    # puts the new one in place
 faraman version                                                    # the new version
 systemctl restart faraman-agent                                    # on the machine of the interface: faraman
 ```

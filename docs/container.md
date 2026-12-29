@@ -10,14 +10,14 @@ The image contains two files: the program, which is the one of the packages, byt
 
 ## Install
 
-Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser, signed in to GitHub as long as the repository is private. The image exists from version 0.4.0. Download `faraman-0.4.0-image-amd64.tar.gz`, `compose.yaml` and `SHA256SUMS`, and copy them to a new folder on the machine, for example `/srv/faraman`. The image is not in a public registry: this file replaces the download by Docker.
+Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser, signed in to GitHub as long as the repository is private. The image exists from version 0.4.0. Download `faraman-0.5.0-image-amd64.tar.gz`, `compose.yaml` and `SHA256SUMS`, and copy them to a new folder on the machine, for example `/srv/faraman`. The image is not in a public registry: this file replaces the download by Docker.
 
 Then, as root:
 
 ```sh
 cd /srv/faraman
 sha256sum --check --ignore-missing SHA256SUMS                      # must answer OK for both files
-docker load -i faraman-0.4.0-image-amd64.tar.gz                    # must answer: Loaded image: faraman:0.4.0
+docker load -i faraman-0.5.0-image-amd64.tar.gz                    # must answer: Loaded image: faraman:0.5.0
 install -d -m 700 -o 65532 -g 65532 config data authority          # the three folders, for the user of the container
 docker compose run --rm console setup                              # with a screen reader: add -qr=false at the end
 docker compose up -d                                               # starts Faraman, now and with the machine
@@ -80,21 +80,21 @@ The same file and the same steps, with these changes:
 Read the [changelog](../CHANGELOG.md) first. Download the image of the new version and `SHA256SUMS`, check and load it as above, then write its number in both `image:` lines of `compose.yaml` and start:
 
 ```sh
-docker load -i faraman-0.4.1-image-amd64.tar.gz
-sed -i 's/faraman:0.4.0/faraman:0.4.1/' compose.yaml
+docker load -i faraman-0.5.1-image-amd64.tar.gz
+sed -i 's/faraman:0.5.0/faraman:0.5.1/' compose.yaml
 docker compose up -d
-docker compose run --rm console version               # must answer: faraman 0.4.1
+docker compose run --rm console version               # must answer: faraman 0.5.1
 ```
 
 Everyone is signed out. If the changelog says that `compose.yaml` changed, take the new one and write your port in it again.
 
-To go back, write the previous number and run `docker compose up -d` again. Its image is still there, until you delete it with `docker image rm faraman:0.4.0`.
+To go back, write the previous number and run `docker compose up -d` again. Its image is still there, until you delete it with `docker image rm faraman:0.5.0`.
 
 ## Remove
 
 ```sh
 docker compose down                       # stops Faraman and deletes its log
-docker image rm faraman:0.4.0
+docker image rm faraman:0.5.0
 rm -r /srv/faraman                        # configuration, accounts and certificates: cannot be undone
 ```
 
