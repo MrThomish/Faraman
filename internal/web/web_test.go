@@ -319,6 +319,28 @@ func TestNumbersInTextsSortAsNumbers(t *testing.T) {
 	}
 }
 
+// Far from the page, the name of the file still says when its data was read, and
+// whether it is old or incomplete.
+func TestNameOfCSV(t *testing.T) {
+	s := open(t).signIn()
+	name := func(path string) string {
+		resp, _ := s.send("GET", path+"/csv", nil)
+		return resp.Header.Get("Content-Disposition")
+	}
+	for _, c := range []struct{ source, situation, path, want string }{
+		{"vpn", "ok", "/s/vpn/vpn/sessions", `vpn-vpn-sessions-\d{8}-\d{4}`},
+		{"vpn", "stopped", "/s/vpn/vpn/sessions", `vpn-vpn-sessions-donnees-incompletes-\d{8}-\d{4}`},
+		{"vpn", "unknown", "/s/vpn/vpn/sessions", `vpn-vpn-sessions-donnees-anciennes-\d{8}-\d{4}`},
+		{"vpn", "down", "/s/vpn/wireguard/peers", `vpn-wireguard-peers-donnees-anciennes-\d{8}-\d{4}`},
+		{"pve", "refused", "/s/pve/pve/guests", `pve-pve-guests-donnees-anciennes-\d{8}-\d{4}`},
+	} {
+		s.send("POST", "/demo", url.Values{"source": {c.source}, "situation": {c.situation}})
+		if got := name(c.path); !regexp.MustCompile(`^attachment; filename="faraman-` + c.want + `\.csv"$`).MatchString(got) {
+			t.Errorf("%s: %s", c.situation, got)
+		}
+	}
+}
+
 func TestCSV(t *testing.T) {
 	s := open(t).signIn()
 	resp, body := s.send("GET", "/s/dhcp/dhcp/leases/csv?q=alice", nil)

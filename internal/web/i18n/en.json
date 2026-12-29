@@ -86,6 +86,8 @@
   "table.sort-desc": "sort descending",
   "table.unknown": "Not known",
   "table.csv": "Export as CSV",
+  "table.csv.old": "old-data",
+  "table.csv.partial": "incomplete-data",
   "table.page": "Page {page} of {pages}",
   "table.pages": "Pages",
   "table.previous": "Previous page",

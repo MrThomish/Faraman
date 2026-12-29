@@ -133,7 +133,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		doc.Messages = append(doc.Messages, contract.Text{"en": en, "fr": fr})
 	}
 	fail := func(err error) contract.Document {
-		r.kept.Forget()
+		r.kept.Doubt()
 		switch {
 		case errors.Is(err, exec.ErrNotFound):
 			say(contract.StatusUnavailable, "The program chronyc is not on this machine: chrony is not installed.",
@@ -203,6 +203,9 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	}
 	origins = places(origins)
 	c.follow(origins)
+	if c.state != "yes" { // as in the seconds that follow a start of chrony
+		r.kept.Doubt()
+	}
 	doc.DataAt = given
 	doc.Views = []contract.View{clockView(c), sourcesView(origins)}
 	if !r.clients {
@@ -213,7 +216,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		clients, err = parseClients(lines, now)
 	}
 	if err != nil && !errors.Is(err, errNoLog) { // that one is a choice of the administrator
-		r.kept.Forget()
+		r.kept.Doubt()
 	}
 	switch {
 	case errors.Is(err, errNoLog):

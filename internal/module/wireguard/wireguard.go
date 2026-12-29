@@ -122,7 +122,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	}
 	devices, peers, err := r.parse(string(raw), at)
 	if err != nil {
-		r.kept.Forget()
+		r.kept.Doubt()
 	}
 	switch {
 	case errors.Is(err, errCut):
@@ -134,7 +134,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		return doc
 	case len(devices) == 0:
 		// An empty table would say that nobody has an access.
-		r.kept.Forget()
+		r.kept.Doubt()
 		say(contract.StatusUnavailable, "WireGuard has no interface on this machine: it is stopped, or it runs in a container or outside the kernel.",
 			"WireGuard n’a pas d’interface sur cette machine : il est arrêté, ou il fonctionne dans un conteneur ou hors du noyau.")
 		return doc
@@ -146,7 +146,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		}
 	}
 	if len(closed) > 0 {
-		r.kept.Forget()
+		r.kept.Doubt()
 		say(contract.StatusPartial, "These interfaces of WireGuard cannot be read: "+strings.Join(closed, ", ")+".",
 			"Ces interfaces de WireGuard ne peuvent pas être lues : "+strings.Join(closed, ", ")+".")
 	}

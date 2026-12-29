@@ -30,6 +30,7 @@ To go back to 0.4.0 after adding one of the new modules to an agent, first take 
 - A device that asks for more contrast now gets the set High contrast, whatever was chosen, and the page "Display" says so.
 - In the dark theme, the search field of the header has a visible outline.
 - `faraman setup` asks for the ID of the token of Proxmox VE, then for its secret, as Proxmox VE shows them. It used to ask for both in one line, which nothing shows in this form.
+- The name of a CSV file gives the time when its data was read, instead of that of the export. It also says when the page showed old or incomplete data, for example `faraman-vpn-vpn-sessions-old-data-20261229-1805.csv`. The table itself does not change.
 - `faraman setup` no longer asks to copy a file to the very machine where it runs, nor to open a port that only this machine uses.
 - `faraman agent -check` waits for the end of the count of the updates, which can be long on a slow machine.
 - The guide says how to give its file to an agent that the interface cannot reach, how to keep `apt` from restarting other services, and what importing the authority of Faraman in a browser allows.
