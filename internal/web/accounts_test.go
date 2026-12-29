@@ -50,7 +50,11 @@ func admin(t *testing.T) *site {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// The code of the previous period signs in, the current one confirms.
+	// The code of the previous period signs in, the current one confirms. Near
+	// the end of a period, the first one would be refused a moment later.
+	if left := 30*time.Second - time.Duration(time.Now().UnixNano())%(30*time.Second); left < 3*time.Second {
+		time.Sleep(left)
+	}
 	before, _ := auth.Code(secret, time.Now().Add(-30*time.Second))
 	now, _ := auth.Code(secret, time.Now())
 	if _, body := s.send("POST", "/login", url.Values{"name": {"demo"}, "password": {"faraman-demo"}, "code": {before}}); !strings.Contains(body, "Vue d’ensemble") {

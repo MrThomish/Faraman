@@ -122,7 +122,8 @@ services() {
   systemctl is-active faraman-agent faraman
   if command -v getenforce > /dev/null; then echo "SELinux: $(getenforce), $(ps -o label= -C faraman | sort -u)"; fi
   runuser -u faraman -- faraman serve -config /etc/faraman/faraman.json -check
-  [ "$(curl -sS --cacert /etc/faraman/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
+  # Active means started: the interface answers a moment later.
+  [ "$(curl -sS --retry 10 --retry-connrefused --retry-delay 1 --cacert /etc/faraman/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
 }
 
 password="correct horse battery"
