@@ -90,13 +90,20 @@ tunnel() {
   ip -n device link set wg0 up
 }
 
-# The keys stay out of the agent, which has no right to ask for them either.
+# no_key FILE... stops if one holds a private or preshared key of WireGuard.
+no_key() {
+  for key in server.key shared.key; do
+    if grep -qFf $keys/$key "$@"; then echo "$key is given away"; exit 1; fi
+  done
+}
+
+# The keys stay out of the agent, which has no right to ask for them either, and
+# out of the logs.
 keys_kept() {
   python3 "$src/scripts/machine.py" read-socket /run/faraman-wireguard.sock > socket.txt
   grep -q '^\[end\]$' socket.txt
-  for key in server.key shared.key; do
-    if grep -qFf $keys/$key socket.txt answer.json; then echo "$key is given away"; exit 1; fi
-  done
+  journalctl --no-pager --quiet --namespace='+faraman' -o cat > journal.txt
+  no_key socket.txt answer.json journal.txt
   if runuser -u faraman -- wg show wg0 public-key 2> /dev/null; then echo "the user faraman can read WireGuard by itself"; exit 1; fi
 }
 
@@ -264,6 +271,12 @@ sign_in() {
     sleep 2
   done
   expect 200 "$leases"
+  peers="${leases%/dhcp/leases}/wireguard/peers"
+  expect 200 "$peers"
+  no_key answer.html
+  expect 200 "$peers/csv"
+  grep -q '^198\.18\.220\.2,Session open,' answer.html
+  no_key answer.html
 }
 
 # The interface writes the accounts, and nothing else.

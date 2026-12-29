@@ -233,9 +233,12 @@ func TestService(t *testing.T) {
 }
 
 func TestSettings(t *testing.T) {
-	for _, bad := range []string{`{"socket": "faraman.sock"}`, `{"names": {"alice": "laptop-alice"}}`, `{"names": {"` + alice + `": " "}}`, `{"unknown": true}`} {
+	for _, bad := range []string{`{"socket": "faraman.sock"}`, `{"unknown": true}`, `{"names": {"alice": "laptop-alice"}}`, `{"names": {"` + alice + `": " "}}`,
+		`{"names": {"laptop-alice": "` + alice + `"}}`, `{"names": {"` + alice[:43] + `": "laptop-alice"}}`, `{"names": {"` + alice + `": "` + alice + `"}}`} {
 		if _, err := New(json.RawMessage(bad)); err == nil {
 			t.Error("accepted:", bad)
+		} else if strings.Contains(err.Error(), alice[:43]) {
+			t.Error("a key, maybe a private one, goes to the log:", err)
 		}
 	}
 	if _, err := New(nil); err != nil {

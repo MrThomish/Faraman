@@ -150,6 +150,8 @@ If `root` cannot sign in over SSH there, copy the file with your own account and
 faraman setup /root/dhcp.faraman
 ```
 
+If the agent runs on the machine of the interface itself, give `127.0.0.1` as its address in the first step. There is nothing to copy: run `faraman setup /root/faraman-authority/dhcp.faraman` there.
+
 The assistant finds the files of Kea or OpenVPN, gives the agent the right to read them and nothing else, checks, and starts it. For the state of Linux, it asks which certificates to watch: see [Linux machines](#linux-machines). For chrony, it asks whether to show the machines that take their time from it: see [chrony](#chrony). For WireGuard, it asks nothing: see [WireGuard](#wireguard) to give names to the peers. An OpenVPN server that has just started writes its first sessions after a minute: until then, its file is empty and shown as "unsupported".
 
 Then open TCP port 9443 of this machine to the interface only.
@@ -352,7 +354,7 @@ runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check     #
 systemctl restart faraman-agent
 ```
 
-**Names.** WireGuard only knows its peers by their public key. Give a name to those you want, then restart the agent. `wg show` lists the public keys. Never write a private key here:
+**Names.** WireGuard only knows its peers by their public key. Give a name to those you want, then restart the agent. `wg show` lists the public keys. Never write a private key here, because Faraman cannot tell one from the other:
 
 ```
 "settings": { "names": { "public key of the laptop": "laptop-alice", "public key of the phone": "phone-bob" } }

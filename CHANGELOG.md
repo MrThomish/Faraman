@@ -6,6 +6,8 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 **To do when updating from 0.4.0:** nothing is required. To let `apt` install the next versions on Debian and Ubuntu, run once the commands of "With apt" in the installation guide, on each machine.
 
+Interface and agents can be updated in any order. An interface of version 0.4.0 already shows what the new modules read, but its page "Your data" does not speak of it: update it too before you add one.
+
 ### Added
 
 - `apt` installs Faraman on Debian and Ubuntu, and `apt upgrade` updates it with the rest of the system. There is one file to download on each machine, which tells `apt` where the versions are and which key signs them. A version that is not signed with this key is refused. For AlmaLinux and Fedora, the package is still downloaded at each version.

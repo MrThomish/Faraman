@@ -57,12 +57,16 @@ func NewFor(s System, raw json.RawMessage) (module.Module, error) {
 	if !path.IsAbs(c.Socket) {
 		return nil, errors.New("socket must be a whole path, which starts with /")
 	}
+	// The messages quote nothing: a private key put here by mistake would end in
+	// the log, and as a name it would be shown to everyone.
 	for key, name := range c.Names {
-		if !keyPattern.MatchString(key) {
-			return nil, fmt.Errorf("names: %q is not a public key of WireGuard", key)
-		}
-		if strings.TrimSpace(name) == "" {
-			return nil, fmt.Errorf("names: the name of %s is missing", key)
+		switch {
+		case !keyPattern.MatchString(key):
+			return nil, errors.New("names: each line must start with the public key of a peer, 44 characters of which the last one is =")
+		case strings.TrimSpace(name) == "":
+			return nil, errors.New("names: a peer has an empty name")
+		case keyPattern.MatchString(strings.TrimSpace(name)):
+			return nil, errors.New("names: the name of a peer cannot be a key")
 		}
 	}
 	return &reader{s, c.Socket, c.Names}, nil

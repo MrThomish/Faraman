@@ -13,15 +13,15 @@ import (
 var states = map[string]contract.State{
 	"open":   view.State(contract.ToneGood, "Session open", "Session ouverte"),
 	"closed": view.State(contract.ToneNeutral, "No session", "Pas de session"),
-	"never":  view.State(contract.ToneNeutral, "Never seen", "Jamais vu"),
+	"never":  view.State(contract.ToneNeutral, "Not seen yet", "Pas encore vu"),
 }
 
 func peersView(list []*peer, several bool) contract.View {
 	v := contract.View{ID: "peers",
 		Title: contract.Text{"en": "WireGuard peers", "fr": "Pairs WireGuard"},
 		Note: contract.Text{
-			"en": "WireGuard does not say who is connected. A session lasts 3 minutes, and is opened again only if there is something to send: a quiet device has none, even if it can be reached. The real address is the last one known. The figures start when the interface is created, and volumes are seen from this machine: “Received” is what the peer sent.",
-			"fr": "WireGuard ne dit pas qui est connecté. Une session dure 3 minutes, et ne s’ouvre à nouveau que s’il y a quelque chose à envoyer : un appareil silencieux n’en a pas, même s’il est joignable. L’adresse réelle est la dernière connue. Les chiffres commencent à la création de l’interface, et les volumes sont vus de cette machine : « Reçu » est ce que le pair a envoyé.",
+			"en": "WireGuard does not say who is connected. A session lasts 3 minutes, and is opened again only if there is something to send: a quiet device has none, even if it can be reached. The real address is the last one known. WireGuard forgets sessions and volumes when its interface is created again, for example when the machine restarts: “Not seen yet” means since then. Volumes are seen from this machine: “Received” is what the peer sent.",
+			"fr": "WireGuard ne dit pas qui est connecté. Une session dure 3 minutes, et ne s’ouvre à nouveau que s’il y a quelque chose à envoyer : un appareil silencieux n’en a pas, même s’il est joignable. L’adresse réelle est la dernière connue. WireGuard oublie les sessions et les volumes quand son interface est créée à nouveau, par exemple au redémarrage de la machine : « Pas encore vu » veut dire depuis ce moment. Les volumes sont vus de cette machine : « Reçu » est ce que le pair a envoyé.",
 		}}
 	named := slices.ContainsFunc(list, func(p *peer) bool { return p.name != "" })
 	networks := slices.ContainsFunc(list, func(p *peer) bool { return len(p.networks) > 0 })

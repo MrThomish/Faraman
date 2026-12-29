@@ -62,7 +62,9 @@ In these containers chrony did not steer the clock, which is that of the host. N
 
 ## WireGuard
 
-`scripts/systemd-test.sh` opens a tunnel between a made-up device and the WireGuard of the kernel, on each system below. The agent must then show the session, the real address, a peer never seen and the port. The script also checks that neither the socket nor the agent gives the private key or the preshared one, and that the user `faraman` cannot read WireGuard by itself.
+`scripts/systemd-test.sh` opens a tunnel between a made-up device and the WireGuard of the kernel, on each system below. The agent must then show the session, the real address, a peer never seen and the port. The script also checks that the private key and the preshared one are neither in what the socket and the agent give, nor in the page, its CSV file and the logs, and that the user `faraman` cannot read WireGuard by itself.
+
+In December 2026, an interface of version 0.4.0 was tried by hand with an agent of this version: it shows the peers, finds them and exports them, and says that the two versions differ.
 
 Not tried: a real installation, several interfaces of the kernel, a peer over IPv6, thousands of peers.
 

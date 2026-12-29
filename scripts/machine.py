@@ -83,7 +83,7 @@ if not chrony["clock"][0]["state"] or not documents["chrony"]["service"].get("ve
 if not any(c["address"] == "192.0.2.50" and c["last"] for c in chrony["clients"]):
     wrong.append("the client of chrony")
 if [(p["tunnel-ip"], p["state"], p["real-ip"]) for p in wireguard["peers"]] != [
-    ("198.18.220.2", "Session open", "192.0.2.50"), ("198.18.220.3", "Never seen", "")] or wireguard["peers"][0]["received"] == "0":
+    ("198.18.220.2", "Session open", "192.0.2.50"), ("198.18.220.3", "Not seen yet", "")] or wireguard["peers"][0]["received"] == "0":
     wrong.append("the peers of WireGuard")
 if [(i["name"], i["peers"], i["open"], i["port"]) for i in wireguard["interfaces"]] != [("wg0", "2", "1", "51820")]:
     wrong.append("the interface of WireGuard")
