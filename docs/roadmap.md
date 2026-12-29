@@ -44,6 +44,16 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 ## Later, if a use appears
 
+- A page for one device: all that is known of a MAC or IP address in one place, its lease, its virtual machine and its VPN session.
+- The state of Linux machines: updates that wait, restart needed, services that failed, disks, certificates about to expire. It could include the administration machine named above.
+- A page "To watch": a DHCP range almost full, an old backup, a certificate about to expire. It is read like the others, and sends nothing.
+- More services, one at a time, each with an access that can only read:
+  - TrueNAS, with its role `READONLY_ADMIN`;
+  - Nextcloud, with the token made for monitoring;
+  - Proxmox Backup Server, with the role `DatastoreAudit`;
+  - Traefik, through its API;
+  - dnsmasq, for its DHCP leases;
+  - WireGuard, whose command also shows the private key: the agent must leave it out.
 - History of the data. It would reveal the habits of the people on the network, so it needs its own study.
 - SNMP and syslog sources.
 - Signed packages in a repository, so that `apt upgrade` also updates Faraman. It then needs a contact address in `packaging/deb/control`, where it is a GitHub address that receives nothing. The same for `dnf` is not planned.
@@ -51,4 +61,5 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 ## Left out
 
 - Hosting Faraman on macOS or Windows. Any browser can already read it, Kea does [not run on Windows](https://kea.readthedocs.io/en/latest/arm/intro.html), and a Linux virtual machine does the job.
+- Services that give no access limited to reading. A key of Jellyfin has all the rights of an administrator, and access to Docker [is close to being root](https://docs.docker.com/engine/security/#docker-daemon-attack-surface).
 - Changing a service, sending alerts, and drawing measures over time. Other tools do this well.
