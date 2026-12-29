@@ -287,6 +287,9 @@ func runServe(ctx context.Context, args []string) error {
 	server := agent.Server(handler)
 	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
 	l, err := net.Listen("tcp", c.Listen)
+	if errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("%w (a port below 1024 needs a right, see \"The port\" in the installation guide)", err)
+	}
 	if err != nil {
 		return err
 	}

@@ -6,14 +6,14 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 | Part | State |
 | --- | --- |
-| Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0. Not yet: sessions after a restart of the VPN server or of its machine |
+| Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0, and as Faraman 0.4.0, restart of the machines included |
 | Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
 | Linux machines module | Tried on four new systems in containers, and checked on the supported ones by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#state-of-linux-machines) |
 | chrony module | Tried with four versions of chrony in containers, and checked on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#chrony) |
 | WireGuard module | Tried with three versions of its tools in containers, and with the WireGuard of the kernel on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#wireguard) |
-| Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. Blocking, resets, open sessions and lost access by e-mail are tested with made-up accounts only |
+| Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. So was blocking the first administrator. Resets, open sessions and lost access by e-mail are tested with made-up accounts only |
 | Packages | Tested on the supported systems with made-up clients. On Debian and Ubuntu, `apt` was only tried with an imitation of the releases of GitHub. The change from 0.1.0 to the Debian package, then the update to 0.3.0, were done on one real installation, for the interface and both agents. Going back, and the `.rpm`, were not |
-| Assistant, `faraman setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
+| Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0. Not yet for real: what it gained since, such as port 443 |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
@@ -46,11 +46,10 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [ ] Ask ANSSI, the French cybersecurity agency, whether publishing Faraman needs a [declaration of a means of cryptology](https://cyber.gouv.fr/controle-relatif-un-moyen-de-cryptologie). Faraman encrypts its connections, and French law asks the supplier for one before supply, with some exceptions. Debian [made one](https://www.debian.org/legal/anssi.en.html).
 - [ ] Read again the [European rules on the security of software](privacy.md#for-the-authors-of-faraman) if Faraman is ever sold, or offered with paid versions or paid updates.
 - [ ] Protect `main`: required checks, no direct push.
-- [ ] Let `apt` install and update Faraman, with signed versions. The program part is ready, and was tried with an imitation of GitHub only, because `apt` cannot read a private repository. What remains, in this order:
-  1. Before: [create the key](releasing.md#create-it-once), and add its public part and its fingerprint in a pull request.
-  2. The very day: make the repository public, [give the key to GitHub](releasing.md#give-it-to-github), then make and publish a version as in [releasing.md](releasing.md#steps). From the opening to this version, the commands of the guide do not work yet.
-  3. Look at the workflow "Published version", which installs this version from GitHub with the commands of the guide.
-  4. Remove from `install.md`, `releasing.md` and `release.yml` what they say about a private repository.
+- [ ] Let `apt` install and update Faraman, with signed versions. The program part and the key are ready. They were tried separately, with an imitation of GitHub and another key, because `apt` cannot read a private repository and only the owner has the secret part. What remains, in this order:
+  1. The very day: make the repository public, [give the key to GitHub](releasing.md#give-it-to-github), then make and publish a version as in [releasing.md](releasing.md#steps). From the opening to this version, the commands of the guide do not work yet.
+  2. Look at the workflow "Published version", which installs this version from GitHub with the commands of the guide.
+  3. Remove from `install.md`, `releasing.md` and `release.yml` what they say about a private repository.
 - [ ] Sign the published programs with [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). GitHub reserves them to public repositories, except for its Enterprise Cloud plan.
 - [ ] Have someone who has never seen Faraman follow the installation guide.
 

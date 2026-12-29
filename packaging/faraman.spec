@@ -57,6 +57,11 @@ for unit in faraman.service faraman-agent.service; do
     systemctl disable --now "$unit" || true
   fi
 done
+# systemd keeps the log of the interface with a service of its own. Left
+# running, it would write its last lines after the deletion of this log.
+if ! systemctl is-active --quiet faraman.service; then
+  systemctl stop 'systemd-journald*@faraman.*' || true
+fi
 # These sockets, if there are any, only serve the agent.
 for unit in faraman-chrony.socket faraman-wireguard.socket; do
   if [ -e "/etc/systemd/system/$unit" ]; then
