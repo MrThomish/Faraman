@@ -1,0 +1,33 @@
+name: Published version
+# Installs with apt the version that was just published, from GitHub itself, as
+# the guide says. The other checks use an imitation of GitHub: this one is the
+# only one that sees what people get. It needs a public repository.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  apt:
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["debian:13", "debian:12", "ubuntu:26.04", "ubuntu:24.04"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.system }}
+    timeout-minutes: 10
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - run: |
+          apt-get update -q
+          apt-get install -qy --no-install-recommends ca-certificates curl
+          curl -fsSLo /etc/apt/sources.list.d/faraman.sources https://github.com/MrThomish/Faraman/releases/latest/download/faraman.sources
+          apt-get update -q -o APT::Update::Error-Mode=any
+          apt-get install -qy faraman
+          faraman version
+          [ -z "$TAG" ] || [ "$(faraman version)" = "faraman ${TAG#v}" ]
