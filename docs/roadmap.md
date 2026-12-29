@@ -8,6 +8,8 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | --- | --- |
 | Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0. Not yet: sessions after a restart of the VPN server or of its machine |
 | Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
+| Linux machines module | Tried on four new systems in containers, and checked on the supported ones by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#state-of-linux-machines) |
+| chrony module | Tried with four versions of chrony in containers, and checked on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#chrony) |
 | Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. Blocking, resets, open sessions and lost access by e-mail are tested with made-up accounts only |
 | Packages | Tested on the supported systems with made-up clients. On Debian and Ubuntu, `apt` was only tried with an imitation of the releases of GitHub. The change from 0.1.0 to the Debian package, then the update to 0.3.0, were done on one real installation, for the interface and both agents. Going back, and the `.rpm`, were not |
 | Assistant, `faraman setup` | Tested on the supported systems with made-up clients, not yet on a real installation |
@@ -21,7 +23,10 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [x] Try the Proxmox VE module on a real server.
 - [ ] Replace the written test answer of Proxmox VE with a recorded one, without real names. Try containers and a cluster on a real server if someone uses them.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
-- [ ] Add a module for the state of an administration machine: file integrity reports, Ansible runs, backups. Its content is still to be defined.
+- [x] Add a module for the state of Linux machines: updates, restart, services, disks, certificates.
+- [x] Add a module for chrony, the time server.
+- [ ] Try the modules for Linux machines and chrony on a real installation.
+- [ ] Add what an administration machine needs: file integrity reports, Ansible runs, backups. Its content is still to be defined.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
 - [ ] Publish a program for 64-bit ARM too, for example for a Raspberry Pi, as a second file of each version.
   - The code already compiles for ARM without any change, but it has never been run there.
@@ -50,10 +55,8 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 ## Later, if a use appears
 
 - A page for one device: all that is known of a MAC or IP address in one place, its lease, its virtual machine and its VPN session.
-- The state of Linux machines: updates that wait, restart needed, services that failed, disks, certificates about to expire. It could include the administration machine named above.
 - A page "To watch": a DHCP range almost full, an old backup, a certificate about to expire. It is read like the others, and sends nothing.
 - More services, one at a time, each with an access that can only read:
-  - chrony, the time server: whether its clock is right, the sources it follows, and the machines that take their time from it. This list of machines needs the setting [`opencommands`](https://chrony-project.org/doc/4.8/chronyc.html): the local socket would give it too, but it also allows changes;
   - TrueNAS, with its role `READONLY_ADMIN`;
   - Nextcloud, with the token made for monitoring;
   - Proxmox Backup Server, with the role `DatastoreAudit`;

@@ -176,7 +176,7 @@
   "privacy.account.memory": "Your open sessions, with their IP address and their times, are kept in memory only, until they end. Administrators can see them. Failed sign-ins and requests for a link are forgotten after an hour.",
   "privacy.account.own": "The page “Account” shows what is kept about you. You can correct your e-mail address there, and download everything as a file.",
   "privacy.device": "If your device appears in a service",
-  "privacy.device.what": "Faraman reads what the services already know. For example: the name of a device, its IP and MAC addresses, the name of a VPN account, the time of a connection and the amount of data exchanged.",
+  "privacy.device.what": "Faraman reads what the services already know. For example: the name of a device, its IP and MAC addresses, the name of a VPN account, the time of a connection and the amount of data exchanged. The state of a Linux machine can also show names that were given on it, for example to a folder. A time server can show the IP address of a device and when it last asked for the time.",
   "privacy.device.kept": "Only the last reading is kept, in memory. The services keep their own data for the time set in each of them.",
   "privacy.device.export": "A reader can save a table as a CSV file. This file is then outside Faraman.",
   "privacy.recipients": "Who sees this data",

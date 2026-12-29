@@ -1,0 +1,8 @@
+$ chronyc --version
+chronyc (chrony) version 4.6.1 (+READLINE +SECHASH +IPV6 -DEBUG)
+$ chronyc -c -n -h 127.0.0.1,::1 tracking
+506 Cannot talk to daemon
+$ chronyc -c -n -h 127.0.0.1,::1 sources -a
+506 Cannot talk to daemon
+$ socket
+1,0,0,0,0

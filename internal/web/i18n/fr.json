@@ -176,7 +176,7 @@
   "privacy.account.memory": "Vos sessions ouvertes, avec leur adresse IP et leurs horaires, ne sont gardées qu’en mémoire, jusqu’à leur fin. Les administrateurs peuvent les voir. Les connexions manquées et les demandes de lien sont oubliées au bout d’une heure.",
   "privacy.account.own": "La page « Compte » montre ce qui est gardé sur vous. Vous pouvez y corriger votre adresse e-mail et tout télécharger dans un fichier.",
   "privacy.device": "Si votre appareil apparaît dans un service",
-  "privacy.device.what": "Faraman lit ce que les services savent déjà. Par exemple : le nom d’un appareil, ses adresses IP et MAC, le nom d’un compte VPN, l’heure d’une connexion et la quantité de données échangées.",
+  "privacy.device.what": "Faraman lit ce que les services savent déjà. Par exemple : le nom d’un appareil, ses adresses IP et MAC, le nom d’un compte VPN, l’heure d’une connexion et la quantité de données échangées. L’état d’une machine Linux peut aussi montrer des noms qui y ont été donnés, par exemple à un dossier. Un serveur de temps peut montrer l’adresse IP d’un appareil et le moment où il a demandé l’heure pour la dernière fois.",
   "privacy.device.kept": "Seule la dernière lecture est gardée, en mémoire. Les services gardent leurs propres données pendant la durée réglée dans chacun d’eux.",
   "privacy.device.export": "Un lecteur peut enregistrer un tableau dans un fichier CSV. Ce fichier est alors en dehors de Faraman.",
   "privacy.recipients": "Qui voit ces données",

@@ -80,13 +80,13 @@ for (const javaScriptEnabled of [true, false]) {
     const context = await browser.newContext({ storageState: session, javaScriptEnabled, locale: "fr-FR" });
     const page = await context.newPage();
     await page.goto(site + "/");
-    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
+    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO", "LINUX-DEMO"]);
 
     // Add a table. The focus goes to it.
     await page.locator(".add summary").press("Enter");
     await page.getByRole("button", { name: "Sessions – VPN-DEMO" }).press("Enter");
-    await expect(page.locator("#notice")).toContainText("Sessions (VPN-DEMO) a été ajouté, en position 4 sur 4");
-    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO", "Sessions VPN-DEMO"]);
+    await expect(page.locator("#notice")).toContainText("Sessions (VPN-DEMO) a été ajouté, en position 5 sur 5");
+    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO", "LINUX-DEMO", "Sessions VPN-DEMO"]);
     await expect(handle(page, "Sessions (VPN-DEMO)")).toBeFocused();
     await expect(handle(page, "Sessions (VPN-DEMO)")).toBeInViewport();
 
@@ -96,13 +96,13 @@ for (const javaScriptEnabled of [true, false]) {
     const menu = page.getByRole("region", { name: "Sessions VPN-DEMO" }).first();
     const before = menu.getByRole("button", { name: "Déplacer avant" });
     await before.press("Enter");
-    await expect(page.locator("#notice")).toContainText("position 3 sur 4");
+    await expect(page.locator("#notice")).toContainText("position 4 sur 5");
     await expect(before).toBeFocused();
-    await expect(before).toHaveAccessibleDescription(/position 3 sur 4/);
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#notice")).toContainText("position 2 sur 4");
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#notice")).toContainText("position 1 sur 4");
+    await expect(before).toHaveAccessibleDescription(/position 4 sur 5/);
+    for (const position of [3, 2, 1]) {
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#notice")).toContainText(`position ${position} sur 5`);
+    }
     await expect(before).toBeDisabled();
     await expect(menu.getByRole("button", { name: "Déplacer après" })).toBeFocused();
 
@@ -110,15 +110,15 @@ for (const javaScriptEnabled of [true, false]) {
     await handle(page, "VPN-DEMO").nth(0).press("Enter");
     await page.getByRole("region", { name: "VPN-DEMO", exact: true }).getByRole("button", { name: "Supprimer de la page" }).press("Enter");
     await expect(page.locator("#notice")).toContainText("VPN-DEMO a été supprimé de cette page");
-    expect(await titles(page)).toEqual(["Sessions VPN-DEMO", "DHCP-DEMO", "PVE-DEMO"]);
+    expect(await titles(page)).toEqual(["Sessions VPN-DEMO", "DHCP-DEMO", "PVE-DEMO", "LINUX-DEMO"]);
     await expect(page.getByRole("button", { name: "Annuler" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator("#notice")).toContainText("VPN-DEMO a été ajouté, en position 3 sur 4");
+    await expect(page.locator("#notice")).toContainText("VPN-DEMO a été ajouté, en position 3 sur 5");
 
     await page.locator(".add summary").press("Enter");
     await page.getByRole("button", { name: "Rétablir la vue d’origine" }).press("Enter");
     await expect(page.locator("#notice")).toContainText("rétablie");
-    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO"]);
+    expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO", "LINUX-DEMO"]);
     await context.close();
   });
 }
@@ -150,8 +150,8 @@ test("blocks are dragged to another place and to the bin", async ({ browser, sit
   await expect(page.locator(".ghost")).toHaveCount(1);
   await expect(block("VPN-DEMO")).toHaveClass(/drop after beside/);
   await page.mouse.up();
-  await expect(page.locator("#notice")).toContainText("DHCP-DEMO est maintenant en position 2 sur 3");
-  expect(await titles(page)).toEqual(["VPN-DEMO", "DHCP-DEMO", "PVE-DEMO"]);
+  await expect(page.locator("#notice")).toContainText("DHCP-DEMO est maintenant en position 2 sur 4");
+  expect(await titles(page)).toEqual(["VPN-DEMO", "DHCP-DEMO", "PVE-DEMO", "LINUX-DEMO"]);
   await expect(page).toHaveURL(site + "/");
   await expect(page.locator("#bin")).toBeHidden();
 
@@ -167,7 +167,7 @@ test("blocks are dragged to another place and to the bin", async ({ browser, sit
   await page.mouse.move(hx, hy, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator(".handle[open]")).toHaveCount(0);
-  expect(await titles(page)).toEqual(["VPN-DEMO", "DHCP-DEMO", "PVE-DEMO"]);
+  expect(await titles(page)).toEqual(["VPN-DEMO", "DHCP-DEMO", "PVE-DEMO", "LINUX-DEMO"]);
 
   // A click opens the menu, a click elsewhere or Escape closes it.
   await handle(page, "DHCP-DEMO").click();
@@ -186,9 +186,9 @@ test("blocks are dragged to another place and to the bin", async ({ browser, sit
   await expect(page.locator("#bin")).toHaveClass(/over/);
   await page.mouse.up();
   await expect(page.locator("#notice")).toContainText("VPN-DEMO a été supprimé de cette page");
-  expect(await titles(page)).toEqual(["DHCP-DEMO", "PVE-DEMO"]);
+  expect(await titles(page)).toEqual(["DHCP-DEMO", "PVE-DEMO", "LINUX-DEMO"]);
   await page.getByRole("button", { name: "Annuler" }).click();
-  await expect(page.locator("#notice")).toContainText("VPN-DEMO a été ajouté, en position 1 sur 3");
+  await expect(page.locator("#notice")).toContainText("VPN-DEMO a été ajouté, en position 1 sur 4");
   expect(errors).toEqual([]);
   await context.close();
 });
@@ -208,7 +208,7 @@ test("a finger drags a block on a phone, and the page follows", async ({ browser
   await touch("touchMove", 6, 690);
   await expect(page.locator("#demo-title")).toBeInViewport({ timeout: 10_000 });
   await touch("touchEnd");
-  await expect(page.locator("#notice")).toContainText("DHCP-DEMO est maintenant en position 3 sur 3");
+  await expect(page.locator("#notice")).toContainText("DHCP-DEMO est maintenant en position 4 sur 4");
   await context.close();
 });
 

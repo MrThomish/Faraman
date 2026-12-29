@@ -8,3 +8,7 @@ for unit in faraman.service faraman-agent.service; do
     systemctl disable --now "$unit" || true
   fi
 done
+# The socket for the clients of chrony, if there is one, only serves the agent.
+if [ -e /etc/systemd/system/faraman-chrony.socket ]; then
+  systemctl disable --now faraman-chrony.socket || true
+fi

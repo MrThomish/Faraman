@@ -319,6 +319,7 @@ td.number, .address, .state, .percent, .short, time, .detail { white-space: nowr
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 1rem; }
 .facts dt { color: var(--quiet); }
 .facts dd { font-weight: 600; }
+.facts .state, .facts .short { white-space: normal; }
 section > h2 + * { margin-top: 0.6rem; }
 section > p { margin-top: 0.6rem; }
 

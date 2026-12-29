@@ -1,8 +1,8 @@
 # Installation
 
-> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, the Kea and OpenVPN agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13. The assistant has not.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, the Kea and OpenVPN agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13. The assistant, the state of Linux machines and chrony have not.
 
-You need one machine for the interface, and an agent on each machine where Kea or OpenVPN runs. In short:
+You need one machine for the interface, and an agent on each machine where Kea, OpenVPN or chrony runs, or whose own state you want to see. In short:
 
 1. [Install the program](#1-install-the-program) on each machine: a few commands to copy.
 2. [Configure it with the assistant](#2-configure-with-the-assistant), `faraman setup`: first the interface, then each agent.
@@ -95,7 +95,7 @@ install -d -m 700 -o faraman -g faraman /var/lib/faraman
 install -m 644 packaging/faraman.service packaging/faraman-agent.service /etc/systemd/system/
 install -m 644 packaging/journald@faraman.conf /etc/systemd/
 install -d /usr/share/faraman
-install -m 644 packaging/*.json /usr/share/faraman/
+install -m 644 packaging/*.json packaging/agent-*.conf packaging/faraman-chrony* /usr/share/faraman/
 systemctl daemon-reload
 ```
 
@@ -130,7 +130,7 @@ Choose the interface, then answer:
 | Question | To know before |
 | --- | --- |
 | Address of Faraman | The name or the IP address that people will type in their browser. The certificate is made for it. |
-| Services to read | For each machine: what runs on it, Kea, OpenVPN or both, and its address. For Proxmox VE, which needs no agent, create the [token](#6-proxmox-ve) first. |
+| Services to read | For each machine: what to read on it, Kea, OpenVPN, chrony, the state of Linux itself or several of them, and its address. For Proxmox VE, which needs no agent, create the [token](#6-proxmox-ve) first. |
 | Options | All are off, Enter skips them: [lost access by e-mail](#lost-access-by-e-mail-optional), who is responsible for the data, whom to contact. |
 | First administrator | A password of at least 15 characters, then a QR code to scan with an authenticator application. |
 
@@ -150,7 +150,7 @@ If `root` cannot sign in over SSH there, copy the file with your own account and
 faraman setup /root/dhcp.faraman
 ```
 
-The assistant finds the files of Kea or OpenVPN, gives the agent the right to read them and nothing else, checks, and starts it. An OpenVPN server that has just started writes its first sessions after a minute: until then, its file is empty and shown as "unsupported".
+The assistant finds the files of Kea or OpenVPN, gives the agent the right to read them and nothing else, checks, and starts it. For the state of Linux, it asks which certificates to watch: see [Linux machines](#linux-machines). For chrony, it asks whether to show the machines that take their time from it: see [chrony](#chrony). An OpenVPN server that has just started writes its first sessions after a minute: until then, its file is empty and shown as "unsupported".
 
 Then open TCP port 9443 of this machine to the interface only.
 
@@ -162,7 +162,7 @@ Then open TCP port 9443 of this machine to the interface only.
 
 ### To add a machine later
 
-The assistant does not change an existing configuration. With the folder of the authority at hand, create the certificate of the new agent as in section 3, configure its machine as in sections 4 and 5, and add it to `sources` in `/etc/faraman/faraman.json`. If the interface had no agent until then, it also needs its own certificate and the section `agent_tls` of the example. Then check and restart, as in section 7.
+The assistant does not change an existing configuration. To read one more thing on a machine that already has an agent, see [Linux machines](#linux-machines) and [chrony](#chrony). For a new machine, with the folder of the authority at hand, create the certificate of the new agent as in section 3, configure its machine as in sections 4 and 5, and add it to `sources` in `/etc/faraman/faraman.json`. If the interface had no agent until then, it also needs its own certificate and the section `agent_tls` of the example. Then check and restart, as in section 7.
 
 ## 3. By hand: the certificates
 
@@ -197,15 +197,17 @@ chmod 640 /etc/faraman/*
 
 ## 5. By hand: the agents
 
-Copy one of the two examples, then replace its addresses with yours:
+Copy one of the examples, then replace its addresses with yours. An agent can read several things: put them in the same list `modules`.
 
 ```sh
 cp /usr/share/faraman/agent-dhcp.json /etc/faraman/agent.json     # beside Kea
 cp /usr/share/faraman/agent-vpn.json /etc/faraman/agent.json      # beside OpenVPN
+cp /usr/share/faraman/agent-linux.json /etc/faraman/agent.json    # for the state of a Linux machine
+cp /usr/share/faraman/agent-chrony.json /etc/faraman/agent.json   # beside chrony
 nano /etc/faraman/agent.json
 ```
 
-The agent must be allowed to read the files of the service, and nothing else.
+The agent must be allowed to read the files of the service, and nothing else. For the state of a [Linux machine](#linux-machines) and for [chrony](#chrony), see below.
 
 **Kea.** Its files belong to a group named `_kea` on Debian, and `kea` on AlmaLinux and Fedora. Check with `ls -ld /etc/kea /var/lib/kea`, then run `systemctl edit faraman-agent` and write the name you saw:
 
@@ -229,12 +231,97 @@ Check, as the user of the agent, then start. For Kea, replace `_kea` if its grou
 
 ```sh
 runuser -u faraman -g faraman -G _kea -- faraman agent -config /etc/faraman/agent.json -check   # Kea
-runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check           # OpenVPN
+runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check           # OpenVPN, Linux machines, chrony
 systemctl daemon-reload
 systemctl enable --now faraman-agent
 ```
 
 Open TCP port 9443 of the agent to the interface only.
+
+### Linux machines
+
+An agent can also show the state of the machine on which it runs: updates that wait, restart needed, services that failed, space on the disks, certificates about to expire. It installs nothing, downloads nothing and restarts nothing: this remains yours to do. It has been tried on Debian 13, Ubuntu 24.04 and 26.04, AlmaLinux 10 and Fedora 45.
+
+**On a machine that already has an agent**, for example beside Kea. The first command gives the service of the agent three more rights, which the file itself explains. The second one opens the configuration: add this line to the list `modules`, after a comma.
+
+```sh
+install -D -m 644 /usr/share/faraman/agent-linux.conf /etc/systemd/system/faraman-agent.service.d/linux.conf
+nano /etc/faraman/agent.json
+```
+
+```
+{ "id": "linux", "type": "linux", "settings": {} }
+```
+
+Then check, and restart the agent. Nothing changes on the machine of the interface.
+
+```sh
+runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "linux: ok"
+systemctl daemon-reload
+systemctl restart faraman-agent
+```
+
+With Kea, this check says that its files cannot be read, unless you add `-g faraman -G _kea` after `-u faraman`, as above. Whoever sees this source in Faraman then also sees the state of its machine, since rights are given by source.
+
+**On a new machine**, run the first command as well, with the example `agent-linux.json`. The assistant does it by itself.
+
+**Certificates.** The setting `certificates` is a list of files, of patterns, or of addresses to ask. Without it, the agent watches those of Faraman, `/etc/faraman/*.crt`:
+
+```
+"settings": { "certificates": ["/etc/faraman/*.crt", "/etc/ssl/certs/web.example.org.pem", "127.0.0.1:443"] }
+```
+
+Prefer an address when the agent cannot open the file, as with the folder of certbot, which only root can enter. Do not give it a group that also opens private keys, such as `ssl-cert` on Debian. An address also shows what the service really uses, which is still the old certificate if nobody restarted it. The agent asks each address every 10 minutes, and the service may write a line in its log each time.
+
+**Lists of packages.** The updates that wait are those of the lists already on the machine. AlmaLinux and Fedora download them by themselves. Debian does not, unless you asked for it: after 7 days, Faraman says that the lists are old. To download them every day, without installing anything:
+
+```sh
+echo 'APT::Periodic::Update-Package-Lists "1";' > /etc/apt/apt.conf.d/10periodic
+```
+
+**What it does not see:** a service that still uses the old version of a library after an update, the updates of Flatpak, Snap or containers, the disks of the network, and the health of the disks themselves.
+
+### chrony
+
+An agent beside the time server chrony shows whether the clock of its machine is right, by how much it can be wrong, and the sources that chrony follows. If you want it, it also shows the machines that ask chrony for the time. It has been tried with chrony 4.5, 4.6.1, 4.8 and 4.9, on Ubuntu 24.04, Debian 13, AlmaLinux 10 and Fedora 45.
+
+**On a machine that already has an agent,** add this line to the list `modules` of `/etc/faraman/agent.json`, after a comma. The clock and the sources need no right.
+
+```
+{ "id": "time", "type": "chrony", "settings": {} }
+```
+
+Then check, and restart the agent. Nothing changes on the machine of the interface.
+
+```sh
+runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "time: ok"
+systemctl restart faraman-agent
+```
+
+**The machines that ask for the time.** chrony gives their list on its own socket only, and who can open that one can also change the clock. So the agent does not get it. Instead, systemd opens another socket to the group `faraman`: whoever connects gets the list, and nothing else can be asked. chrony is neither changed nor restarted. This list holds addresses and times, see [privacy.md](privacy.md).
+
+```sh
+cd /usr/share/faraman
+install -m 644 faraman-chrony.socket faraman-chrony@.service /etc/systemd/system/
+id -u _chrony > /dev/null 2>&1 || sed -i 's/^User=_chrony/User=chrony/' /etc/systemd/system/faraman-chrony@.service    # another name on AlmaLinux and Fedora
+install -D -m 644 agent-socket.conf /etc/systemd/system/faraman-agent.service.d/socket.conf    # lets the agent open a socket
+systemctl daemon-reload
+systemctl enable --now faraman-chrony.socket
+```
+
+Then give the socket to the module, check and restart as above:
+
+```
+{ "id": "time", "type": "chrony", "settings": { "clients_socket": "/run/faraman-chrony.sock" } }
+```
+
+chrony keeps this list in memory: it starts again from nothing when chrony restarts, and holds [up to 4,096 addresses](https://chrony-project.org/doc/4.8/chrony.conf.html) by default. With the setting `noclientlog`, there is none. To stop showing it, take the setting `clients_socket` away, restart the agent, then:
+
+```sh
+systemctl disable --now faraman-chrony.socket
+rm /etc/systemd/system/faraman-chrony.socket /etc/systemd/system/faraman-chrony@.service /etc/systemd/system/faraman-agent.service.d/socket.conf
+systemctl daemon-reload
+```
 
 ## 6. Proxmox VE
 
@@ -452,7 +539,7 @@ First install the package as in section 1. It says that the program installed by
 
 ```sh
 install -d -m 700 /root/faraman-manual                                                     # to go back
-mv /usr/local/bin/faraman* /etc/systemd/system/faraman*.service /root/faraman-manual/      # puts the manual files aside
+mv /usr/local/bin/faraman* /etc/systemd/system/faraman{,-agent}.service /root/faraman-manual/  # puts the manual files aside
 hash -r                                                                                    # makes this terminal forget where the old program was
 systemctl daemon-reload
 systemctl reenable faraman-agent                                                           # on the machine of the interface: faraman
@@ -525,6 +612,7 @@ Without the package:
 
 ```sh
 systemctl disable --now faraman-agent   # or faraman
+systemctl disable --now faraman-chrony.socket   # if the agent showed who asks chrony for the time
 rm /usr/local/bin/faraman* /etc/systemd/system/faraman*.service
 rm -r /usr/share/faraman
 ```
@@ -532,7 +620,8 @@ rm -r /usr/share/faraman
 Then, in both cases, to delete the rest as well. This cannot be undone. If you created the authority on this machine, copy its folder elsewhere first:
 
 ```sh
-rm -rf /etc/faraman /etc/systemd/system/faraman*.d     # configuration, certificates, access to the files of Kea
+rm -rf /etc/faraman /etc/systemd/system/faraman*.d     # configuration, certificates, rights of the agent
+rm -f /etc/systemd/system/faraman-chrony*              # the socket that gave the clients of chrony
 rm -rf /var/lib/faraman                                # the accounts, on the machine of the interface
 rm -rf /var/log/journal/*.faraman                      # the log of sign-ins
 rm -f /etc/tmpfiles.d/10-faraman-openvpn.conf /etc/systemd/journald@faraman.conf*

@@ -1,0 +1,10 @@
+$ chronyc --version
+chronyc (chrony) version 4.6.1 (+READLINE +SECHASH +IPV6 -DEBUG)
+$ chronyc -c -n -h 127.0.0.1,::1 tracking
+C6336402,198.51.100.2,3,1798540409.762827407,-0.000005727,0.000008872,0.000008872,0.027,0.000,0.321,0.000088910,0.000059173,64.4,Normal
+$ chronyc -c -n -h 127.0.0.1,::1 sources -a
+^,*,198.51.100.2,2,6,37,43,0.000000004,0.000008876,0.000044526
+$ chronyc -c -n -h 127.0.0.1,::1 -m sourcename 198.51.100.2
+198.51.100.2
+$ socket
+519 Client logging is not active in the daemon

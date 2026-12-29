@@ -139,6 +139,11 @@ func TestAcceptance(t *testing.T) {
 	s.has(s.get("/s/pve/pve/nodes"), "pve-demo", "En ligne")
 	s.has(s.get("/s/pve/pve/storage"), "nas-backup", "Disponible", "Pas de mesure récente")
 	s.has(s.get("/s/pve/pve/network"), "02:00:5e:00:00:0d", "vmbr0", "Sans étiquette")
+	s.has(s.get("/s/linux/linux/machine"), "files-demo", "Debian GNU/Linux 13 (trixie)", "4, dont 3 de sécurité")
+	s.has(s.get("/s/linux/linux/updates"), "openssl", "3.5.4-1~deb13u2", "tzdata")
+	s.has(s.get("/s/linux/linux/services"), "backup.service")
+	s.has(s.get("/s/linux/linux/disks"), "/srv/files", "94\u00a0%")
+	s.has(s.get("/s/linux/linux/certificates"), "wiki.example.org", "Expire bientôt", "Valide")
 	// A hardware address leads from the lease to the virtual machine.
 	s.has(s.get("/search?q=02:00:5e:00:00:0d"), "Baux", "Cartes réseau", "PVE-DEMO")
 
@@ -147,7 +152,7 @@ func TestAcceptance(t *testing.T) {
 		_, body := s.send("POST", "/demo", url.Values{"source": {source}, "situation": {name}})
 		return body
 	}
-	s.has(situation("vpn", "down"), "Injoignable", "l’agent ne fonctionne pas", "1 source sur 3")
+	s.has(situation("vpn", "down"), "Injoignable", "l’agent ne fonctionne pas", "1 source sur 4")
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Données anciennes")
 	s.has(s.get("/s/dhcp/dhcp/leases"), "Données à jour", "laptop-alice")
 	s.has(s.get("/search?q=alice"), "La recherche est incomplète", "VPN-DEMO")
@@ -173,8 +178,8 @@ func TestVersionOfTheAgents(t *testing.T) {
 		_, body := s.send("POST", "/demo", url.Values{"source": {"dhcp"}, "situation": {name}})
 		return body
 	}
-	// Two agents, and Proxmox VE which has none.
-	if n := strings.Count(s.get("/"), "Agent Faraman, version test"); n != 2 {
+	// Three agents, and Proxmox VE which has none.
+	if n := strings.Count(s.get("/"), "Agent Faraman, version test"); n != 3 {
 		t.Errorf("%d agents give the version of the interface", n)
 	}
 	for name, text := range map[string]string{
@@ -182,13 +187,14 @@ func TestVersionOfTheAgents(t *testing.T) {
 		"old-agent":   "L’agent ne donne pas sa version, car il est plus ancien que l’interface, qui est en version test.",
 	} {
 		body := situation(name)
-		s.has(body, text, "Les 3 sources répondent.") // the data itself is right
-		if n := strings.Count(body, "Données à jour"); n != 3 {
-			t.Errorf("%s: %d sources with data up to date", name, n)
+		s.has(body, text, "Les 4 sources répondent.") // the data itself is right
+		// One of them gives two services: Linux, and chrony on the same machine.
+		if n := strings.Count(body, "Données à jour"); n != 5 {
+			t.Errorf("%s: %d services with data up to date", name, n)
 		}
 	}
 	// Nobody knows what an agent that does not answer has become.
-	if n := strings.Count(situation("down"), "gent Faraman, version"); n != 1 {
+	if n := strings.Count(situation("down"), "gent Faraman, version"); n != 2 {
 		t.Errorf("%d versions while an agent is cut off", n)
 	}
 }

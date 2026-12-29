@@ -1,4 +1,4 @@
-// Package demo runs the interface, two real agents and an imitation of the
+// Package demo runs the interface, three real agents and an imitation of the
 // Proxmox VE API on this machine, with made-up services. Nothing is read outside the temporary folder it creates.
 package demo
 
@@ -22,6 +22,7 @@ import (
 	"github.com/MrThomish/faraman/internal/auth"
 	"github.com/MrThomish/faraman/internal/collector"
 	"github.com/MrThomish/faraman/internal/config"
+	"github.com/MrThomish/faraman/internal/module"
 	"github.com/MrThomish/faraman/internal/pki"
 )
 
@@ -105,15 +106,7 @@ func (d *Demo) start(ctx context.Context, version string) error {
 	if err != nil {
 		return err
 	}
-	start := func(id string, all []string, kind string, settings map[string]string) error {
-		raw, err := json.Marshal(settings)
-		if err != nil {
-			return err
-		}
-		runners, err := config.BuildModules([]config.AgentModule{{ID: id, Type: kind, Settings: raw}})
-		if err != nil {
-			return err
-		}
+	start := func(id string, all []string, runners []*module.Runner) error {
 		pair, err := pki.NewServer(ca, id, []string{"127.0.0.1"}, now)
 		if err != nil {
 			return err
@@ -133,16 +126,30 @@ func (d *Demo) start(ctx context.Context, version string) error {
 			}
 			agent.Handler(id, said, runners).ServeHTTP(w, r)
 		})
-		runners[0].MinInterval = 0
+		for _, r := range runners {
+			r.MinInterval = 0
+		}
 		d.sources = append(d.sources, s)
 		return s.listen()
 	}
-	if err := start("dhcp", []string{ok, down, unknown, otherAgent, oldAgent}, "kea-dhcp4", map[string]string{
+	// reader starts an agent whose module reads the made-up files.
+	reader := func(id string, all []string, kind string, settings map[string]string) error {
+		raw, err := json.Marshal(settings)
+		if err != nil {
+			return err
+		}
+		runners, err := config.BuildModules([]config.AgentModule{{ID: id, Type: kind, Settings: raw}})
+		if err != nil {
+			return err
+		}
+		return start(id, all, runners)
+	}
+	if err := reader("dhcp", []string{ok, down, unknown, otherAgent, oldAgent}, "kea-dhcp4", map[string]string{
 		"config_file": filepath.Join(d.dir, "kea-dhcp4.conf"), "lease_file": filepath.Join(d.dir, "kea-leases4.csv"),
 	}); err != nil {
 		return err
 	}
-	if err := start("vpn", []string{ok, down, stopped, unknown}, "openvpn", map[string]string{
+	if err := reader("vpn", []string{ok, down, stopped, unknown}, "openvpn", map[string]string{
 		"status_file": filepath.Join(d.dir, "status.log"),
 	}); err != nil {
 		return err
@@ -150,6 +157,18 @@ func (d *Demo) start(ctx context.Context, version string) error {
 
 	pve, err := d.startProxmox(ca, now)
 	if err != nil {
+		return err
+	}
+
+	machine, err := d.linux(ca, now)
+	if err != nil {
+		return err
+	}
+	clock, err := d.chrony()
+	if err != nil {
+		return err
+	}
+	if err := start("linux", []string{ok, down}, []*module.Runner{machine, clock}); err != nil {
 		return err
 	}
 
@@ -165,6 +184,7 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		{ID: "dhcp", Name: "DHCP-DEMO", URL: "https://" + d.sources[0].address},
 		{ID: "vpn", Name: "VPN-DEMO", URL: "https://" + d.sources[1].address},
 		{ID: "pve", Name: "PVE-DEMO", Runners: pve},
+		{ID: "linux", Name: "LINUX-DEMO", URL: "https://" + d.sources[3].address},
 	}, pki.ClientTLS(pool, cert), 10*time.Second)
 	d.Collector.Start(ctx)
 	go d.live(ctx)
@@ -321,8 +341,8 @@ func (d *Demo) Apply(id, situation string) error {
 		}
 	}
 	s.situation = situation
-	if id == "pve" {
-		return nil // the API looks at the situation at each request
+	if id != "dhcp" && id != "vpn" {
+		return nil // they look at the situation by themselves, or have no other
 	}
 	now := time.Now()
 	if id == "dhcp" {

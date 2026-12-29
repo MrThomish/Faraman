@@ -1,0 +1,4 @@
+Id=broken.service
+Description=Made-up service, façade n° 1
+StateChangeTimestamp=@1798537968
+Result=exit-code
