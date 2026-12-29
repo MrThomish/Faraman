@@ -27,7 +27,11 @@ apt install faraman
 faraman version                           # must answer: faraman, then the number of the last version
 ```
 
-The file `faraman.sources` tells `apt` where the versions are, and holds the public key that checks them. From then on, `apt upgrade` updates Faraman too, and refuses any version that is not signed with this key.
+The file `faraman.sources` tells `apt` where the versions are, and holds the public key that checks them. From then on, `apt upgrade` updates Faraman too, and refuses any version that is not signed with this key. Its name is "Faraman packages", and its fingerprint:
+
+```
+E14D 2542 F89D 4A56 862A  6D60 3538 697B FA15 CD74
+```
 
 The machine must be able to open `github.com` and `release-assets.githubusercontent.com`, over HTTPS. If it cannot, use a downloaded package.
 
@@ -60,7 +64,7 @@ gpg --import faraman.asc                          # the public key of the packag
 gpg --verify SHA256SUMS.asc SHA256SUMS            # must answer: Good signature from "Faraman packages"
 ```
 
-It also warns that the key is not certified, which is normal: nobody told `gpg` to trust it. The `.rpm` itself holds no signature, so `dnf` may say that it skipped the "OpenPGP checks".
+The fingerprint that it shows must be the one given in [With apt](#with-apt). It also warns that the key is not certified, which is normal: nobody told `gpg` to trust it. The `.rpm` itself holds no signature, so `dnf` may say that it skipped the "OpenPGP checks".
 
 ### What the package creates
 
