@@ -4,6 +4,8 @@
 # server, both installed from the packages of the system, and the state of the
 # machine, and that the interface manages its accounts within the limits of its
 # service.
+# On Debian and Ubuntu, apt installs and updates the package from an imitation
+# of the releases of GitHub, signed with a key made here.
 # It changes the system and cleans nothing: only for a machine made for tests.
 # For Debian, Ubuntu, AlmaLinux and Fedora, as root, with TEST_MACHINE=yes:
 #   scripts/systemd-test.sh install FILE       a package, or the program alone
@@ -30,6 +32,7 @@ esac
 
 show() {
   code=$?
+  [ -z "${github-}" ] || kill "$github" || true
   if [ $code != 0 ]; then
     journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server
     if command -v ausearch > /dev/null; then ausearch -m avc -ts boot | tail -n 20; fi
@@ -47,7 +50,7 @@ packages() {
     *)
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -q
-      apt-get install -qy --no-install-recommends curl iproute2 kea-dhcp4-server openvpn udhcpc
+      apt-get install -qy --no-install-recommends ca-certificates curl gnupg iproute2 kea-dhcp4-server openvpn udhcpc
       ;;
   esac
 }
@@ -76,12 +79,95 @@ vpn() {
     --remote 192.0.2.1 1194 --nobind --ca ca.crt --cert faraman-interface.crt --key faraman-interface.key)
 }
 
+# Puts a version on line, on this machine, as GitHub does with those of the
+# repository: https://github.com/MrThomish/Faraman/releases/latest/download/NAME
+# leads to another address, and only for the files of the last version.
+publish() {
+  if [ -z "${github-}" ]; then
+    export GNUPGHOME=$work/gnupg
+    if [ ! -d gnupg ]; then
+      install -d -m 700 gnupg
+      for name in "Faraman packages" "Someone else"; do
+        gpg --batch --quiet --passphrase "" --quick-generate-key "$name" ed25519 sign never
+      done
+      gpg --armor --export "Faraman packages" > faraman.asc
+    fi
+    cat > github.py <<'END'
+import http.server, os, urllib.parse
+class GitHub(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def do_GET(self):
+        path, _, query = self.path.partition("?")
+        latest = "/MrThomish/Faraman/releases/latest/download/"
+        name = urllib.parse.unquote(path.removeprefix(latest) if path.startswith(latest) else query)
+        known = name in os.listdir("release")
+        if known and not query:
+            self.send_response(302)
+            self.send_header("Location", "http://localhost:8480/asset?" + urllib.parse.quote(name))
+        else:
+            self.send_response(200 if known else 404)
+        body = open("release/" + name, "rb").read() if known and query else b""
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+http.server.ThreadingHTTPServer(("127.0.0.1", 8480), GitHub).serve_forever()
+END
+    python3 github.py 2>> github.log & github=$!
+  fi
+  rm -rf release
+  mkdir release
+  cp "$1" release/
+  sh "$src/scripts/build-index.sh" "release/$(basename "$1")" 2026-12-28 faraman.asc
+}
+sign() {
+  rm -f release/InRelease
+  gpg --quiet --local-user "$1" --clearsign --output release/InRelease release/Release
+}
+# Only reads this source, or an upgrade would change the whole system.
+only="-o Dir::Etc::SourceList=/dev/null -o Dir::Etc::SourceParts=$work/only -o APT::Get::List-Cleanup=0 -o APT::Update::Error-Mode=any"
+apt_update() { apt-get $only update -q; }
+apt_upgrade() { apt_update && DEBIAN_FRONTEND=noninteractive apt-get $only upgrade -qy; }
+
+# The part "With apt" of the guide. The address is that of the imitation.
+apt_install() {
+  publish "$1"
+  sign "Faraman packages"
+  curl -fsSLo /etc/apt/sources.list.d/faraman.sources --retry 5 --retry-connrefused \
+    http://127.0.0.1:8480/MrThomish/Faraman/releases/latest/download/faraman.sources
+  sed -i 's|https://github.com|http://127.0.0.1:8480|' /etc/apt/sources.list.d/faraman.sources
+  install -d only
+  cp /etc/apt/sources.list.d/faraman.sources only/
+  apt_update && DEBIAN_FRONTEND=noninteractive apt-get install -qy faraman
+}
+
+# apt must refuse everything that the owner of the key did not sign.
+refused() {
+  if apt_upgrade > apt.log 2>&1; then cat apt.log; echo "accepted: $1"; exit 1; fi
+  [ "$(package_version)" = "$first" ] || { echo "installed: $1"; exit 1; }
+  echo "refused, $1: $(grep -m 1 '^E: ' apt.log)"
+}
+forgeries() {
+  publish "$1"
+  refused "a version that is not signed"
+  sign "Someone else"
+  refused "a version signed with another key"
+  sign "Faraman packages"
+  cp release/Packages Packages.right
+  sed -i 's/^Section: net/Section: web/' release/Packages
+  refused "an index changed after the signature"
+  cp Packages.right release/Packages
+  printf x | dd of="release/$(basename "$1")" bs=1 seek=1000 conv=notrunc 2> /dev/null
+  refused "a package changed after the signature"
+  cp "$1" release/
+}
+
 # Installs a package, updates to it, or goes back to it, as in the guide.
 add() {
   case "$1" in
-    *.deb) DEBIAN_FRONTEND=noninteractive apt-get install -qy "$1" ;;
+    *.deb) if [ -d only ]; then apt_upgrade; else apt_install "$1"; fi ;;
     *.rpm) dnf -y install "$1" ;;
   esac > add.log 2>&1 || { cat add.log; exit 1; }
+  if grep '^[EW]: ' add.log; then exit 1; fi
 }
 add_older() {
   case "$1" in
@@ -340,7 +426,12 @@ case "$1" in
     first=$(package_version)
     for file in "$new" "$old"; do
       before=$(started)
-      if [ "$file" = "$old" ]; then add_older "$file"; else add "$file"; fi
+      if [ "$file" = "$old" ]; then
+        add_older "$file"
+      else
+        case "$file" in *.deb) forgeries "$file" ;; esac
+        add "$file"
+      fi
       echo "$(package_version), $before-> $(started)"
       packaged
       grep -q '^MaxRetentionSec=90day' /etc/systemd/journald@faraman.conf
@@ -360,6 +451,7 @@ case "$1" in
     if ls /etc/systemd/system/multi-user.target.wants | grep faraman; then echo "a service is still enabled"; exit 1; fi
     ls /etc/faraman/faraman.json /etc/faraman/users.key /var/lib/faraman/users.json
     if command -v apt-get > /dev/null; then
+      rm /etc/apt/sources.list.d/faraman.sources
       apt-get purge -qy faraman > purge.log 2>&1
       grep 'still holds your configuration' purge.log
       [ -f /etc/faraman/ca.crt ]

@@ -33,14 +33,17 @@ Then open <http://localhost:8080>. The sign-in page shows two accounts to use: a
 
 ## Install it
 
-On each machine, install the package, then answer a few questions:
+On each machine with Debian or Ubuntu, as root, tell `apt` where Faraman is, install it, then answer a few questions:
 
 ```sh
-apt install ./faraman_0.4.0_amd64.deb     # AlmaLinux, Fedora: dnf install ./faraman-0.4.0-1.x86_64.rpm
+curl -fsSLo /etc/apt/sources.list.d/faraman.sources https://github.com/MrThomish/Faraman/releases/latest/download/faraman.sources
+apt update && apt install faraman
 faraman setup
 ```
 
-The interface can also run [in a container](docs/container.md), for those who already use Docker or Podman. The [installation guide](docs/install.md) says where to find the packages, and what to prepare.
+From then on, `apt upgrade` updates it with the rest of the system. The versions are signed.
+
+There is also a package for AlmaLinux and Fedora, to download at each version. The interface can run [in a container](docs/container.md) too, for those who already use Docker or Podman. The [installation guide](docs/install.md) says what to prepare.
 
 ## How it works
 

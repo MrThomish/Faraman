@@ -4,8 +4,12 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
+**To do when updating from 0.4.0:** nothing is required. To let `apt` install the next versions on Debian and Ubuntu, run once the commands of "With apt" in the installation guide, on each machine.
+
 ### Added
 
+- `apt` installs Faraman on Debian and Ubuntu, and `apt upgrade` updates it with the rest of the system. There is one file to download on each machine, which tells `apt` where the versions are and which key signs them. A version that is not signed with this key is refused. For AlmaLinux and Fedora, the package is still downloaded at each version.
+- The checksums of the files of a version are signed too: see "With a downloaded package" in the installation guide.
 - Faraman shows the state of Linux machines: updates that wait and those for security, restart needed, services that failed, space on the disks, and certificates about to expire. It installs, downloads and restarts nothing. `faraman setup` proposes it for a new machine. For a machine that already has an agent, three commands are enough: see "Linux machines" in the [installation guide](https://github.com/MrThomish/Faraman/blob/main/docs/install.md#linux-machines). Nothing changes if you do not use it.
 
 ## [0.4.0] - 2026-12-29
