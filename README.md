@@ -4,11 +4,11 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Faraman is named after a French lighthouse, in the Camargue. Up to version 0.3.0, it was called Planier.
 
-> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). Those for Linux machines and chrony have not.
+> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). Those for Linux machines, chrony and WireGuard have not.
 
 ## What it does
 
-- Shows subnets, leases, reservations and options of a **Kea** DHCPv4 server, and the sessions of an **OpenVPN** server.
+- Shows subnets, leases, reservations and options of a **Kea** DHCPv4 server, and the sessions of an **OpenVPN** or **WireGuard** server.
 - Shows the guests, hosts, storage and network cards of **Proxmox VE**.
 - Shows the state of **Linux machines**: updates that wait, restart needed, services that failed, disks, certificates about to expire.
 - Shows whether the clock of a **chrony** time server is right, its sources, and the machines that take their time from it.
@@ -53,6 +53,7 @@ There is also a package for AlmaLinux and Fedora, to download at each version. T
                                ──mutual TLS──▶ agent beside OpenVPN  ──▶ files
                                ──mutual TLS──▶ agent on Linux        ──▶ files, systemd, apt or dnf
                                ──mutual TLS──▶ agent beside chrony   ──▶ its local port
+                               ──mutual TLS──▶ agent beside WireGuard ─▶ a socket that only answers
                                ──HTTPS, read-only token──▶ API of Proxmox VE
 ```
 
@@ -108,11 +109,12 @@ Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machi
 | AlmaLinux 10 | dnf 4.20 | systemd 257 |
 | Fedora 45 | dnf 5.4 | systemd 262 |
 
-| Time server | Tested versions |
+| Service | Tested versions |
 | --- | --- |
 | chrony | 4.5, 4.6.1, 4.8, 4.9 |
+| WireGuard, by its `wireguard-tools` | 1.0.20210914, 1.0.20250521, 1.0.20260223 |
 
-Linux and chrony were tried on these four systems with real packages, in containers. An unknown format is shown as "not supported", never guessed.
+Linux, chrony and WireGuard were tried on these four systems with real packages, in containers. An unknown format is shown as "not supported", never guessed.
 
 ## Licence
 

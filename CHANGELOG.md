@@ -6,12 +6,15 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 **To do when updating from 0.4.0:** nothing is required. To let `apt` install the next versions on Debian and Ubuntu, run once the commands of "With apt" in the installation guide, on each machine.
 
+Interface and agents can be updated in any order. An interface of version 0.4.0 already shows what the new modules read, but its page "Your data" does not speak of it: update it too before you add one.
+
 ### Added
 
 - `apt` installs Faraman on Debian and Ubuntu, and `apt upgrade` updates it with the rest of the system. There is one file to download on each machine, which tells `apt` where the versions are and which key signs them. A version that is not signed with this key is refused. For AlmaLinux and Fedora, the package is still downloaded at each version.
 - The checksums of the files of a version are signed too: see "With a downloaded package" in the installation guide.
 - Faraman shows the state of Linux machines: updates that wait and those for security, restart needed, services that failed, space on the disks, and certificates about to expire. It installs, downloads and restarts nothing. `faraman setup` proposes it for a new machine. For a machine that already has an agent, three commands are enough: see "Linux machines" in the [installation guide](https://github.com/MrThomish/Faraman/blob/main/docs/install.md#linux-machines). Nothing changes if you do not use it.
 - Faraman reads the time server chrony: whether its clock is right, by how much it can be wrong, and its sources. If you ask for it, it also shows the machines that take their time from it, with their IP addresses: tell their users, as [privacy.md](https://github.com/MrThomish/Faraman/blob/main/docs/privacy.md) explains. `faraman setup` proposes it for a new machine. For a machine that already has an agent, see "chrony" in the [installation guide](https://github.com/MrThomish/Faraman/blob/main/docs/install.md#chrony).
+- Faraman reads WireGuard: which peers have a session, since when, from which address, and how much was exchanged. You can give a name to each. The agent never receives a private or preshared key. `faraman setup` proposes it for a new machine. For a machine that already has an agent, see "WireGuard" in the [installation guide](https://github.com/MrThomish/Faraman/blob/main/docs/install.md#wireguard).
 - The interface can use any port from the start, 443 included: `faraman setup` then gives its service the right to open the ports below 1024, says so in its summary, and nothing else changes. It also refuses a port that another program uses. To change the port of an interface already installed, see "The port" in the [installation guide](https://github.com/MrThomish/Faraman/blob/main/docs/install.md#the-port).
 - Five sets of colours to choose from on the page "Display", each in light and dark: Lighthouse, the usual one, Slate, Salt pans, Garrigue and High contrast. The choice stays in the browser, in a cookie named on the page "Your data".
 

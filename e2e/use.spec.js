@@ -84,7 +84,7 @@ for (const javaScriptEnabled of [true, false]) {
 
     // Add a table. The focus goes to it.
     await page.locator(".add summary").press("Enter");
-    await page.getByRole("button", { name: "Sessions – VPN-DEMO" }).press("Enter");
+    await page.getByRole("button", { name: "Sessions VPN (OpenVPN) – VPN-DEMO" }).press("Enter");
     await expect(page.locator("#notice")).toContainText("Sessions (VPN-DEMO) a été ajouté, en position 5 sur 5");
     expect(await titles(page)).toEqual(["DHCP-DEMO", "VPN-DEMO", "PVE-DEMO", "LINUX-DEMO", "Sessions VPN-DEMO"]);
     await expect(handle(page, "Sessions (VPN-DEMO)")).toBeFocused();

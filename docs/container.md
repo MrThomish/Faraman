@@ -2,7 +2,7 @@
 
 For those who already use Docker or Podman on the machine of the interface. If you do not, the [package](install.md#1-install-the-program) is simpler: it needs nothing else, and systemd keeps the log for the time you choose.
 
-The image holds the **interface only**. An agent reads files of the machine where Kea or OpenVPN runs, or the state of the machine itself or of chrony, with rights given on that machine: it stays in a package. Proxmox VE needs no agent.
+The image holds the **interface only**. An agent reads files of the machine where Kea or OpenVPN runs, or the state of the machine itself, of chrony or of WireGuard, with rights given on that machine: it stays in a package. Proxmox VE needs no agent.
 
 > `scripts/image-test.sh` follows this guide with Docker at each change. It was done once by hand with Podman 5.4 on Debian 13, in December 2026, as root and without root. Never on a real installation, nor with SELinux.
 

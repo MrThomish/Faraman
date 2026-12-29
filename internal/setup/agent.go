@@ -39,9 +39,9 @@ const (
 	dropIn        = "/etc/systemd/system/faraman-agent.service.d/setup.conf"
 	linuxDropIn   = "/etc/systemd/system/faraman-agent.service.d/linux.conf"
 	socketDropIn  = "/etc/systemd/system/faraman-agent.service.d/socket.conf"
-	chronySocket  = "/etc/systemd/system/faraman-chrony.socket"
-	chronyService = "/etc/systemd/system/faraman-chrony@.service"
-	chronyClients = "/run/faraman-chrony.sock" // as in packaging/faraman-chrony.socket
+	unitFolder    = "/etc/systemd/system/"
+	chronyClients = "/run/faraman-chrony.sock"    // as in packaging/faraman-chrony.socket
+	wgPeers       = "/run/faraman-wireguard.sock" // as in packaging/faraman-wireguard.socket
 )
 
 // reading is what the agent of this machine reads, and what it needs for it.
@@ -53,8 +53,14 @@ type reading struct {
 	groups, closed []string
 	// linux tells that the state of the machine is read too.
 	linux bool
-	// chrony is the user of chrony, when its clients are read.
-	chrony string
+	// units answer for the agent when it must not have the right to ask.
+	units []unit
+}
+
+// unit is a socket of systemd, and the service that answers on it.
+type unit struct {
+	name            string
+	socket, service []byte
 }
 
 // agent configures a machine whose services are read by an agent.
@@ -92,6 +98,8 @@ func (s *Setup) agent(from string) error {
 			err = s.linux(r)
 		case "chrony":
 			err = s.chrony(r)
+		case "wireguard":
+			err = s.wireguard(r)
 		}
 		if err != nil {
 			return err
@@ -110,12 +118,12 @@ func (s *Setup) agent(from string) error {
 				s.say("  reads %s", m.Settings[name])
 			}
 		}
+		if m.Type == "chrony" {
+			s.say("  asks chrony for the state of its clock and its sources")
+		}
 		if list, ok := m.Settings["certificates"].([]string); ok {
 			s.say("  reads the updates, services and disks of this machine, and the certificates %s", cmp.Or(strings.Join(list, ", "), "of nothing"))
 		}
-	}
-	if slices.ContainsFunc(r.modules, func(m agentModule) bool { return m.Type == "chrony" }) {
-		s.say("  asks chrony for the state of its clock and its sources")
 	}
 	if len(r.groups) > 0 {
 		s.say("To read them, its service joins the group %s. It cannot write to them.", strings.Join(r.groups, ", "))
@@ -126,8 +134,13 @@ func (s *Setup) agent(from string) error {
 	if r.linux {
 		s.say("So that it can ask systemd and apt or dnf, its service gets three more rights, in %s. Its user still has no right to change anything.", linuxDropIn)
 	}
-	if r.chrony != "" {
-		s.say("So that it can read the clients of chrony, and only them, systemd opens %s to the group faraman. chrony is neither changed nor restarted.", chronyClients)
+	for _, u := range r.units {
+		switch u.name {
+		case "faraman-chrony":
+			s.say("So that it can read the clients of chrony, and only them, systemd opens %s to the group faraman. chrony is neither changed nor restarted.", chronyClients)
+		case "faraman-wireguard":
+			s.say("So that it can read the peers of WireGuard, but no private key, systemd opens %s to the group faraman. WireGuard is neither changed nor restarted.", wgPeers)
+		}
 	}
 	for _, c := range r.closed {
 		s.say("Only root can open %s: the agent will not see it until you give the group faraman the right to read it.", c)
@@ -147,8 +160,8 @@ func (s *Setup) agent(from string) error {
 	if err := s.System("systemctl", "daemon-reload"); err != nil {
 		return err
 	}
-	if r.chrony != "" {
-		if err := s.System("systemctl", "enable", "--now", filepath.Base(chronySocket)); err != nil {
+	for _, u := range r.units {
+		if err := s.System("systemctl", "enable", "--now", u.name+".socket"); err != nil {
 			return err
 		}
 	}
@@ -288,9 +301,12 @@ func (s *Setup) chrony(r *reading) error {
 	}
 	settings := map[string]any{}
 	if clients {
-		if r.chrony, err = s.chronyUser(); err != nil {
+		user, err := s.chronyUser()
+		if err != nil {
 			return err
 		}
+		service := bytes.Replace(faraman.ChronyService, []byte("\nUser=_chrony\n"), []byte("\nUser="+user+"\n"), 1)
+		r.units = append(r.units, unit{"faraman-chrony", faraman.ChronySocket, service})
 		settings["clients_socket"] = chronyClients
 	}
 	r.modules = append(r.modules, agentModule{r.freeModule("time"), "chrony", settings})
@@ -309,6 +325,17 @@ func (s *Setup) chronyUser() (string, error) {
 		}
 	}
 	return "", errors.New("chrony is not installed on this machine: install it first, then start the assistant again")
+}
+
+func (s *Setup) wireguard(r *reading) error {
+	if _, err := os.Stat(s.at("/usr/bin/wg")); err != nil {
+		return errors.New("the program wg is missing: install the package wireguard-tools first, then start the assistant again")
+	}
+	s.say("Faraman shows which peers have a session, and what was exchanged. It never asks for a private key.")
+	s.say("WireGuard only knows them by their public key: to give them names, see \"WireGuard\" in the installation guide.")
+	r.units = append(r.units, unit{"faraman-wireguard", faraman.WireGuardSocket, faraman.WireGuardService})
+	r.modules = append(r.modules, agentModule{r.freeModule("wireguard"), "wireguard", map[string]any{}})
+	return nil
 }
 
 // system is the contrary of at.
@@ -428,9 +455,11 @@ func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {
 	if r.linux {
 		files = append(files, public(s.at(linuxDropIn), faraman.AgentLinux))
 	}
-	if r.chrony != "" {
-		service := bytes.Replace(faraman.ChronyService, []byte("\nUser=_chrony\n"), []byte("\nUser="+r.chrony+"\n"), 1)
-		files = append(files, public(s.at(socketDropIn), faraman.AgentSocket), public(s.at(chronySocket), faraman.ChronySocket), public(s.at(chronyService), service))
+	if len(r.units) > 0 {
+		files = append(files, public(s.at(socketDropIn), faraman.AgentSocket))
+	}
+	for _, u := range r.units {
+		files = append(files, public(s.at(unitFolder+u.name+".socket"), u.socket), public(s.at(unitFolder+u.name+"@.service"), u.service))
 	}
 	if len(r.status) > 0 {
 		rule := "# Written by \"faraman setup\": lets the agent read the sessions of OpenVPN.\n# Keep the 10- in the name of this file: the first rule for a folder wins.\nd " + openvpnFolder + " 0710 root faraman -\n"

@@ -9,6 +9,7 @@ import (
 	"github.com/MrThomish/faraman/internal/module/linux"
 	"github.com/MrThomish/faraman/internal/module/openvpn"
 	"github.com/MrThomish/faraman/internal/module/proxmox"
+	"github.com/MrThomish/faraman/internal/module/wireguard"
 )
 
 // Builtin maps the module type used in the configuration to its factory.
@@ -18,4 +19,5 @@ var Builtin = map[string]module.Factory{
 	"openvpn":   openvpn.New,
 	"linux":     linux.New,
 	"proxmox":   proxmox.New,
+	"wireguard": wireguard.New,
 }
