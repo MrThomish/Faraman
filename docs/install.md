@@ -4,7 +4,7 @@
 
 You need one machine for the interface, and an agent on each machine where Kea, OpenVPN, WireGuard or chrony runs, or whose own state you want to see. In short:
 
-1. [Install the program](#1-install-the-program) on each machine: one command.
+1. [Install the program](#1-install-the-program) on each machine: a few commands to copy.
 2. [Configure it with the assistant](#2-configure-with-the-assistant), `faraman setup`: first the interface, then each agent.
 
 The interface can also run [in a container](container.md), for those who already use Docker or Podman.
@@ -15,11 +15,25 @@ Everything after that is for those who prefer to do it by hand, or who change so
 
 It is the same on every machine, for Linux on a 64-bit Intel or AMD processor. Debian 13 is the recommended system; the others that were tried are in the [README](../README.md#supported-systems).
 
-Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it.
+### With apt
 
-### With a package
+For Debian and Ubuntu. As long as the repository is private, `apt` cannot read it: use [a downloaded package](#with-a-downloaded-package).
 
-For Debian, Ubuntu, AlmaLinux and Fedora. Download `SHA256SUMS` and the package of your system, and copy both to `/tmp` on each machine. The number of the version may differ from the one written here.
+```sh
+apt install ca-certificates curl          # what the next command needs
+curl -fsSLo /etc/apt/sources.list.d/faraman.sources https://github.com/MrThomish/Faraman/releases/latest/download/faraman.sources
+apt update                                # reads the last version, and checks its signature
+apt install faraman
+faraman version                           # must answer: faraman, then the number of the last version
+```
+
+The file `faraman.sources` tells `apt` where the versions are, and holds the public key that checks them. From then on, `apt upgrade` updates Faraman too, and refuses any version that is not signed with this key.
+
+The machine must be able to open `github.com` and `release-assets.githubusercontent.com`, over HTTPS. If it cannot, use a downloaded package.
+
+### With a downloaded package
+
+For AlmaLinux and Fedora, and for a Debian or Ubuntu machine that cannot reach GitHub. Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it. Download `SHA256SUMS` and the package of your system, and copy both to `/tmp` on each machine. The number of the version may differ from the one written here.
 
 On Debian and Ubuntu:
 
@@ -39,9 +53,18 @@ dnf install ./faraman-0.4.0-1.x86_64.rpm          # the ./ matters: it says that
 faraman version                                   # must answer: faraman 0.4.0
 ```
 
-If the first answer is not `OK`, the file is damaged or is not the published one: do not install it. The packages are not signed yet: this check shows that the download is complete, not who made it. This is why `dnf` may say that it skipped the "OpenPGP checks".
+If the first answer is not `OK`, the file is damaged or is not the published one: do not install it. This check shows that the download is complete, not who made it. For that, download `SHA256SUMS.asc` and `faraman.asc` too, then:
 
-The package starts nothing. It creates:
+```sh
+gpg --import faraman.asc                          # the public key of the packages
+gpg --verify SHA256SUMS.asc SHA256SUMS            # must answer: Good signature from "Faraman packages"
+```
+
+It also warns that the key is not certified, which is normal: nobody told `gpg` to trust it. The `.rpm` itself holds no signature, so `dnf` may say that it skipped the "OpenPGP checks".
+
+### What the package creates
+
+It starts nothing. It creates:
 
 | What | Where |
 | --- | --- |
@@ -496,7 +519,20 @@ Read the [changelog](../CHANGELOG.md) first: each version says what must be done
 
 ### With a package
 
-Download and check the new package as in section 1, then install it over the previous one. Faraman restarts if it was running. Your configuration, your accounts and the time you chose for the log do not change.
+Faraman restarts if it was running. Your configuration, your accounts and the time you chose for the log do not change.
+
+If you installed it [with apt](#with-apt), it is updated with the rest of the system:
+
+```sh
+apt update
+apt list --upgradable        # shows what would change
+apt upgrade                  # updates everything. For Faraman alone: apt install faraman
+faraman version              # the new version
+```
+
+If `apt` says "404 Not Found", a version was published between the first command and the third one: start again. The automatic updates of Debian and Ubuntu, `unattended-upgrades`, leave Faraman alone unless you add it to their configuration.
+
+Otherwise, download and check the new package as in section 1, then install it over the previous one:
 
 ```sh
 faraman version                              # the version in place
@@ -504,13 +540,18 @@ apt install ./faraman_0.4.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./
 faraman version                              # the new version
 ```
 
+To change from a downloaded package to `apt`, run the commands of [With apt](#with-apt). Nothing else changes.
+
 Restarting the interface signs everyone out. The help page then shows its new version, and the overview shows the version of each agent. Until all of them are updated, it says which ones differ from the interface. Their data stays readable in the meantime, unless the changelog says otherwise.
 
-To go back, install the previous package again. Keep its file for this:
+To go back, download the previous package from the [releases](https://github.com/MrThomish/Faraman/releases), check it as in section 1, and install it:
 
 ```sh
 apt install --allow-downgrades ./faraman_0.4.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./faraman-0.4.0-1.x86_64.rpm
+apt-mark hold faraman                                        # with apt only: "apt upgrade" now leaves Faraman as it is
 ```
+
+When you want the next version: `apt-mark unhold faraman`, then update as above.
 
 To check later that the installed program is still the published one, compare the answer of `sha256sum /usr/bin/faraman` with the checksum in the notes of the release.
 
@@ -608,7 +649,8 @@ Once you are sure to stay, delete the copy: `rm /root/planier.tar.gz`
 With the package, this stops the services and deletes the program. The configuration and the accounts stay:
 
 ```sh
-apt remove faraman          # AlmaLinux, Fedora: dnf remove faraman
+apt remove faraman                                 # AlmaLinux, Fedora: dnf remove faraman
+rm -f /etc/apt/sources.list.d/faraman.sources      # apt no longer looks for its versions
 ```
 
 Without the package:
