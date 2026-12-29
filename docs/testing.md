@@ -17,6 +17,8 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 - `leases-2.6.3.csv`, `leases-3.0.3.csv`: five new leases, a reservation, a renewal, a release and an address conflict.
 - `status-2.6.14-*.log`, `status-2.7.10-*.log`: one client, in each status format. OpenVPN 2.7 writes the protocol before the address, which 2.6 does not.
 
+`linux/testdata` holds what the programs of new systems answered, in containers started with systemd: `apt-*.txt` and `dnf-*.txt` with older packages installed on purpose, `failed-*.txt` with services made to fail. `linux_test.go` adds cut, damaged and unknown answers.
+
 `proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. So were the answers about containers, clusters and minor versions in `proxmox_test.go`. Replace them with recorded answers, without real names, once some are available.
 
 To support a new version, produce the same files with it and add its number to the tests.
@@ -36,13 +38,25 @@ In December 2026, Faraman, which was then called Planier, was tried on one real 
 
 The lines about Proxmox VE and accounts describe the trial of the first package. With 0.3.0, the overview showed both agents in this version with "Data up to date", and the same Proxmox VE was read without error. What is shown of a host that is offline in a cluster, new in 0.3.0, needs a cluster: it was not seen for real.
 
+## State of Linux machines
+
+In December 2026, the module was tried by hand on Debian 13, Ubuntu 24.04, AlmaLinux 10 and Fedora 45, in containers started with systemd, with the service of the agent and its real limits. Updates and their security share, services that failed, share of the disks compared with `df`, certificates in files and given by a service, lists that are missing: what was shown matched the system. `scripts/systemd-test.sh` checks the same on each system below.
+
+| | Tried on a real system | Automatic tests with made-up files only |
+| --- | --- | --- |
+| Restart needed | | A newer kernel, on the five families of version numbers of Debian, Ubuntu, AlmaLinux, Fedora and Proxmox VE. The file `/run/reboot-required` |
+| Disks | ext4, and those of the machines of GitHub Actions | btrfs, xfs, network disks, folders closed to the agent |
+| Systems | The four above, and Ubuntu 26.04 with GitHub Actions | Those that are updated as an image, or unknown |
+
+Not tried: a real installation, Debian 12, AlmaLinux 9, a host of Proxmox VE, ZFS.
+
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease and the VPN session. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
+The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea and a real OpenVPN server from the packages of the system, and made-up clients. The agent must then return the lease, the VPN session and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
 
 | | Ubuntu 24.04 and 26.04 | Debian 13, AlmaLinux 10 | Debian 12, AlmaLinux 9, Fedora 45 |
 | --- | --- | --- | --- |
-| When | At each change | When the guide, the assistant, the service files or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
+| When | At each change | When the guide, the assistant, the service files, the reading of Linux machines or these tests change, once a month, and before each version | Once, by hand, in December 2026 |
 | Where | The machine that GitHub Actions provides | A virtual machine made from the official image of the system | A container started with systemd |
 | Installation | 26.04: with the package. 24.04: by hand, then the change to the package | With the package | Fedora: with the package. The others: by hand, then the change to the package |
 | Configuration | With the assistant after a package, by hand otherwise | With the assistant | The same as for Ubuntu |
@@ -92,7 +106,7 @@ GitHub Actions runs the browser tests in Chromium. In December 2026 they were al
 | Measure | Target | Prototype, 1,000 leases |
 | --- | --- | --- |
 | Memory of the interface | under 100 MiB | 29 MiB, peak 98 MiB when someone signs in |
-| Memory of an agent | under 30 MiB | 18 MiB (DHCP), 13 MiB (VPN) |
+| Memory of an agent | under 30 MiB | 18 MiB (DHCP), 13 MiB (VPN), 16 MiB (Linux). Once an hour, apt or dnf adds 90 to 164 MB for one or two seconds |
 | Table of 1,000 leases | under 1 s | 0.1 s |
 
 Measured by `scripts/deploy-test.sh` on a 4-core cloud machine, everything on the same host. The time is that of the server, without display by the browser.

@@ -7,7 +7,9 @@ const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-prac
 const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
-  "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network", "/search?q=nas", "/search?q=alice", "/search?q=x",
+  "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network",
+  "/s/linux/linux/machine", "/s/linux/linux/updates", "/s/linux/linux/services", "/s/linux/linux/disks", "/s/linux/linux/certificates",
+  "/search?q=nas", "/search?q=alice", "/search?q=x",
   "/?did=full", "/?did=remove&block=dhcp/dhcp/leases&at=1", "/?did=before&block=vpn", "/display?saved", "/help", "/privacy", "/forgot", "/forgot?sent", "/missing",
   "/account", "/account/password", "/account/code", "/account/email",
   "/admin/users", "/admin/users?done=saved", "/admin/groups", "/admin/sessions", "/admin/new-user", "/admin/new-group",
@@ -17,7 +19,7 @@ const pages = [
 
 // An overview with a service, long and short tables, one that cannot be read,
 // and none at all.
-const layouts = ["dhcp/dhcp/leases.vpn.vpn/vpn/sessions.pve/pve/guests.vpn/vpn/gone.-dhcp", "-dhcp.-vpn.-pve"];
+const layouts = ["dhcp/dhcp/leases.vpn.vpn/vpn/sessions.pve/pve/guests.vpn/vpn/gone.-dhcp", "-dhcp.-vpn.-pve.-linux"];
 const choose = (context, site, value) => context.addCookies([{ name: "faraman-overview", value, url: site }]);
 
 // Everything in the menu is unfolded, so that its links are checked too.

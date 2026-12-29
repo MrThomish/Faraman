@@ -12,8 +12,8 @@ Restart=on-failure
 RestartSec=5
 MemoryMax=128M
 
-# The agent only reads files. Give it access to those of the service with a
-# drop-in, see docs/install.md.
+# The agent only reads. Give it access to the files of the service, or to the
+# state of the machine, with a drop-in, see docs/install.md.
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

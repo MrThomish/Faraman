@@ -39,6 +39,7 @@ jobs:
         run: |
           go test ./internal/module/kea -run '^$' -fuzz '^FuzzLeases$' -fuzztime 20s -fuzzminimizetime 5x
           go test ./internal/module/kea -run '^$' -fuzz '^FuzzConfig$' -fuzztime 20s -fuzzminimizetime 5x
+          go test ./internal/module/linux -run '^$' -fuzz '^FuzzAnswers$' -fuzztime 20s -fuzzminimizetime 5x
           go test ./internal/module/openvpn -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s -fuzzminimizetime 5x
           go test ./internal/module/proxmox -run '^$' -fuzz '^FuzzResources$' -fuzztime 20s -fuzzminimizetime 5x
 

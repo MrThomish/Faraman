@@ -1,0 +1,3 @@
+Version=262.2-1.fc45
+Virtualization=docker
+UserspaceTimestamp=@1798537946

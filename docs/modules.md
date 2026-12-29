@@ -20,6 +20,7 @@ A module reads one type of service. The interface does not change.
 ## Rules
 
 - Only read. If a service offers a way to read that can also write, look for another one, or use an account that cannot write.
+- Run a program of the system only if no file gives the same thing. Use `module.Command`, with arguments written in the code, and say in [architecture.md](architecture.md) why the program changes nothing.
 - Never guess. Return `unsupported` for an unknown format, `partial` for incomplete data, an empty cell for an unknown value.
 - Data about people needs a purpose: show it only if the state of the service cannot be understood without it. Then describe it in [privacy.md](privacy.md) and on the page "Your data" (`privacy.*` in `internal/web/i18n`). This also holds for any new field of an account.
 - Send only what is displayed. Decode only the fields you need, and do not quote the source in messages.

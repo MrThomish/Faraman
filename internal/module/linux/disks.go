@@ -1,0 +1,117 @@
+package linux
+
+import (
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type disk struct {
+	mount, kind string
+	Space
+}
+
+// local are the file systems that hold the files of this machine. The others
+// are made up by the kernel, in memory, read-only images that are always full,
+// or on the network, where a server that is off would block the reading.
+var local = []string{"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "jfs", "reiserfs", "bcachefs", "nilfs2",
+	"vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "hfsplus"}
+
+type mount struct{ id, parent, device, root, path, kind string }
+
+// disks measures each file system once, at the shortest of its paths. It also
+// names those that the agent is not allowed to reach, and tells whether its
+// service hides /home, on which a disk is often mounted.
+func (r *reader) disks() (list []disk, closed []string, noHome bool, err error) {
+	// Not a regular file: it has no size.
+	raw, err := os.ReadFile(r.path("/proc/self/mountinfo"))
+	if err != nil {
+		return nil, nil, false, err
+	}
+	mounts := parseMounts(raw)
+	slices.SortStableFunc(mounts, func(a, b mount) int { return strings.Compare(a.path, b.path) })
+	list = []disk{}
+	seen, refused := map[string]bool{}, map[string]string{}
+	for _, m := range mounts {
+		// What systemd puts in place of a folder, for ProtectHome=yes.
+		noHome = noHome || m.path == "/home" && strings.HasSuffix(m.root, "/systemd/inaccessible/dir")
+		if seen[m.device] || !slices.Contains(local, m.kind) && (m.kind != "overlay" || m.path != "/") {
+			continue
+		}
+		// Hidden by another file system on the same folder: df leaves it out too.
+		if slices.ContainsFunc(mounts, func(o mount) bool { return o.parent == m.id && o.path == m.path }) {
+			continue
+		}
+		s, err := r.Space(m.path)
+		if err != nil {
+			if refused[m.device] == "" {
+				refused[m.device] = m.path
+			}
+			continue
+		}
+		// A single file, as in some containers, or a folder that another file
+		// system hides from above. Each part of a btrfs has a number of its own.
+		if !s.Folder || s.Size == 0 || s.Device != m.device && m.kind != "btrfs" && m.kind != "overlay" {
+			continue
+		}
+		seen[m.device] = true
+		list = append(list, disk{mount: m.path, kind: m.kind, Space: s})
+	}
+	for device, path := range refused {
+		if !seen[device] {
+			closed = append(closed, path)
+		}
+	}
+	slices.Sort(closed)
+	return list, closed, noHome, nil
+}
+
+// used is the share that df shows: what root alone can use counts for nothing.
+func (d *disk) used() string {
+	if d.Free > d.Size {
+		return ""
+	}
+	used := d.Size - d.Free
+	total := used + d.Available
+	if total == 0 || total < used {
+		return ""
+	}
+	share := float64(used) / float64(total) * 100
+	n := int(share)
+	if share > float64(n) {
+		n++
+	}
+	return strconv.Itoa(min(n, 100))
+}
+
+// parseMounts reads /proc/self/mountinfo, described in proc_pid_mountinfo(5):
+//
+//	36 35 98:0 /mnt1 /mnt2 rw,noatime master:1 - ext3 /dev/root rw,errors=continue
+func parseMounts(raw []byte) (out []mount) {
+	for line := range strings.Lines(string(raw)) {
+		before, after, ok := strings.Cut(line, " - ")
+		f, g := strings.Fields(before), strings.Fields(after)
+		if !ok || len(f) < 6 || len(g) < 1 {
+			continue
+		}
+		out = append(out, mount{id: f[0], parent: f[1], device: f[2], root: f[3], path: strings.ToValidUTF8(octal(f[4]), "\uFFFD"), kind: g[0]})
+	}
+	return out
+}
+
+// octal gives back the characters that the kernel writes as \040.
+func octal(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+3 < len(s) {
+			if n, err := strconv.ParseUint(s[i+1:i+4], 8, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}

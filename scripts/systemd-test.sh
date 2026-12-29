@@ -1,8 +1,9 @@
 #!/bin/sh
 # Follows docs/install.md on this very machine, with the service files, then
-# checks that the agent reads a lease of a real Kea and a session of a real
-# OpenVPN server, both installed from the packages of the system, and that the
-# interface manages its accounts within the limits of its service.
+# checks that the agent reads a lease of a real Kea, a session of a real OpenVPN
+# server, both installed from the packages of the system, and the state of the
+# machine, and that the interface manages its accounts within the limits of its
+# service.
 # It changes the system and cleans nothing: only for a machine made for tests.
 # For Debian, Ubuntu, AlmaLinux and Fedora, as root, with TEST_MACHINE=yes:
 #   scripts/systemd-test.sh install FILE       a package, or the program alone
@@ -102,18 +103,24 @@ packaged() {
 
 started() { systemctl show -p MainPID --value faraman faraman-agent | grep . | tr '\n' ' '; }
 
-# The answer of the agent must hold the lease and the session. OpenVPN writes
-# its sessions once a minute.
+# The answer of the agent must hold the lease, the session and the state of the
+# machine. OpenVPN writes its sessions once a minute, and the first count of the
+# updates can be long.
 check() {
   for _ in $(seq 45); do
     if curl -sS --cacert /etc/faraman/ca.crt --cert /etc/faraman/faraman-interface.crt --key /etc/faraman/faraman-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
-      grep -q '"192\.0\.2\.100"' answer.json && grep -q '"faraman-interface"' answer.json; then
-      echo "the agent shows the lease and the session"
+      grep -q '"192\.0\.2\.100"' answer.json && grep -q '"faraman-interface"' answer.json &&
+      python3 "$src/scripts/machine.py" < answer.json > machine.txt; then
+      echo "the agent shows the lease, the session and the state of the machine"
+      cat machine.txt
+      # The rights that the state of the machine needs, and what it used of them.
+      [ "$(systemctl show -p MemoryMax --value faraman-agent)" = 536870912 ]
+      echo "most memory used by the agent: $(cat "/sys/fs/cgroup$(systemctl show -p ControlGroup --value faraman-agent)/memory.peak" 2> /dev/null || echo unknown)"
       return
     fi
     sleep 2
   done
-  cat answer.json
+  cat answer.json machine.txt
   ls -l /run/openvpn-server /var/lib/kea
   exit 1
 }
@@ -138,7 +145,7 @@ expect() {
 
 sign_in() {
   expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" https://localhost:8443/login
-  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
+  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn-linux\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
   # An update restarts the interface and the agent. When the agent comes second,
   # the interface soon asks it again.
   for _ in $(seq 5); do
@@ -203,6 +210,9 @@ key openvpn.key
 END
   systemctl enable --now openvpn-server@server
 
+  # A service that fails now, and each time the machine starts.
+  printf '[Unit]\nDescription=Made-up failure\n[Service]\nType=oneshot\nExecStart=/bin/false\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/made-up-failure.service
+  systemctl enable --now made-up-failure || true
 }
 
 # A restart of the VPN server alone empties its file, and must not take it away
@@ -228,7 +238,8 @@ by_hand() {
   "tls": { "ca": "/etc/faraman/ca.crt", "cert": "/etc/faraman/both.crt", "key": "/etc/faraman/both.key" },
   "modules": [
     { "id": "dhcp", "type": "kea-dhcp4", "settings": {} },
-    { "id": "vpn", "type": "openvpn", "settings": { "status_file": "/run/openvpn-server/status-server.log" } }
+    { "id": "vpn", "type": "openvpn", "settings": { "status_file": "/run/openvpn-server/status-server.log" } },
+    { "id": "linux", "type": "linux", "settings": { "certificates": [ "/etc/faraman/*.crt", "127.0.0.1:8443" ] } }
   ]
 }
 END
@@ -248,7 +259,7 @@ d /run/openvpn-server 0710 root faraman -
 f /run/openvpn-server/status-server.log 0640 root faraman -
 END
   systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf
-  mkdir /etc/systemd/system/faraman-agent.service.d
+  install -D -m 644 "$src/packaging/agent-linux.conf" /etc/systemd/system/faraman-agent.service.d/linux.conf
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf
   systemctl daemon-reload
   systemctl enable --now faraman-agent faraman
@@ -260,9 +271,9 @@ assistant() {
   packaged
   [ "$(systemctl is-enabled faraman faraman-agent | sort -u)" = disabled ]
   [ "$(started)" = "0 0 " ]
-  # Role, address, port, time zone, then one machine with both services, no option.
-  account answer "1|localhost||Europe/Paris|1,2|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
-  file=/root/faraman-authority/dhcp-vpn.faraman
+  # Role, address, port, time zone, then one machine with everything, no option.
+  account answer "1|localhost||Europe/Paris|1,2,4|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
+  file=/root/faraman-authority/dhcp-vpn-linux.faraman
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, start, deletion of the file.
   yes "" | faraman setup $file

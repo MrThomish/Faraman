@@ -1,0 +1,21 @@
+// Package faraman holds files of the repository that the program shows or
+// writes, wherever it was copied.
+package faraman
+
+import _ "embed"
+
+// License is that of Faraman.
+//
+//go:embed LICENSE
+var License string
+
+// ThirdParty names the work of others that the program holds.
+//
+//go:embed THIRD-PARTY.md
+var ThirdParty string
+
+// AgentLinux gives the service of the agent the rights that the state of a
+// Linux machine needs.
+//
+//go:embed packaging/agent-linux.conf
+var AgentLinux []byte

@@ -28,7 +28,7 @@ for unit in faraman.service faraman-agent.service; do
   sed 's|/usr/local/bin/faraman|/usr/bin/faraman|' "packaging/$unit" > "$root/usr/lib/systemd/system/$unit"
 done
 install -D -m 644 packaging/sysusers.conf "$root/usr/lib/sysusers.d/faraman.conf"
-install -D -m 644 -t "$root/usr/share/faraman" packaging/faraman.json packaging/agent-dhcp.json packaging/agent-vpn.json
+install -D -m 644 -t "$root/usr/share/faraman" packaging/faraman.json packaging/agent-*.json packaging/agent-linux.conf
 install -D -m 644 -t "$root/usr/share/doc/faraman" docs/install.md docs/privacy.md CHANGELOG.md
 # The licences, in the layout of Debian: a space before each line, a dot on the
 # empty ones. That of Go is the block of code of THIRD-PARTY.md.

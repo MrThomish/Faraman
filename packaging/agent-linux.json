@@ -1,0 +1,20 @@
+// Configuration of an agent for the state of a Linux machine: /etc/faraman/agent.json
+{
+  "name": "linux",
+  "listen": "192.0.2.30:9443",
+  "tls": {
+    "ca": "/etc/faraman/ca.crt",
+    "cert": "/etc/faraman/linux.crt",
+    "key": "/etc/faraman/linux.key"
+  },
+  "modules": [
+    {
+      "id": "linux",
+      "type": "linux",
+      "settings": {
+        // Files, patterns, or addresses of services to ask, such as "127.0.0.1:443"
+        "certificates": ["/etc/faraman/*.crt"]
+      }
+    }
+  ]
+}

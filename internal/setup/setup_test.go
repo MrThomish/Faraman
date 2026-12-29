@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MrThomish/faraman"
 	"github.com/MrThomish/faraman/internal/config"
 	"github.com/MrThomish/faraman/internal/modules"
 	"github.com/MrThomish/faraman/internal/pki"
@@ -440,6 +441,51 @@ func TestAgentWithSeveralServices(t *testing.T) {
 	contains(t, strings.Join(m.commands, "\n"), "systemd-tmpfiles --create "+tmpfilesRule)
 	if _, err := os.Stat(file); err != nil {
 		t.Error("the file of the agent was deleted without asking")
+	}
+}
+
+// The state of Linux, alone and beside Kea.
+func TestLinux(t *testing.T) {
+	w := newMachine(t)
+	err := w.run("", "1", "faraman.example.org", "", "UTC",
+		"1,4", "192.0.2.10", "", "y", // Kea and Linux on the same machine
+		"4", "files.example.org", "", "y", // the name of the machine is proposed
+		"4", "192.0.2.30", "", "", // but not its address
+		"", "", "", "", "")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.out)
+	}
+	var names []string
+	for _, source := range w.web().Sources {
+		names = append(names, source.ID+": "+source.Name)
+	}
+	if got := strings.Join(names, "; "); got != "dhcp-linux: DHCP server, Linux machine; linux: files; linux-2: Linux machine" {
+		t.Errorf("unexpected sources: %s", got)
+	}
+
+	m := newMachine(t)
+	if err := m.run(invite(t, func(*invitation) {}, "linux"), "example.org", "/etc/ssl/site.pem, 127.0.0.1:443", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	contains(t, m.read("/etc/faraman/agent.json"), `"/etc/ssl/site.pem"`, `"127.0.0.1:443"`)
+	contains(t, m.out.String(), "neither a file", "This answer does not fit", linuxDropIn)
+	if m.read(linuxDropIn) != string(faraman.AgentLinux) || !strings.Contains(m.read(linuxDropIn), "\n[Service]\n") {
+		t.Errorf("unexpected rights: %s", m.read(linuxDropIn))
+	}
+	if _, err := os.Stat(m.at(dropIn)); err == nil {
+		t.Error("the agent joins a group for nothing")
+	}
+	if got, err := config.LoadAgent(m.moved("/etc/faraman/agent.json")); err != nil || len(got.Runners) != 1 || got.Runners[0].Type != "linux" {
+		t.Errorf("unexpected agent: %+v %v", got, err)
+	}
+
+	m = newMachine(t)
+	if err := m.run(invite(t, func(*invitation) {}, "linux"), "-", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	contains(t, m.read("/etc/faraman/agent.json"), `"certificates": []`)
+	if _, err := config.LoadAgent(m.moved("/etc/faraman/agent.json")); err != nil {
+		t.Error(err)
 	}
 }
 

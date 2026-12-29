@@ -6,53 +6,50 @@ import (
 	"strings"
 
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module/view"
 )
-
-func state(tone contract.Tone, en, fr string) contract.State {
-	return contract.State{Tone: tone, Label: contract.Text{"en": en, "fr": fr}}
-}
 
 var (
 	guestStates = map[string]contract.State{
-		"running":  state(contract.ToneGood, "Running", "En marche"),
-		"stopped":  state(contract.ToneNeutral, "Stopped", "Arrêtée"),
-		"template": state(contract.ToneNeutral, "Template", "Modèle"),
-		"paused":   state(contract.ToneWarning, "Paused", "En pause"),
-		"error":    state(contract.ToneBad, "Halted by an error", "Bloquée par une erreur"),
-		"other":    state(contract.ToneWarning, "In transition", "En transition"),
-		"unknown":  state(contract.ToneWarning, "No recent measure", "Pas de mesure récente"),
+		"running":  view.State(contract.ToneGood, "Running", "En marche"),
+		"stopped":  view.State(contract.ToneNeutral, "Stopped", "Arrêtée"),
+		"template": view.State(contract.ToneNeutral, "Template", "Modèle"),
+		"paused":   view.State(contract.ToneWarning, "Paused", "En pause"),
+		"error":    view.State(contract.ToneBad, "Halted by an error", "Bloquée par une erreur"),
+		"other":    view.State(contract.ToneWarning, "In transition", "En transition"),
+		"unknown":  view.State(contract.ToneWarning, "No recent measure", "Pas de mesure récente"),
 	}
 	nodeStates = map[string]contract.State{
-		"online":  state(contract.ToneGood, "Online", "En ligne"),
-		"offline": state(contract.ToneBad, "Offline", "Hors ligne"),
-		"unknown": state(contract.ToneWarning, "No recent measure", "Pas de mesure récente"),
+		"online":  view.State(contract.ToneGood, "Online", "En ligne"),
+		"offline": view.State(contract.ToneBad, "Offline", "Hors ligne"),
+		"unknown": view.State(contract.ToneWarning, "No recent measure", "Pas de mesure récente"),
 	}
 	storageStates = map[string]contract.State{
-		"available": state(contract.ToneGood, "Available", "Disponible"),
-		"unknown":   state(contract.ToneWarning, "No recent measure", "Pas de mesure récente"),
+		"available": view.State(contract.ToneGood, "Available", "Disponible"),
+		"unknown":   view.State(contract.ToneWarning, "No recent measure", "Pas de mesure récente"),
 	}
 	kinds = map[string]contract.State{
-		"qemu": state(contract.ToneNeutral, "Virtual machine", "Machine virtuelle"),
-		"lxc":  state(contract.ToneNeutral, "Container", "Conteneur"),
+		"qemu": view.State(contract.ToneNeutral, "Virtual machine", "Machine virtuelle"),
+		"lxc":  view.State(contract.ToneNeutral, "Container", "Conteneur"),
 	}
 	locks = map[string]contract.State{
-		"backup":    state(contract.ToneNeutral, "Backup", "Sauvegarde"),
-		"snapshot":  state(contract.ToneNeutral, "Snapshot", "Instantané"),
-		"rollback":  state(contract.ToneNeutral, "Rollback", "Retour à un instantané"),
-		"migrate":   state(contract.ToneNeutral, "Migration", "Migration"),
-		"clone":     state(contract.ToneNeutral, "Clone", "Clonage"),
-		"create":    state(contract.ToneNeutral, "Creation or restore", "Création ou restauration"),
-		"suspended": state(contract.ToneNeutral, "Suspended to disk", "Suspendue sur disque"),
-		"other":     state(contract.ToneNeutral, "Other", "Autre"),
-		"none":      state(contract.ToneNeutral, "None", "Aucune"),
+		"backup":    view.State(contract.ToneNeutral, "Backup", "Sauvegarde"),
+		"snapshot":  view.State(contract.ToneNeutral, "Snapshot", "Instantané"),
+		"rollback":  view.State(contract.ToneNeutral, "Rollback", "Retour à un instantané"),
+		"migrate":   view.State(contract.ToneNeutral, "Migration", "Migration"),
+		"clone":     view.State(contract.ToneNeutral, "Clone", "Clonage"),
+		"create":    view.State(contract.ToneNeutral, "Creation or restore", "Création ou restauration"),
+		"suspended": view.State(contract.ToneNeutral, "Suspended to disk", "Suspendue sur disque"),
+		"other":     view.State(contract.ToneNeutral, "Other", "Autre"),
+		"none":      view.State(contract.ToneNeutral, "None", "Aucune"),
 	}
 	yesNo = map[string]contract.State{
-		"yes": state(contract.ToneNeutral, "Yes", "Oui"),
-		"no":  state(contract.ToneNeutral, "No", "Non"),
+		"yes": view.State(contract.ToneNeutral, "Yes", "Oui"),
+		"no":  view.State(contract.ToneNeutral, "No", "Non"),
 	}
 	links = map[string]contract.State{
-		"up":   state(contract.ToneGood, "Connected", "Connectée"),
-		"down": state(contract.ToneWarning, "Disconnected", "Déconnectée"),
+		"up":   view.State(contract.ToneGood, "Connected", "Connectée"),
+		"down": view.State(contract.ToneWarning, "Disconnected", "Déconnectée"),
 	}
 )
 
@@ -88,44 +85,6 @@ func yes(b bool) string {
 	return "no"
 }
 
-func column(id string, t contract.Type, en, fr string) contract.Column {
-	return contract.Column{ID: id, Type: t, Title: contract.Text{"en": en, "fr": fr}}
-}
-
-func searched(c contract.Column) contract.Column {
-	c.Search = true
-	return c
-}
-
-func states(id, en, fr string, s map[string]contract.State) contract.Column {
-	c := column(id, contract.TypeState, en, fr)
-	c.States = s
-	return c
-}
-
-// field is a column and how to fill it. Columns that would be empty or the
-// same everywhere are left out with "when".
-type field[T any] struct {
-	column contract.Column
-	cell   func(T) string
-	hidden bool
-}
-
-func fill[T any](v *contract.View, items []T, fields []field[T]) {
-	v.Kind, v.Rows = contract.KindTable, [][]string{}
-	fields = slices.DeleteFunc(fields, func(f field[T]) bool { return f.hidden })
-	for _, f := range fields {
-		v.Columns = append(v.Columns, f.column)
-	}
-	for _, item := range items {
-		row := make([]string, len(fields))
-		for i, f := range fields {
-			row[i] = f.cell(item)
-		}
-		v.Rows = append(v.Rows, row)
-	}
-}
-
 func guestsView(inv *inventory) contract.View {
 	v := contract.View{ID: "guests",
 		Title: contract.Text{"en": "Virtual machines", "fr": "Machines virtuelles"},
@@ -143,43 +102,43 @@ func guestsView(inv *inventory) contract.View {
 			return f(g)
 		}
 	}
-	fill(&v, inv.guests, []field[*guest]{
-		{column: searched(column("name", contract.TypeText, "Name", "Nom")), cell: (*guest).label},
-		{column: searched(column("vmid", contract.TypeText, "ID", "ID")), cell: func(g *guest) string { return string(g.VMID) }},
-		{column: states("state", "State", "État", guestStates), cell: (*guest).state},
-		{column: column("node", contract.TypeText, "Node", "Nœud"), cell: func(g *guest) string { return string(g.Node) },
-			hidden: !inv.cluster()},
-		{column: column("cpu", contract.TypePercent, "CPU used", "CPU utilisé"),
-			cell: live(func(g *guest) string { return share(g.CPU, "1") })},
-		{column: column("cpus", contract.TypeNumber, "vCPUs", "vCPU"),
-			cell: func(g *guest) string { return g.MaxCPU.size() }},
-		{column: column("memory", contract.TypePercent, "Memory used", "Mémoire utilisée"),
-			cell: live(func(g *guest) string { return share(g.Mem, g.MaxMem) })},
-		{column: column("memory-size", contract.TypeBytes, "Memory", "Mémoire"),
-			cell: func(g *guest) string { return g.MaxMem.size() }},
-		{column: column("disk-size", contract.TypeBytes, "Boot disk", "Disque de démarrage"),
-			cell: func(g *guest) string { return g.MaxDisk.size() }},
-		{column: column("uptime", contract.TypeDuration, "Running for", "En marche depuis"),
-			cell: live(func(g *guest) string { return g.Uptime.size() })},
-		{column: states("on-boot", "Starts with the host", "Démarre avec l’hôte", yesNo),
-			cell: func(g *guest) string {
+	view.Fill(&v, inv.guests, []view.Field[*guest]{
+		{Column: view.Searched(view.Column("name", contract.TypeText, "Name", "Nom")), Cell: (*guest).label},
+		{Column: view.Searched(view.Column("vmid", contract.TypeText, "ID", "ID")), Cell: func(g *guest) string { return string(g.VMID) }},
+		{Column: view.States("state", "State", "État", guestStates), Cell: (*guest).state},
+		{Column: view.Column("node", contract.TypeText, "Node", "Nœud"), Cell: func(g *guest) string { return string(g.Node) },
+			Hidden: !inv.cluster()},
+		{Column: view.Column("cpu", contract.TypePercent, "CPU used", "CPU utilisé"),
+			Cell: live(func(g *guest) string { return share(g.CPU, "1") })},
+		{Column: view.Column("cpus", contract.TypeNumber, "vCPUs", "vCPU"),
+			Cell: func(g *guest) string { return g.MaxCPU.size() }},
+		{Column: view.Column("memory", contract.TypePercent, "Memory used", "Mémoire utilisée"),
+			Cell: live(func(g *guest) string { return share(g.Mem, g.MaxMem) })},
+		{Column: view.Column("memory-size", contract.TypeBytes, "Memory", "Mémoire"),
+			Cell: func(g *guest) string { return g.MaxMem.size() }},
+		{Column: view.Column("disk-size", contract.TypeBytes, "Boot disk", "Disque de démarrage"),
+			Cell: func(g *guest) string { return g.MaxDisk.size() }},
+		{Column: view.Column("uptime", contract.TypeDuration, "Running for", "En marche depuis"),
+			Cell: live(func(g *guest) string { return g.Uptime.size() })},
+		{Column: view.States("on-boot", "Starts with the host", "Démarre avec l’hôte", yesNo),
+			Cell: func(g *guest) string {
 				if !g.read || g.Template == "1" {
 					return ""
 				}
 				return yes(g.onBoot)
 			}},
-		{column: states("kind", "Type", "Type", kinds), cell: func(g *guest) string { return string(g.Type) },
-			hidden: !has(func(g *guest) bool { return g.Type == "lxc" })},
-		{column: states("task", "Operation in progress", "Opération en cours", locks),
-			cell: func(g *guest) string {
+		{Column: view.States("kind", "Type", "Type", kinds), Cell: func(g *guest) string { return string(g.Type) },
+			Hidden: !has(func(g *guest) bool { return g.Type == "lxc" })},
+		{Column: view.States("task", "Operation in progress", "Opération en cours", locks),
+			Cell: func(g *guest) string {
 				if g.Lock == "" {
 					return "none"
 				}
 				return known(locks, g.Lock, "other")
-			}, hidden: !has(func(g *guest) bool { return g.Lock != "" })},
-		{column: searched(column("tags", contract.TypeText, "Tags", "Étiquettes")),
-			cell:   func(g *guest) string { return strings.ReplaceAll(string(g.Tags), ";", ", ") },
-			hidden: !has(func(g *guest) bool { return g.Tags != "" })},
+			}, Hidden: !has(func(g *guest) bool { return g.Lock != "" })},
+		{Column: view.Searched(view.Column("tags", contract.TypeText, "Tags", "Étiquettes")),
+			Cell:   func(g *guest) string { return strings.ReplaceAll(string(g.Tags), ";", ", ") },
+			Hidden: !has(func(g *guest) bool { return g.Tags != "" })},
 	})
 	return v
 }
@@ -194,21 +153,21 @@ func nodesView(inv *inventory) contract.View {
 			return f(n)
 		}
 	}
-	fill(&v, inv.nodes, []field[resource]{
-		{column: searched(column("name", contract.TypeText, "Name", "Nom")), cell: func(n resource) string { return string(n.Node) }},
-		{column: states("state", "State", "État", nodeStates), cell: func(n resource) string { return known(nodeStates, n.Status, "unknown") }},
-		{column: column("cpu", contract.TypePercent, "CPU used", "CPU utilisé"), cell: live(func(n resource) string {
+	view.Fill(&v, inv.nodes, []view.Field[resource]{
+		{Column: view.Searched(view.Column("name", contract.TypeText, "Name", "Nom")), Cell: func(n resource) string { return string(n.Node) }},
+		{Column: view.States("state", "State", "État", nodeStates), Cell: func(n resource) string { return known(nodeStates, n.Status, "unknown") }},
+		{Column: view.Column("cpu", contract.TypePercent, "CPU used", "CPU utilisé"), Cell: live(func(n resource) string {
 			if n.MaxCPU.size() == "" {
 				return "" // the token may not see it
 			}
 			return share(n.CPU, "1")
 		})},
-		{column: column("cpus", contract.TypeNumber, "Threads", "Threads"), cell: func(n resource) string { return n.MaxCPU.size() }},
-		{column: column("memory", contract.TypePercent, "Memory used", "Mémoire utilisée"), cell: live(func(n resource) string { return share(n.Mem, n.MaxMem) })},
-		{column: column("memory-size", contract.TypeBytes, "Memory", "Mémoire"), cell: func(n resource) string { return n.MaxMem.size() }},
-		{column: column("disk", contract.TypePercent, "System disk used", "Disque système utilisé"), cell: live(func(n resource) string { return share(n.Disk, n.MaxDisk) })},
-		{column: column("disk-size", contract.TypeBytes, "System disk", "Disque système"), cell: func(n resource) string { return n.MaxDisk.size() }},
-		{column: column("uptime", contract.TypeDuration, "Running for", "En marche depuis"), cell: live(func(n resource) string { return n.Uptime.size() })},
+		{Column: view.Column("cpus", contract.TypeNumber, "Threads", "Threads"), Cell: func(n resource) string { return n.MaxCPU.size() }},
+		{Column: view.Column("memory", contract.TypePercent, "Memory used", "Mémoire utilisée"), Cell: live(func(n resource) string { return share(n.Mem, n.MaxMem) })},
+		{Column: view.Column("memory-size", contract.TypeBytes, "Memory", "Mémoire"), Cell: func(n resource) string { return n.MaxMem.size() }},
+		{Column: view.Column("disk", contract.TypePercent, "System disk used", "Disque système utilisé"), Cell: live(func(n resource) string { return share(n.Disk, n.MaxDisk) })},
+		{Column: view.Column("disk-size", contract.TypeBytes, "System disk", "Disque système"), Cell: func(n resource) string { return n.MaxDisk.size() }},
+		{Column: view.Column("uptime", contract.TypeDuration, "Running for", "En marche depuis"), Cell: live(func(n resource) string { return n.Uptime.size() })},
 	})
 	return v
 }
@@ -220,21 +179,21 @@ func storageView(inv *inventory) contract.View {
 			"en": "Disabled storage is not listed. “No recent measure” often means that the storage cannot be reached.",
 			"fr": "Les stockages désactivés ne sont pas listés. « Pas de mesure récente » veut souvent dire que le stockage est injoignable.",
 		}}
-	fill(&v, inv.storage, []field[resource]{
-		{column: searched(column("name", contract.TypeText, "Name", "Nom")), cell: func(s resource) string { return string(s.Storage) }},
-		{column: states("state", "State", "État", storageStates), cell: func(s resource) string { return known(storageStates, s.Status, "unknown") }},
-		{column: column("node", contract.TypeText, "Node", "Nœud"), cell: func(s resource) string { return string(s.Node) }, hidden: !inv.cluster()},
-		{column: column("type", contract.TypeText, "Type", "Type"), cell: func(s resource) string { return string(s.PluginType) }},
-		{column: column("used", contract.TypePercent, "Used", "Utilisé"), cell: func(s resource) string { return share(s.Disk, s.MaxDisk) }},
-		{column: column("used-size", contract.TypeBytes, "Space used", "Espace utilisé"), cell: func(s resource) string {
+	view.Fill(&v, inv.storage, []view.Field[resource]{
+		{Column: view.Searched(view.Column("name", contract.TypeText, "Name", "Nom")), Cell: func(s resource) string { return string(s.Storage) }},
+		{Column: view.States("state", "State", "État", storageStates), Cell: func(s resource) string { return known(storageStates, s.Status, "unknown") }},
+		{Column: view.Column("node", contract.TypeText, "Node", "Nœud"), Cell: func(s resource) string { return string(s.Node) }, Hidden: !inv.cluster()},
+		{Column: view.Column("type", contract.TypeText, "Type", "Type"), Cell: func(s resource) string { return string(s.PluginType) }},
+		{Column: view.Column("used", contract.TypePercent, "Used", "Utilisé"), Cell: func(s resource) string { return share(s.Disk, s.MaxDisk) }},
+		{Column: view.Column("used-size", contract.TypeBytes, "Space used", "Espace utilisé"), Cell: func(s resource) string {
 			if s.MaxDisk.size() == "" {
 				return ""
 			}
 			return s.Disk.whole()
 		}},
-		{column: column("size", contract.TypeBytes, "Total space", "Espace total"), cell: func(s resource) string { return s.MaxDisk.size() }},
-		{column: states("shared", "Shared between hosts", "Partagé entre hôtes", yesNo), cell: func(s resource) string { return yes(s.Shared == "1") }, hidden: !inv.cluster()},
-		{column: column("content", contract.TypeText, "Content allowed", "Contenus autorisés"), cell: func(s resource) string {
+		{Column: view.Column("size", contract.TypeBytes, "Total space", "Espace total"), Cell: func(s resource) string { return s.MaxDisk.size() }},
+		{Column: view.States("shared", "Shared between hosts", "Partagé entre hôtes", yesNo), Cell: func(s resource) string { return yes(s.Shared == "1") }, Hidden: !inv.cluster()},
+		{Column: view.Column("content", contract.TypeText, "Content allowed", "Contenus autorisés"), Cell: func(s resource) string {
 			list := strings.Split(string(s.Content), ",")
 			slices.Sort(list)
 			return strings.Join(list, ", ")
@@ -256,30 +215,30 @@ func networkView(inv *inventory) contract.View {
 	}
 	var items []item
 	// States give the "no tag" case a text, and the reader a filter by VLAN.
-	vlans := map[string]contract.State{"none": state(contract.ToneNeutral, "No tag", "Sans étiquette")}
+	vlans := map[string]contract.State{"none": view.State(contract.ToneNeutral, "No tag", "Sans étiquette")}
 	for _, g := range inv.guests {
 		for _, c := range g.cards {
 			items = append(items, item{g, c})
 			if c.vlan != "" {
-				vlans[c.vlan] = state(contract.ToneNeutral, c.vlan, c.vlan)
+				vlans[c.vlan] = view.State(contract.ToneNeutral, c.vlan, c.vlan)
 			}
 		}
 	}
-	fill(&v, items, []field[item]{
-		{column: searched(column("machine", contract.TypeText, "Machine", "Machine")), cell: func(i item) string { return i.label() }},
-		{column: column("card", contract.TypeText, "Card", "Carte"), cell: func(i item) string { return i.card.name }},
-		{column: searched(column("mac", contract.TypeMAC, "MAC address", "Adresse MAC")), cell: func(i item) string { return i.mac }},
-		{column: searched(column("ip", contract.TypeIP, "Static IPv4 address", "Adresse IPv4 fixe")), cell: func(i item) string { return i.ip },
-			hidden: !slices.ContainsFunc(items, func(i item) bool { return i.ip != "" })},
-		{column: column("bridge", contract.TypeText, "Bridge", "Pont"), cell: func(i item) string { return i.bridge }},
-		{column: states("vlan", "VLAN", "VLAN", vlans), cell: func(i item) string { return cmp.Or(i.vlan, "none") }},
-		{column: states("link", "Link", "Liaison", links), cell: func(i item) string {
+	view.Fill(&v, items, []view.Field[item]{
+		{Column: view.Searched(view.Column("machine", contract.TypeText, "Machine", "Machine")), Cell: func(i item) string { return i.label() }},
+		{Column: view.Column("card", contract.TypeText, "Card", "Carte"), Cell: func(i item) string { return i.card.name }},
+		{Column: view.Searched(view.Column("mac", contract.TypeMAC, "MAC address", "Adresse MAC")), Cell: func(i item) string { return i.mac }},
+		{Column: view.Searched(view.Column("ip", contract.TypeIP, "Static IPv4 address", "Adresse IPv4 fixe")), Cell: func(i item) string { return i.ip },
+			Hidden: !slices.ContainsFunc(items, func(i item) bool { return i.ip != "" })},
+		{Column: view.Column("bridge", contract.TypeText, "Bridge", "Pont"), Cell: func(i item) string { return i.bridge }},
+		{Column: view.States("vlan", "VLAN", "VLAN", vlans), Cell: func(i item) string { return cmp.Or(i.vlan, "none") }},
+		{Column: view.States("link", "Link", "Liaison", links), Cell: func(i item) string {
 			if i.unlinked {
 				return "down"
 			}
 			return "up"
 		}},
-		{column: states("firewall", "Firewall option", "Option pare-feu", yesNo), cell: func(i item) string { return yes(i.firewall) }},
+		{Column: view.States("firewall", "Firewall option", "Option pare-feu", yesNo), Cell: func(i item) string { return yes(i.firewall) }},
 	})
 	return v
 }

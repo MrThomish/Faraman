@@ -7,7 +7,7 @@
 | `cmd/faraman` | Command line |
 | `internal/contract` | Document exchanged between modules and interface, and its checks |
 | `internal/module` | What a module is, and how it is isolated |
-| `internal/module/kea`, `internal/module/openvpn`, `internal/module/proxmox` | The modules |
+| `internal/module/kea`, `internal/module/linux`, `internal/module/openvpn`, `internal/module/proxmox` | The modules, which share `internal/module/view` |
 | `internal/modules` | List of the modules built in |
 | `internal/agent` | Serves the documents of the modules |
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
@@ -39,7 +39,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
 - **An assistant, not a second way to install.** `faraman setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
 - **The interface alone in the image.** It only needs the network and three folders. An agent needs the files of a service and the groups of its machine, which a container would have to be given one by one: it would be longer to install, and no better kept apart than by systemd. The image starts from nothing and adds the program and the public authorities, so it has no system to update.
-- **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service.
+- **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service. For the state of a Linux machine, files do not say everything: see [below](#reading-a-linux-machine).
 
 ## Accounts and rights
 
@@ -73,6 +73,26 @@ Files do not say whether Kea is running. A quiet network and a stopped server lo
 
 OpenVPN rewrites its status file in place. The module reads it until two readings are identical, and checks that the end marker is there. When the file is no longer updated, the document says so.
 
+## Reading a Linux machine
+
+Files give the name of the system, the kernels, the disks and the certificates. For the rest, the agent runs programs of the system. It gives them fixed arguments, that nothing received from the network can change:
+
+| Program | What for | Why it changes nothing |
+| --- | --- | --- |
+| `systemctl show` | Start of the machine, services that failed | It only prints properties |
+| `apt-get --simulate dist-upgrade` | Updates that wait | A [simulation](https://manpages.debian.org/trixie/apt/apt-get.8.en.html), open to any user, which takes no lock |
+| `dnf --cacheonly repoquery`, `rpm --query` | The same on AlmaLinux and Fedora | Queries, in the lists that the machine has already downloaded |
+
+The agent runs as an ordinary user, whom systemd, apt and dnf let read and refuse the rest. This does not depend on the care of the module: the user `faraman` has no right to install or restart anything, and the service cannot gain any (`NoNewPrivileges`).
+
+- **Three more rights for the service.** `packaging/agent-linux.conf` opens local sockets, without which `systemctl` cannot reach systemd, shows `/home` in reading only, so that a disk mounted there can be measured, and raises the limit of memory, because apt and dnf need up to 164 MB for a moment. An agent that does not read the state of its machine does not get them.
+- **An unknown state has no table.** An empty table would say that nothing failed or that no update waits. When systemd or the package manager does not answer, the table is left out, and the document says why.
+- **All or nothing for the updates.** The number of lines read must match the one that apt announces. An unknown line makes the whole count unknown.
+- **Counted once an hour,** and when a package or a list changes, because it takes a second or two of processor time. The date of the lists says how far this count goes.
+- **Restart.** Debian and Ubuntu name packages that need one in `/run/reboot-required`. On every system, the running kernel is compared with those in `/boot` that have the same flavour. In a container, where the kernel is that of the host, nothing is said.
+- **Certificates.** The agent reads the files it was given, and never sends a private key that would be beside the certificate. It can also ask a service for its certificate, then closes the connection without sending anything. It reads such a certificate without trusting it, since an expired one must be shown too.
+- **Disks.** The network ones are left out: a server that is off would block the reading.
+
 ## Reading Proxmox VE
 
 Three requests give everything but the settings of the guests: `/version`, `/access/permissions` and `/cluster/resources`. One more per guest reads its settings, for its network cards and its start with the host.
@@ -103,6 +123,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
 | Someone takes data away as a file | Each table saved as CSV is written in the log, with the account and the IP address. |
+| Someone uses the agent to run a program | The agent accepts one request without parameter. The programs and their arguments are written in the code, except the names of packages given back to `rpm`, which come from dnf and are passed without a shell. |
 | A device gives itself a hostile name | Names are escaped in pages. In CSV files, formulas are neutralised. |
 
 Known limits:

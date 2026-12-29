@@ -1,0 +1,9 @@
+Result=exit-code
+Id=broken.service
+Description=Made-up service, façade n° 1
+StateChangeTimestamp=@1798537964
+
+Result=exit-code
+Id=killed@one.service
+Description=Killed one
+StateChangeTimestamp=@1798537964

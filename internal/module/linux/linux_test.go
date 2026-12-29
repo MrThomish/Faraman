@@ -1,0 +1,573 @@
+package linux
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"maps"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MrThomish/faraman/internal/contract"
+)
+
+var now = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+
+const (
+	repoquery = "dnf --quiet --cacheonly repoquery --upgrades --queryformat " + dnfFormat
+	installed = "rpm --query --queryformat " + rpmFormat + " --"
+	manager   = "systemctl show --timestamp=unix --property=Version,UserspaceTimestamp"
+	failed    = "systemctl show --timestamp=unix --state=failed --property=Id,Description,Result,StateChangeTimestamp *"
+	simulate  = "apt-get --simulate dist-upgrade"
+)
+
+// fake is a machine made of files and of recorded answers.
+type fake struct {
+	t       *testing.T
+	root    string
+	kernel  string
+	answers map[string]string // by command; "!" and a number for a failure
+	spaces  map[string]Space
+	asked   []string
+}
+
+func recorded(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func (f *fake) put(path, content string, at time.Time) {
+	f.t.Helper()
+	full := filepath.Join(f.root, path)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(full), 0o750), os.WriteFile(full, []byte(content), 0o600), os.Chtimes(full, at, at)); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// debian is a Debian 13 with updates that wait.
+func debian(t *testing.T) *fake {
+	f := &fake{t: t, root: t.TempDir(), kernel: "6.12.57+deb13-amd64", answers: map[string]string{
+		manager: recorded(t, "manager-257.txt"), failed: recorded(t, "failed-257.txt"), simulate: recorded(t, "apt-debian-13.txt"),
+	}, spaces: map[string]Space{"/": {Size: 1000, Free: 400, Available: 350, Device: "253:0", Folder: true}}}
+	f.put("etc/os-release", recorded(t, "os-release-debian-13"), now)
+	f.put("var/lib/dpkg/status", "", now)
+	f.put("var/lib/apt/lists/a_InRelease", "Hash: SHA256\nDate: Mon, 28 Dec 2026 21:18:05 UTC\nValid-Until: Mon, 04 Jan 2027 21:18:05 UTC\n", now)
+	f.put("var/lib/apt/lists/b_InRelease", "Date: Sat, 21 Nov 2026 09:41:30 UTC\n", now)
+	f.put("boot/vmlinuz-6.12.57+deb13-amd64", "", now)
+	f.put("proc/self/mountinfo", "29 1 253:0 / / rw shared:1 - ext4 /dev/vda1 rw\n", now)
+	return f
+}
+
+func rpmSystem(t *testing.T, id, version, name string, five bool) *fake {
+	f := debian(t)
+	delete(f.answers, simulate)
+	query := repoquery
+	lists := "var/cache/dnf/baseos-1/repodata/x-primary.xml.gz"
+	if five {
+		query = strings.Replace(query, "--cacheonly", "--cacheonly --setopt=cachedir=/var/cache/libdnf5", 1)
+		lists = "var/cache/libdnf5/updates-1/repodata/x-primary.xml.zck"
+		f.put("usr/bin/dnf5", "", now)
+	}
+	f.put(lists, "", now.Add(-2*time.Hour))
+	f.put("etc/os-release", fmt.Sprintf("NAME=%q\nVERSION=%q\nID=%s\n", name, version, id), now)
+	base := "dnf-" + strings.ToLower(strings.Fields(name)[0]) + "-" + version
+	f.answers[query+" --latest-limit=1"] = recorded(t, base+"-upgrades.txt")
+	f.answers[query+" --security"] = recorded(t, base+"-security.txt")
+	var names []string
+	for line := range strings.Lines(recorded(t, base+"-upgrades.txt")) {
+		if n, _, ok := strings.Cut(line, "|"); ok {
+			names = append(names, n)
+		}
+	}
+	f.answers[installed+" "+strings.Join(names, " ")] = recorded(t, base+"-installed.txt")
+	return f
+}
+
+func (f *fake) module(settings string) *reader {
+	f.t.Helper()
+	m, err := NewFor(System{
+		Root: f.root, Now: func() time.Time { return now },
+		Name: func() string { return "machine" }, Kernel: func() string { return f.kernel },
+		Space: func(path string) (Space, error) {
+			if s, ok := f.spaces[path]; ok {
+				return s, nil
+			}
+			return Space{}, os.ErrPermission
+		},
+		Run: func(_ context.Context, name string, args ...string) ([]byte, int, error) {
+			command := strings.Join(append([]string{name}, args...), " ")
+			f.asked = append(f.asked, name)
+			out, ok := f.answers[command]
+			if !ok {
+				return nil, 0, fmt.Errorf("unexpected command: %s", command)
+			}
+			if code, ok := strings.CutPrefix(out, "!"); ok {
+				return nil, len(code), nil
+			}
+			return []byte(out), 0, nil
+		},
+	}, json.RawMessage(settings))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return m.(*reader)
+}
+
+func (f *fake) read(settings string) contract.Document {
+	f.t.Helper()
+	return check(f.t, f.module(settings).Read(f.t.Context()))
+}
+
+const nothing = `{"certificates": []}`
+
+// check makes sure that the interface accepts the document.
+func check(t *testing.T, d contract.Document) contract.Document {
+	t.Helper()
+	d.Contract, d.ID, d.Module = contract.Version, "linux", "linux"
+	if err := d.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if d.Status != contract.StatusOK && len(d.Messages) == 0 {
+		t.Error("a problem without a message")
+	}
+	return d
+}
+
+func views(d contract.Document) (ids []string) {
+	for _, v := range d.Views {
+		ids = append(ids, v.ID)
+	}
+	return ids
+}
+
+// cell gives what the reader sees, in English.
+func cell(t *testing.T, d contract.Document, id string, row int, column string) string {
+	t.Helper()
+	for _, v := range d.Views {
+		if v.ID != id {
+			continue
+		}
+		for i, c := range v.Columns {
+			if c.ID == column {
+				if s, ok := c.States[v.Rows[row][i]]; ok {
+					return s.Label["en"]
+				}
+				return v.Rows[row][i]
+			}
+		}
+	}
+	t.Fatalf("no column %s in %s of %v", column, id, views(d))
+	return ""
+}
+
+func (f *fake) expect(d contract.Document, want map[string]string) {
+	f.t.Helper()
+	for _, path := range slices.Sorted(maps.Keys(want)) {
+		var row int
+		id, rest, _ := strings.Cut(path, "/")
+		n, column, _ := strings.Cut(rest, "/")
+		if _, err := fmt.Sscan(n, &row); err != nil {
+			f.t.Fatal(err)
+		}
+		if got := cell(f.t, d, id, row, column); got != want[path] {
+			f.t.Errorf("%s: %q instead of %q", path, got, want[path])
+		}
+	}
+}
+
+func TestDebian(t *testing.T) {
+	f := debian(t)
+	d := f.read(nothing)
+	if d.Status != contract.StatusOK || d.Service.Name != "Debian GNU/Linux" || d.Service.Version != "13 (trixie)" {
+		t.Errorf("unexpected document: %+v", d)
+	}
+	if got := strings.Join(views(d), " "); got != "machine updates services disks" {
+		t.Errorf("unexpected views: %s", got)
+	}
+	f.expect(d, map[string]string{
+		"machine/0/name": "machine", "machine/0/system": "Debian GNU/Linux 13 (trixie)", "machine/0/kernel": "6.12.57+deb13-amd64",
+		"machine/0/started": "2026-12-29T09:52:26Z", "machine/0/restart": "No known reason", "machine/0/services": "2",
+		"machine/0/updates": "5, of which 5 for security", "machine/0/held": "1", "machine/0/lists": "2026-12-28T21:18:05Z",
+		"updates/0/package": "libgssapi-krb5-2", "updates/0/installed": "1.21.3-5+deb13u1", "updates/0/available": "1.21.3-5+deb13u2",
+		"updates/0/security": "Yes", "updates/4/package": "libzstd1",
+		"services/0/name": "broken.service", "services/0/description": "Made-up service, façade n° 1", "services/0/reason": "Ended with an error",
+		"services/0/since": "2026-12-29T09:52:44Z", "services/1/name": "killed@one.service",
+		"disks/0/folder": "/", "disks/0/used": "64", "disks/0/free": "350", "disks/0/size": "1000", "disks/0/type": "ext4",
+	})
+}
+
+func TestUbuntu(t *testing.T) {
+	f := debian(t)
+	f.put("etc/os-release", "ID=ubuntu\nID_LIKE=debian\nNAME=Ubuntu\n", now)
+	f.put("var/lib/apt/periodic/update-success-stamp", "", now.Add(-time.Hour))
+	f.answers[simulate] = recorded(t, "apt-ubuntu-24.04.txt")
+	f.expect(f.read(nothing), map[string]string{
+		"machine/0/updates": "6, of which 6 for security", "machine/0/lists": "2026-12-29T11:00:00Z",
+		"updates/3/package": "login", "updates/3/installed": "1:4.13+dfsg1-4ubuntu3.2", "updates/3/available": "1:4.13+dfsg1-4ubuntu3.4",
+	})
+}
+
+func TestAlmaLinuxAndFedora(t *testing.T) {
+	f := rpmSystem(t, "almalinux\nID_LIKE=\"rhel centos fedora\"", "10", "AlmaLinux", false)
+	d := f.read(nothing)
+	if d.Status != contract.StatusOK {
+		t.Errorf("unexpected status: %s %v", d.Status, d.Messages)
+	}
+	f.expect(d, map[string]string{
+		"machine/0/updates": "23, of which 23 for security", "machine/0/lists": "2026-12-29T10:00:00Z",
+		"updates/0/package": "curl.x86_64", "updates/0/installed": "8.12.1-6.el10", "updates/0/available": "8.12.1-9.el10_3", "updates/0/origin": "baseos",
+	})
+	f = rpmSystem(t, "fedora", "45", "Fedora Linux", true)
+	d = f.read(nothing)
+	f.expect(d, map[string]string{
+		"machine/0/updates": "41, of which 19 for security",
+		"updates/0/package": "audit-libs.x86_64", "updates/0/security": "Not marked as such", "updates/0/installed": "4.2.1-2.fc45", "updates/0/available": "4.2.2-2.fc45",
+	})
+}
+
+func TestNothingToDo(t *testing.T) {
+	f := debian(t)
+	f.answers[failed] = ""
+	f.answers[simulate] = "Calculating upgrade...\n0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n"
+	d := f.read(nothing)
+	if d.Status != contract.StatusOK || len(d.Views[1].Rows) != 0 || len(d.Views[2].Rows) != 0 {
+		t.Errorf("unexpected document: %+v", d)
+	}
+	f.expect(d, map[string]string{"machine/0/updates": "None", "machine/0/services": "None"})
+}
+
+// What is not known is never shown as "none".
+func TestUnknown(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*fake)
+		view   string // that must be missing
+		says   string
+	}{
+		"other system":        {func(f *fake) { f.put("etc/os-release", "ID=arch\n", now) }, "updates", "not read: only those of Debian"},
+		"updated as an image": {func(f *fake) { f.put("etc/os-release", "ID=fedora\n", now); f.put("run/ostree-booted", "", now) }, "updates", "not read"},
+		"no os-release":       {func(f *fake) { _ = os.Remove(filepath.Join(f.root, "etc/os-release")) }, "updates", "/etc/os-release"},
+		"no lists":            {func(f *fake) { _ = os.RemoveAll(filepath.Join(f.root, "var/lib/apt/lists")) }, "updates", "no list of packages yet"},
+		"no dnf lists":        {func(f *fake) { f.put("etc/os-release", "ID=fedora\n", now) }, "updates", "no list of packages yet"},
+		"old lists":           {func(f *fake) { f.put("var/lib/apt/lists/a_InRelease", "Date: Mon, 09 Nov 2026 21:18:05 UTC\n", now) }, "", "38 days old"},
+		"apt fails":           {func(f *fake) { f.answers[simulate] = "!" + strings.Repeat("x", 100) }, "updates", "does not give the updates"},
+		"apt is missing":      {func(f *fake) { delete(f.answers, simulate) }, "updates", "does not give the updates"},
+		"apt cut short":       {func(f *fake) { f.answers[simulate] = f.answers[simulate][:900] }, "updates", "does not give the updates"},
+		"apt has another form": {func(f *fake) {
+			f.answers[simulate] = strings.Replace(f.answers[simulate], "Inst libzstd1 [", "Inst libzstd1 from [", 1)
+		}, "updates", "does not give the updates"},
+		"a line of apt is lost": {func(f *fake) {
+			f.answers[simulate] = strings.Replace(f.answers[simulate], "Inst libzstd1", "Put libzstd1", 1)
+		}, "updates", "does not give the updates"},
+		"no systemd":              {func(f *fake) { delete(f.answers, manager) }, "services", "systemd does not answer"},
+		"no list of failures":     {func(f *fake) { f.answers[failed] = "!x" }, "services", "systemd does not answer"},
+		"systemd in another form": {func(f *fake) { f.answers[manager] = "{}" }, "services", "systemd does not answer"},
+		"no disks":                {func(f *fake) { _ = os.Remove(filepath.Join(f.root, "proc/self/mountinfo")) }, "disks", "list of the disks"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := debian(t)
+			c.change(f)
+			d := f.read(nothing)
+			if d.Status != contract.StatusPartial {
+				t.Errorf("status %s", d.Status)
+			}
+			if c.view != "" && slices.Contains(views(d), c.view) {
+				t.Errorf("the table %s is shown", c.view)
+			}
+			if !strings.Contains(fmt.Sprint(d.Messages), c.says) {
+				t.Errorf("%q is missing from %v", c.says, d.Messages)
+			}
+			if c.view == "updates" && cell(t, d, "machine", 0, "updates") != "" || c.view == "services" && cell(t, d, "machine", 0, "services") != "" {
+				t.Error("an unknown number is given")
+			}
+		})
+	}
+}
+
+func TestRestart(t *testing.T) {
+	for _, c := range []struct {
+		running   string
+		installed []string
+		flag      bool
+		want      string
+	}{
+		{"6.12.57+deb13-amd64", []string{"6.12.57+deb13-amd64", "6.12.63+deb13-amd64"}, false, "kernel"},
+		{"6.12.63+deb13-amd64", []string{"6.12.57+deb13-amd64", "6.12.63+deb13-amd64"}, false, "no"},
+		{"6.12.63+deb13-amd64", []string{"6.12.63+deb13-amd64", "6.12.73+deb13-cloud-amd64"}, false, "no"},
+		{"6.1.0-9-amd64", []string{"6.1.0-9-amd64", "6.1.0-41-amd64"}, false, "kernel"},
+		{"6.8.0-90-generic", []string{"6.8.0-90-generic", "6.8.0-100-lowlatency"}, false, "no"},
+		{"6.12.0-124.el10.x86_64", []string{"6.12.0-124.el10.x86_64", "6.12.0-124.8.1.el10_1.x86_64"}, false, "kernel"},
+		{"6.12.0-124.8.1.el10_1.x86_64", []string{"6.12.0-124.el10.x86_64", "6.12.0-124.8.1.el10_1.x86_64", "6.12.0-200.el10.x86_64+rt"}, false, "no"},
+		{"7.0.4-300.fc45.x86_64", []string{"7.0.4-300.fc45.x86_64", "7.0.10-300.fc45.x86_64", "0-rescue-0123456789abcdef"}, false, "kernel"},
+		{"6.14.11-4-pve", []string{"6.14.11-4-pve", "6.17.2-1-pve"}, false, "kernel"},
+		{"6.12.57+deb13-amd64", []string{"6.12.57+deb13-amd64"}, true, "asked"},
+		// The kernel of a container is that of its host.
+		{"6.14.11-4-pve", nil, false, ""},
+		{"6.14.11-4-pve", []string{"6.12.63+deb13-amd64"}, false, ""},
+		{"6.14.11-4-pve", nil, true, "asked"},
+		{"", nil, false, ""},
+	} {
+		f := &fake{t: t, root: t.TempDir()}
+		for _, k := range c.installed {
+			f.put("boot/vmlinuz-"+k, "", now)
+		}
+		if c.flag {
+			f.put("run/reboot-required", "", now)
+		}
+		if got := f.module(nothing).restart(c.running); got != c.want {
+			t.Errorf("%s with %v: %q instead of %q", c.running, c.installed, got, c.want)
+		}
+	}
+}
+
+func TestCompareVersions(t *testing.T) {
+	// From the tests of RPM, tests/rpmvercmp.at.
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"1.0", "1.0", 0}, {"1.0", "2.0", -1}, {"2.0.1", "2.0", 1}, {"2.0.1a", "2.0.1", 1}, {"5.5p1", "5.5p2", -1}, {"5.5p10", "5.5p1", 1},
+		{"10xyz", "10.1xyz", -1}, {"xyz10", "xyz10.1", -1}, {"xyz.4", "8", -1}, {"5.5p2", "5.6p1", -1}, {"6.0.rc1", "6.0", 1},
+		{"10b2", "10a1", 1}, {"1.0aa", "1.0a", 1}, {"10.0001", "10.0039", -1}, {"10.0001", "10.1", 0}, {"4.999.9", "5.0", -1},
+		{"20101121", "20101122", -1}, {"2_0", "2.0", 0}, {"1.0~rc1", "1.0", -1}, {"1.0~rc1", "1.0~rc2", -1}, {"1.0~rc1~git123", "1.0~rc1", -1},
+	} {
+		if got := compareVersions(c.a, c.b); got != c.want {
+			t.Errorf("%s and %s: %d", c.a, c.b, got)
+		}
+		if got := compareVersions(c.b, c.a); got != -c.want {
+			t.Errorf("%s and %s: %d", c.b, c.a, got)
+		}
+	}
+}
+
+func TestDisks(t *testing.T) {
+	f := debian(t)
+	f.put("proc/self/mountinfo", strings.Join([]string{
+		"29 1 253:0 / / rw shared:1 - ext4 /dev/vda1 rw",
+		"30 29 253:0 /var/log /var/log rw shared:1 - ext4 /dev/vda1 rw", // the same one again
+		`31 29 253:16 / /srv/my\040files rw - xfs /dev/vdb rw`,
+		"32 29 0:25 / /run rw shared:4 - tmpfs tmpfs rw",
+		"33 29 0:60 / /mnt/nas rw - nfs4 192.0.2.5:/files rw",
+		"34 29 7:1 / /snap/core/1 ro - squashfs /dev/loop1 ro",
+		"35 29 0:40 /@data /data rw - btrfs /dev/vdc rw",
+		"36 29 0:40 /@old /data/old rw - btrfs /dev/vdc rw",
+		"37 29 253:32 / /secret/disk rw - ext4 /dev/vdd rw",
+		"38 29 253:48 / /covered rw - ext4 /dev/vde rw",
+		"39 38 0:61 / /covered rw - tmpfs tmpfs rw",
+		"40 29 254:0 /containers/hosts /etc/hosts rw - ext4 /dev/vdf rw",
+		"41 29 0:25 /systemd/inaccessible/dir /home ro - tmpfs tmpfs rw",
+		"cut",
+	}, "\n"), now)
+	f.spaces["/srv/my files"] = Space{Size: 10, Free: 10, Available: 10, Device: "253:16", Folder: true}
+	f.spaces["/data"] = Space{Size: 3, Free: 1, Available: 1, Device: "0:41", Folder: true}
+	f.spaces["/etc/hosts"] = Space{Size: 3, Free: 1, Available: 1, Device: "254:0"}
+	d := f.read(nothing)
+	v := d.Views[3]
+	var got []string
+	for _, r := range v.Rows {
+		got = append(got, r[0]+" "+r[1])
+	}
+	if strings.Join(got, ", ") != "/ 64, /data 67, /srv/my files 0" {
+		t.Errorf("unexpected disks: %v", got)
+	}
+	if says := fmt.Sprint(d.Messages); d.Status != contract.StatusPartial || !strings.Contains(says, "reach /secret/disk,") || !strings.Contains(says, "hides /home") || strings.Contains(says, "covered") {
+		t.Errorf("unexpected messages: %v", says)
+	}
+}
+
+// certified makes a certificate, and the key that goes with it.
+func certified(t *testing.T, name string, from, until time.Time) (cert, key []byte) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name, "www." + name}, NotBefore: from, NotAfter: until}
+	der, err := x509.CreateCertificate(rand.Reader, c, c, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw})
+}
+
+func TestCertificates(t *testing.T) {
+	const day = 24 * time.Hour
+	f := debian(t)
+	for name, c := range map[string]struct{ from, until time.Duration }{
+		"old": {-90 * day, -day}, "soon": {-70 * day, 20 * day}, "year": {-340 * day, 25 * day}, "good": {-60 * day, 30 * day},
+		"short": {-30 * day, 15 * day}, "future": {day, 90 * day},
+	} {
+		cert, key := certified(t, name+".example.org", now.Add(c.from), now.Add(c.until))
+		f.put("etc/ssl/"+name+".pem", string(key)+string(cert), now)
+	}
+	f.put("etc/ssl/broken.pem", "not a certificate", now)
+	cert, key := certified(t, "served.example.org", now.Add(-time.Hour), now.Add(60*day))
+	pair, err := tls.X509KeyPair(cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conns := make(chan struct{}, 10)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			conns <- struct{}{}
+			go func() { _ = c.(*tls.Conn).Handshake(); _ = c.Close() }()
+		}
+	}()
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = closed.Close()
+	served, dead := l.Addr().String(), closed.Addr().String()
+
+	m := f.module(fmt.Sprintf(`{"certificates": ["/etc/ssl/*.pem", "/etc/none/*.crt", "/etc/none.crt", %q, %q]}`, served, dead))
+	d := check(t, m.Read(t.Context()))
+	got := map[string]string{}
+	var order []string
+	for i, r := range d.Views[4].Rows {
+		got[r[0]] = cell(t, d, "certificates", i, "state")
+		order = append(order, r[0])
+	}
+	want := map[string]string{"/etc/ssl/old.pem": "Expired", "/etc/ssl/soon.pem": "Expires soon", "/etc/ssl/year.pem": "Expires soon", "/etc/ssl/good.pem": "Valid",
+		"/etc/ssl/short.pem": "Valid", "/etc/ssl/future.pem": "Not valid yet", "/etc/ssl/broken.pem": "Could not be read", "/etc/none.crt": "Could not be read",
+		served: "Valid", dead: "Could not be read"}
+	if !maps.Equal(got, want) {
+		t.Errorf("unexpected states: %v", got)
+	}
+	if order[3] != "/etc/ssl/old.pem" || order[4] != "/etc/ssl/short.pem" {
+		t.Errorf("unexpected order: %v", order)
+	}
+	f.expect(d, map[string]string{"certificates/3/names": "old.example.org, www.old.example.org"})
+	says := fmt.Sprint(d.Messages)
+	for _, part := range []string{"broken.pem does not hold", "/etc/none.crt does not exist", "No certificate is found at /etc/none/*.crt", dead + " does not give"} {
+		if !strings.Contains(says, part) {
+			t.Errorf("%q is missing from %s", part, says)
+		}
+	}
+	if strings.Contains(fmt.Sprint(d), "PRIVATE") {
+		t.Error("a key left the machine")
+	}
+	// The service is not asked again at each reading.
+	check(t, m.Read(t.Context()))
+	if len(conns) != 1 {
+		t.Errorf("%d connections", len(conns))
+	}
+}
+
+func TestSettings(t *testing.T) {
+	for _, bad := range []string{`{"certificates": ["relative.pem"]}`, `{"certificates": ["example.org"]}`, `{"certificates": [":443"]}`,
+		`{"certificates": ["/etc/[.pem"]}`, `{"certificats": []}`, `{"certificates": [""]}`} {
+		if _, err := New(json.RawMessage(bad)); err == nil {
+			t.Errorf("%s is accepted", bad)
+		}
+	}
+	m, err := New(nil)
+	if err != nil || strings.Join(m.(*reader).certificates, " ") != "/etc/faraman/*.crt" {
+		t.Errorf("unexpected module: %+v %v", m, err)
+	}
+}
+
+// The packages are counted again only when something changed.
+func TestCountIsKept(t *testing.T) {
+	f := debian(t)
+	m := f.module(nothing)
+	counted := func() (n int) {
+		check(t, m.Read(t.Context()))
+		for _, a := range f.asked {
+			if a == "apt-get" {
+				n++
+			}
+		}
+		return n
+	}
+	for range 2 {
+		if n := counted(); n != 1 {
+			t.Errorf("%d counts without a reason", n)
+		}
+	}
+	f.put("var/lib/dpkg/status", "", now.Add(time.Minute))
+	if n := counted(); n != 2 {
+		t.Errorf("%d counts after an update", n)
+	}
+}
+
+// A slow machine shows the rest at once, and the updates later.
+func TestSlowCount(t *testing.T) {
+	var u updates
+	free := make(chan struct{})
+	read := func(context.Context) count { <-free; return count{held: 7} }
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if c := u.get(ctx, "a", now, read); c != nil {
+		t.Errorf("an answer too soon: %+v", c)
+	}
+	close(free)
+	if c := u.get(t.Context(), "a", now, read); c == nil || c.held != 7 {
+		t.Errorf("no answer: %+v", c)
+	}
+	if c := u.get(t.Context(), "b", now, func(context.Context) count { panic("made up") }); c.err == nil {
+		t.Error("a crash was not noticed")
+	}
+	if c := u.get(t.Context(), "b", now.Add(time.Minute), read); c.err == nil {
+		t.Error("a failure is tried again at once")
+	}
+	if c := u.get(t.Context(), "b", now.Add(10*time.Minute), read); c.err != nil {
+		t.Error("a failure is never tried again")
+	}
+}
+
+func FuzzAnswers(f *testing.F) {
+	for _, name := range []string{"apt-debian-13.txt", "apt-ubuntu-24.04.txt", "dnf-fedora-45-upgrades.txt", "failed-257.txt", "os-release-debian-13"} {
+		b, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(b)
+	}
+	f.Add([]byte(`31 29 253:16 / /srv/my\040files rw - xfs /dev/vdb rw`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		c := parseApt(b)
+		for _, m := range parseMounts(b) {
+			splitKernel(m.path)
+			compareVersions(m.path, m.root)
+		}
+		_, _ = parseRPM(b)
+		answers := map[string]string{manager: "Version=1\n", failed: string(b), simulate: string(b)}
+		m := &reader{System: System{Root: t.TempDir(), Run: func(_ context.Context, name string, args ...string) ([]byte, int, error) {
+			return []byte(answers[strings.Join(append([]string{name}, args...), " ")]), 0, nil
+		}}}
+		var about machine
+		_ = m.systemd(t.Context(), &about)
+		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c), updatesView(c.list), servicesView(about.failed)}}
+		check(t, d)
+	})
+}

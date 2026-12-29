@@ -223,13 +223,13 @@ func (s *Setup) timezone() string {
 // services asks what to read, one machine after the other.
 func (s *Setup) services(c *webFile) error {
 	s.title("Services to read")
-	s.say("Kea and OpenVPN are read by an agent, on the machine where they run. Proxmox VE needs none.")
+	s.say("Kea, OpenVPN and the state of Linux are read by an agent, on the machine itself. Proxmox VE needs none.")
 	var labels []string
 	for _, k := range kinds {
 		labels = append(labels, k.label)
 	}
 	for n := 1; ; n++ {
-		s.say("\nMachine %d. What does it run?", n)
+		s.say("\nMachine %d. What should be read on it?", n)
 		chosen, err := s.choose(labels, "", true)
 		if err != nil {
 			return err
@@ -281,7 +281,11 @@ func (s *Setup) agentSource(c *webFile, here []kind) error {
 	if err != nil {
 		return err
 	}
-	name, err := s.ask("Its name in Faraman", strings.Join(names, " and "), needed)
+	name := strings.Join(names, ", ")
+	if len(here) == 1 && here[0].module == "linux" && net.ParseIP(host) == nil {
+		name, _, _ = strings.Cut(host, ".") // there are often several of them
+	}
+	name, err = s.ask("Its name in Faraman", name, needed)
 	if err != nil {
 		return err
 	}

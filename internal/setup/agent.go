@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/MrThomish/faraman"
+	"github.com/MrThomish/faraman/internal/module/linux"
 )
 
 // agentFile is agent.json, in the order in which people read it.
@@ -23,15 +27,16 @@ type agentFile struct {
 }
 
 type agentModule struct {
-	ID       string            `json:"id"`
-	Type     string            `json:"type"`
-	Settings map[string]string `json:"settings"`
+	ID       string         `json:"id"`
+	Type     string         `json:"type"`
+	Settings map[string]any `json:"settings"`
 }
 
 const (
 	openvpnFolder = "/run/openvpn-server"
 	tmpfilesRule  = "/etc/tmpfiles.d/10-faraman-openvpn.conf"
 	dropIn        = "/etc/systemd/system/faraman-agent.service.d/setup.conf"
+	linuxDropIn   = "/etc/systemd/system/faraman-agent.service.d/linux.conf"
 )
 
 // reading is what the agent of this machine reads, and what it needs for it.
@@ -41,6 +46,8 @@ type reading struct {
 	status []string
 	// groups give access to files, closed are those that no group can open.
 	groups, closed []string
+	// linux tells that the state of the machine is read too.
+	linux bool
 }
 
 // agent configures a machine whose services are read by an agent.
@@ -74,6 +81,8 @@ func (s *Setup) agent(from string) error {
 			err = s.kea(r)
 		case "openvpn":
 			err = s.openvpn(r)
+		case "linux":
+			err = s.linux(r)
 		}
 		if err != nil {
 			return err
@@ -88,9 +97,12 @@ func (s *Setup) agent(from string) error {
 	s.say("Agent %s, which listens on %s and answers only to the interface.", i.Name, listen(i))
 	for _, m := range r.modules {
 		for _, name := range []string{"config_file", "lease_file", "status_file"} {
-			if m.Settings[name] != "" {
+			if m.Settings[name] != nil {
 				s.say("  reads %s", m.Settings[name])
 			}
+		}
+		if list, ok := m.Settings["certificates"].([]string); ok {
+			s.say("  reads the updates, services and disks of this machine, and the certificates %s", cmp.Or(strings.Join(list, ", "), "of nothing"))
 		}
 	}
 	if len(r.groups) > 0 {
@@ -98,6 +110,9 @@ func (s *Setup) agent(from string) error {
 	}
 	if len(r.status) > 0 {
 		s.say("So that it can read the sessions, %s is opened to the group faraman, now and at each start of the machine. OpenVPN is neither changed nor restarted.", openvpnFolder)
+	}
+	if r.linux {
+		s.say("So that it can ask systemd and apt or dnf, its service gets three more rights, in %s. Its user still has no right to change anything.", linuxDropIn)
 	}
 	for _, c := range r.closed {
 		s.say("Only root can open %s: the agent will not see it until you give the group faraman the right to read it.", c)
@@ -169,7 +184,7 @@ func (s *Setup) kea(r *reading) error {
 	if err != nil {
 		return err
 	}
-	r.modules = append(r.modules, agentModule{r.freeModule("dhcp"), "kea-dhcp4", map[string]string{"config_file": conf, "lease_file": leases}})
+	r.modules = append(r.modules, agentModule{r.freeModule("dhcp"), "kea-dhcp4", map[string]any{"config_file": conf, "lease_file": leases}})
 	return s.access(r, conf, leases)
 }
 
@@ -209,13 +224,38 @@ func (s *Setup) openvpn(r *reading) error {
 		}
 	}
 	for _, path := range chosen {
-		r.modules = append(r.modules, agentModule{r.freeModule("vpn"), "openvpn", map[string]string{"status_file": path}})
+		r.modules = append(r.modules, agentModule{r.freeModule("vpn"), "openvpn", map[string]any{"status_file": path}})
 		if filepath.Dir(path) == openvpnFolder {
 			r.status = append(r.status, path)
 		} else if err := s.access(r, path); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func (s *Setup) linux(r *reading) error {
+	s.say("Which certificates should Faraman watch? Give files, patterns, or addresses of services on this machine, such as 127.0.0.1:443.")
+	var list []string
+	_, err := s.ask("Certificates, separated by commas, or - for none", "/etc/faraman/*.crt", func(a string) error {
+		list = []string{}
+		if a == "-" {
+			return nil
+		}
+		for _, one := range split(a) {
+			if err := linux.ValidCertificate(one); err != nil {
+				return err
+			}
+			list = append(list, one)
+		}
+		return needed(a)
+	})
+	if err != nil {
+		return err
+	}
+	r.linux = true
+	r.modules = append(r.modules, agentModule{r.freeModule("linux"), "linux", map[string]any{"certificates": list}})
+	// No group is joined for them: it would often open private keys as well.
 	return nil
 }
 
@@ -332,6 +372,9 @@ func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {
 	files := []file{shared(s.at("/etc/faraman/ca.crt"), []byte(i.CA)), shared(s.at(cert), []byte(i.Cert)), shared(s.at(key), []byte(i.Key))}
 	if len(r.groups) > 0 {
 		files = append(files, public(s.at(dropIn), []byte("# Written by \"faraman setup\": lets the agent read the files of the service.\n[Service]\nSupplementaryGroups="+strings.Join(r.groups, " ")+"\n")))
+	}
+	if r.linux {
+		files = append(files, public(s.at(linuxDropIn), faraman.AgentLinux))
 	}
 	if len(r.status) > 0 {
 		rule := "# Written by \"faraman setup\": lets the agent read the sessions of OpenVPN.\n# Keep the 10- in the name of this file: the first rule for a folder wins.\nd " + openvpnFolder + " 0710 root faraman -\n"

@@ -4,12 +4,13 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Faraman is named after a French lighthouse, in the Camargue. Up to version 0.3.0, it was called Planier.
 
-> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation).
+> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). The one for Linux machines has not.
 
 ## What it does
 
 - Shows subnets, leases, reservations and options of a **Kea** DHCPv4 server, and the sessions of an **OpenVPN** server.
 - Shows the guests, hosts, storage and network cards of **Proxmox VE**.
+- Shows the state of **Linux machines**: updates that wait, restart needed, services that failed, disks, certificates about to expire.
 - Finds a device by its name, IP or MAC address across all services.
 - Sorts, filters and exports every table as CSV.
 - Lets each reader add, move and remove the blocks of the overview.
@@ -28,7 +29,7 @@ You need [Go](https://go.dev/dl/) 1.27.
 go run ./cmd/faraman demo
 ```
 
-Then open <http://localhost:8080>. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs two real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
+Then open <http://localhost:8080>. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs three real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
 
 ## Install it
 
@@ -46,6 +47,7 @@ The interface can also run [in a container](docs/container.md), for those who al
 ```
   browser ──HTTPS──▶ interface ──mutual TLS──▶ agent beside Kea      ──▶ files
                                ──mutual TLS──▶ agent beside OpenVPN  ──▶ files
+                               ──mutual TLS──▶ agent on Linux        ──▶ files, systemd, apt or dnf
                                ──HTTPS, read-only token──▶ API of Proxmox VE
 ```
 
@@ -94,7 +96,14 @@ Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machi
 | --- | --- | --- |
 | Proxmox VE | 9.3.1, one host with virtual machines | 9.0 to 9.2, containers, and clusters of several hosts, written from the official source code |
 
-An unknown format is shown as "not supported", never guessed.
+| State of Linux machines | Updates read with | Services read with |
+| --- | --- | --- |
+| Debian 13 | apt 3.0 | systemd 257 |
+| Ubuntu 24.04 LTS | apt 2.8 | systemd 255 |
+| AlmaLinux 10 | dnf 4.20 | systemd 257 |
+| Fedora 45 | dnf 5.4 | systemd 262 |
+
+These four were tried with real packages, in containers. An unknown format is shown as "not supported", never guessed.
 
 ## Licence
 

@@ -4,6 +4,10 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
+### Added
+
+- Faraman shows the state of Linux machines: updates that wait and those for security, restart needed, services that failed, space on the disks, and certificates about to expire. It installs, downloads and restarts nothing. `faraman setup` proposes it for a new machine. For a machine that already has an agent, three commands are enough: see "Linux machines" in the [installation guide](https://github.com/MrThomish/Faraman/blob/main/docs/install.md#linux-machines). Nothing changes if you do not use it.
+
 ## [0.4.0] - 2026-12-29
 
 Planier is now called Faraman, and has a licence.
