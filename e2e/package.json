@@ -1,7 +1,7 @@
 {
-  "name": "planier-e2e",
+  "name": "faraman-e2e",
   "private": true,
-  "description": "Browser and accessibility tests. Not needed to build or run Planier.",
+  "description": "Browser and accessibility tests. Not needed to build or run Faraman.",
   "scripts": { "test": "playwright test" },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

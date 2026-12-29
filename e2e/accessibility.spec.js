@@ -1,6 +1,6 @@
 // Automatic checks find only part of accessibility problems. They come on top
 // of a manual review, listed in docs/accessibility.md.
-const { test, expect } = require("./planier");
+const { test, expect } = require("./faraman");
 const { AxeBuilder } = require("@axe-core/playwright");
 
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -18,7 +18,7 @@ const pages = [
 // An overview with a service, long and short tables, one that cannot be read,
 // and none at all.
 const layouts = ["dhcp/dhcp/leases.vpn.vpn/vpn/sessions.pve/pve/guests.vpn/vpn/gone.-dhcp", "-dhcp.-vpn.-pve"];
-const choose = (context, site, value) => context.addCookies([{ name: "planier-overview", value, url: site }]);
+const choose = (context, site, value) => context.addCookies([{ name: "faraman-overview", value, url: site }]);
 
 // Everything in the menu is unfolded, so that its links are checked too.
 async function unfold(page) {
@@ -42,7 +42,7 @@ for (const colorScheme of ["light", "dark"]) {
         await unfold(page);
         await check(page);
         await expect(page.locator("h1")).toHaveCount(1);
-        await expect(page).toHaveTitle(/ – Planier$/);
+        await expect(page).toHaveTitle(/ – Faraman$/);
       });
     }
     for (const layout of layouts) {
@@ -130,7 +130,7 @@ test("pages fit a narrow screen and very large text", async ({ browser, site, se
     for (const path of pages) await fits(path, path);
     await choose(context, site, layouts[0]);
     await fits("/", "arranged overview");
-    await context.clearCookies({ name: "planier-overview" });
+    await context.clearCookies({ name: "faraman-overview" });
   }
   await context.close();
 });

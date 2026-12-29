@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Planier only reads: it changes no service, sends no alert and keeps no history. **This page is public:** do not paste any name, address or domain of a real installation.
+        Faraman only reads: it changes no service, sends no alert and keeps no history. **This page is public:** do not paste any name, address or domain of a real installation.
   - type: textarea
     id: need
     attributes:

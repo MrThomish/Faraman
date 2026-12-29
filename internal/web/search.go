@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 // maxGroup is how many results of one table the search page shows.

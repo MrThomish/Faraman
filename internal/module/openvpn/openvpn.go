@@ -2,7 +2,7 @@
 // periodically (option --status). The three documented formats are handled.
 //
 // The management interface is deliberately not used: it can also disconnect
-// clients, and Planier must never be able to change a service.
+// clients, and Faraman must never be able to change a service.
 package openvpn
 
 import (
@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 const maxFile = 16 << 20

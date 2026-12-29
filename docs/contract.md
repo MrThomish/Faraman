@@ -1,18 +1,18 @@
-# The contract `planier/1`
+# The contract `faraman/1`
 
 An agent answers with the documents of its modules. The reference is `internal/contract/contract.go`, which also checks them.
 
 ```json
-{ "contract": "planier/1", "agent": "vpn", "version": "0.3.0", "documents": [] }
+{ "contract": "faraman/1", "agent": "vpn", "version": "0.4.0", "documents": [] }
 ```
 
-**`version`** is that of the program of the agent. The interface compares it with its own and says when they differ. It changes nothing in the way the documents are read. Agents up to 0.2.0 do not give it, and older interfaces ignore it.
+**`version`** is that of the program of the agent. The interface compares it with its own and says when they differ. It changes nothing in the way the documents are read.
 
 Each module returns one document:
 
 ```json
 {
-  "contract": "planier/1",
+  "contract": "faraman/1",
   "id": "vpn",
   "module": "openvpn",
   "title": { "en": "VPN (OpenVPN)", "fr": "VPN (OpenVPN)" },

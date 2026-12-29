@@ -1,12 +1,12 @@
-// Package modules lists the modules built into Planier. Adding a service means
+// Package modules lists the modules built into Faraman. Adding a service means
 // writing its package and adding one line here.
 package modules
 
 import (
-	"github.com/MrThomish/planier/internal/module"
-	"github.com/MrThomish/planier/internal/module/kea"
-	"github.com/MrThomish/planier/internal/module/openvpn"
-	"github.com/MrThomish/planier/internal/module/proxmox"
+	"github.com/MrThomish/faraman/internal/module"
+	"github.com/MrThomish/faraman/internal/module/kea"
+	"github.com/MrThomish/faraman/internal/module/openvpn"
+	"github.com/MrThomish/faraman/internal/module/proxmox"
 )
 
 // Builtin maps the module type used in the configuration to its factory.

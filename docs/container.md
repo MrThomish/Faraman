@@ -10,17 +10,17 @@ The image contains two files: the program, which is the one of the packages, byt
 
 ## Install
 
-Open the [releases](https://github.com/MrThomish/Planier/releases) in a browser, signed in to GitHub as long as the repository is private. The image exists from version 0.3.0. Download `planier-0.3.0-image-amd64.tar.gz`, `compose.yaml` and `SHA256SUMS`, and copy them to a new folder on the machine, for example `/srv/planier`. The image is not in a public registry: this file replaces the download by Docker.
+Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser, signed in to GitHub as long as the repository is private. The image exists from version 0.4.0. Download `faraman-0.4.0-image-amd64.tar.gz`, `compose.yaml` and `SHA256SUMS`, and copy them to a new folder on the machine, for example `/srv/faraman`. The image is not in a public registry: this file replaces the download by Docker.
 
 Then, as root:
 
 ```sh
-cd /srv/planier
+cd /srv/faraman
 sha256sum --check --ignore-missing SHA256SUMS                      # must answer OK for both files
-docker load -i planier-0.3.0-image-amd64.tar.gz                    # must answer: Loaded image: planier:0.3.0
+docker load -i faraman-0.4.0-image-amd64.tar.gz                    # must answer: Loaded image: faraman:0.4.0
 install -d -m 700 -o 65532 -g 65532 config data authority          # the three folders, for the user of the container
 docker compose run --rm console setup                              # with a screen reader: add -qr=false at the end
-docker compose up -d                                               # starts Planier, now and with the machine
+docker compose up -d                                               # starts Faraman, now and with the machine
 ```
 
 The assistant asks the questions described in the [installation guide](install.md#the-interface-first), except the role of the machine. It ends with what remains to do, with the exact commands for your machines: configure each agent [with the package](install.md#then-each-agent), and put the authority away.
@@ -36,23 +36,23 @@ Some answers differ in a container:
 
 | On the machine | In the container | Content |
 | --- | --- | --- |
-| `config` | `/etc/planier` | Configuration, certificates, and the key of the accounts. The service cannot change it |
-| `data` | `/var/lib/planier` | The accounts, the only thing that the service writes |
+| `config` | `/etc/faraman` | Configuration, certificates, and the key of the accounts. The service cannot change it |
+| `data` | `/var/lib/faraman` | The accounts, the only thing that the service writes |
 | `authority` | `/authority`, for the commands only | The private authority. The service does not see it. Move its content to a safe place, as the assistant says |
 
 The user 65532 owns them. It has no name and no right on the machine: neither Linux nor [systemd](https://systemd.io/UIDS-GIDS/) gives this number to anyone. Save `config` and `data`, each in a different place: the first one holds the key that reads the second.
 
-The container has no capability, a system that cannot be written, and 256 MiB of memory, as the service of the package. The assistant writes the paths of the container in `planier.json`: leave them so.
+The container has no capability, a system that cannot be written, and 256 MiB of memory, as the service of the package. The assistant writes the paths of the container in `faraman.json`: leave them so.
 
 ## Commands
 
-The service `console` of `compose.yaml` runs the commands of the other guides. Replace `planier` with `docker compose run --rm console`, for example:
+The service `console` of `compose.yaml` runs the commands of the other guides. Replace `faraman` with `docker compose run --rm console`, for example:
 
 ```sh
-docker compose run --rm console user init -config /etc/planier/planier.json          # lets the first administrator in again
-docker compose run --rm console serve -config /etc/planier/planier.json -check       # checks the configuration and the agents
+docker compose run --rm console user init -config /etc/faraman/faraman.json          # lets the first administrator in again
+docker compose run --rm console serve -config /etc/faraman/faraman.json -check       # checks the configuration and the agents
 docker compose run --rm console pki agent -dir /authority -name vpn -hosts 192.0.2.20 # certificate of a new agent
-docker compose restart                                                               # after a change of config/planier.json
+docker compose restart                                                               # after a change of config/faraman.json
 docker compose logs                                                                  # the log, with the sign-ins
 ```
 
@@ -61,11 +61,11 @@ docker compose logs                                                             
 **The log is limited by size, not by age.** It names the people who sign in. With the package, systemd deletes it after 180 days. The [log drivers of Docker](https://docs.docker.com/engine/logging/drivers/json-file/) only know sizes: `compose.yaml` keeps 15 MB, which can be weeks or years. It also disappears when the container is created again, for example by an update. Except for private use at home, choose one of these:
 
 - Install the interface with the package.
-- Or send the log to that of the machine: in `compose.yaml`, replace `driver: json-file` with `driver: journald` and remove the three lines of `options`. Then set `MaxRetentionSec=180day` in `/etc/systemd/journald.conf`, **which applies to the whole log of the machine**, and add `"log_days": 180` to the section `privacy` of `config/planier.json`. Read it with `journalctl CONTAINER_NAME=planier-planier-1`.
+- Or send the log to that of the machine: in `compose.yaml`, replace `driver: json-file` with `driver: journald` and remove the three lines of `options`. Then set `MaxRetentionSec=180day` in `/etc/systemd/journald.conf`, **which applies to the whole log of the machine**, and add `"log_days": 180` to the section `privacy` of `config/faraman.json`. Read it with `journalctl CONTAINER_NAME=faraman-faraman-1`.
 
 **The port is open at once.** Docker [goes past the rules of ufw](https://docs.docker.com/engine/network/packet-filtering-firewalls/). To open it on one address of the machine only, write it in `compose.yaml`: `"192.0.2.5:8443:8443"`.
 
-**Without root, everybody seems to come from the same address.** Docker and Podman started by an ordinary user usually hide the address of the visitors ([Docker](https://docs.docker.com/engine/security/rootless/troubleshoot/)); this was also seen with Podman 5.4. Planier makes an address wait after several failed sign-ins: here, someone who fails on purpose makes everyone wait, up to a quarter of an hour. The log and the list of sessions cannot tell people apart either. Prefer Docker or Podman started by root if others use this Planier.
+**Without root, everybody seems to come from the same address.** Docker and Podman started by an ordinary user usually hide the address of the visitors ([Docker](https://docs.docker.com/engine/security/rootless/troubleshoot/)); this was also seen with Podman 5.4. Faraman makes an address wait after several failed sign-ins: here, someone who fails on purpose makes everyone wait, up to a quarter of an hour. The log and the list of sessions cannot tell people apart either. Prefer Docker or Podman started by root if others use this Faraman.
 
 ## With Podman
 
@@ -73,29 +73,29 @@ The same file and the same steps, with these changes:
 
 - `podman load`, and `podman compose`, which needs the package `podman-compose`. Name the profile in the commands: `podman compose --profile console run --rm console setup`.
 - Without root, create the folders with `mkdir config data authority`, then give them to the user of the container with `podman unshare chown 65532:65532 config data authority`.
-- `podman compose up -d` starts Planier now, but Podman does not start it with the machine by itself: see [`podman-systemd.unit`](https://docs.podman.io/en/stable/markdown/podman-systemd.unit.5.html).
+- `podman compose up -d` starts Faraman now, but Podman does not start it with the machine by itself: see [`podman-systemd.unit`](https://docs.podman.io/en/stable/markdown/podman-systemd.unit.5.html).
 
 ## Update and go back
 
 Read the [changelog](../CHANGELOG.md) first. Download the image of the new version and `SHA256SUMS`, check and load it as above, then write its number in both `image:` lines of `compose.yaml` and start:
 
 ```sh
-docker load -i planier-0.3.1-image-amd64.tar.gz
-sed -i 's/planier:0.3.0/planier:0.3.1/' compose.yaml
+docker load -i faraman-0.4.1-image-amd64.tar.gz
+sed -i 's/faraman:0.4.0/faraman:0.4.1/' compose.yaml
 docker compose up -d
-docker compose run --rm console version               # must answer: planier 0.3.1
+docker compose run --rm console version               # must answer: faraman 0.4.1
 ```
 
 Everyone is signed out. If the changelog says that `compose.yaml` changed, take the new one and write your port in it again.
 
-To go back, write the previous number and run `docker compose up -d` again. Its image is still there, until you delete it with `docker image rm planier:0.3.0`.
+To go back, write the previous number and run `docker compose up -d` again. Its image is still there, until you delete it with `docker image rm faraman:0.4.0`.
 
 ## Remove
 
 ```sh
-docker compose down                       # stops Planier and deletes its log
-docker image rm planier:0.3.0
-rm -r /srv/planier                        # configuration, accounts and certificates: cannot be undone
+docker compose down                       # stops Faraman and deletes its log
+docker image rm faraman:0.4.0
+rm -r /srv/faraman                        # configuration, accounts and certificates: cannot be undone
 ```
 
 If the folder `authority` still holds `ca.key`, move it elsewhere first: the agents still need it to renew their certificates.

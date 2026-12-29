@@ -1,13 +1,13 @@
 [Unit]
-Description=Planier agent
-Documentation=https://github.com/MrThomish/planier
+Description=Faraman agent
+Documentation=https://github.com/MrThomish/faraman
 Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=planier
-Group=planier
-ExecStart=/usr/local/bin/planier agent -config /etc/planier/agent.json
+User=faraman
+Group=faraman
+ExecStart=/usr/local/bin/faraman agent -config /etc/faraman/agent.json
 Restart=on-failure
 RestartSec=5
 MemoryMax=128M

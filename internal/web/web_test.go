@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/auth"
-	"github.com/MrThomish/planier/internal/collector"
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/demo"
+	"github.com/MrThomish/faraman/internal/auth"
+	"github.com/MrThomish/faraman/internal/collector"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/demo"
 )
 
 // site is the interface in front of the made-up services of the demonstration.
@@ -37,13 +37,13 @@ func open(t *testing.T) *site {
 		t.Fatal(err)
 	}
 	d.Collector.ReadAll(ctx)
-	planier := &Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: 10 * time.Second,
+	faraman := &Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: 10 * time.Second,
 		Version: "test", Insecure: true, Demo: d, Mail: d}
-	h, err := planier.Handler()
+	h, err := faraman.Handler()
 	if err != nil {
 		t.Fatal(err)
 	}
-	planier.Start(ctx)
+	faraman.Start(ctx)
 	s := httptest.NewServer(h)
 	t.Cleanup(func() { s.Close(); cancel(); d.Close() })
 	jar, _ := cookiejar.New(nil)
@@ -155,11 +155,11 @@ func TestAcceptance(t *testing.T) {
 	s.has(situation("vpn", "unknown"), "Non pris en charge")
 	s.has(situation("pve", "refused"), "refuse le jeton")
 	s.has(s.get("/s/pve/pve/guests"), "wiki", "Données anciennes")
-	s.has(situation("pve", "writer"), "Planier refuse de l’utiliser")
+	s.has(situation("pve", "writer"), "Faraman refuse de l’utiliser")
 	s.has(situation("pve", "stopped"), "pvestatd", "Incomplet")
 	s.has(situation("pve", "down"), "pveproxy")
-	s.has(situation("pve", "unknown"), "Planier connaît la version 9")
-	if body := situation("pve", "ok"); strings.Contains(body, "Planier connaît") {
+	s.has(situation("pve", "unknown"), "Faraman connaît la version 9")
+	if body := situation("pve", "ok"); strings.Contains(body, "Faraman connaît") {
 		t.Error("the failure of Proxmox VE stays after the repair")
 	}
 	if body := situation("vpn", "ok"); strings.Contains(body, "Non pris en charge") {
@@ -174,11 +174,11 @@ func TestVersionOfTheAgents(t *testing.T) {
 		return body
 	}
 	// Two agents, and Proxmox VE which has none.
-	if n := strings.Count(s.get("/"), "Agent Planier, version test"); n != 2 {
+	if n := strings.Count(s.get("/"), "Agent Faraman, version test"); n != 2 {
 		t.Errorf("%d agents give the version of the interface", n)
 	}
 	for name, text := range map[string]string{
-		"other-agent": "L’agent est en version 0.0.1 de Planier, et l’interface en version test.",
+		"other-agent": "L’agent est en version 0.0.1 de Faraman, et l’interface en version test.",
 		"old-agent":   "L’agent ne donne pas sa version, car il est plus ancien que l’interface, qui est en version test.",
 	} {
 		body := situation(name)
@@ -188,7 +188,7 @@ func TestVersionOfTheAgents(t *testing.T) {
 		}
 	}
 	// Nobody knows what an agent that does not answer has become.
-	if n := strings.Count(situation("down"), "gent Planier, version"); n != 1 {
+	if n := strings.Count(situation("down"), "gent Faraman, version"); n != 1 {
 		t.Errorf("%d versions while an agent is cut off", n)
 	}
 }
@@ -213,7 +213,7 @@ func TestMenuFoldsTheServices(t *testing.T) {
 	}
 	// What the reader unfolded stays so. Unknown names are ignored.
 	base, _ := url.Parse(s.url)
-	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "planier-menu", Value: "pve.gone.<b>..dhcp"}})
+	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "faraman-menu", Value: "pve.gone.<b>..dhcp"}})
 	if got := unfolded("/"); got != "dhcp pve" {
 		t.Errorf("unfolded by the reader: %s", got)
 	}
@@ -295,7 +295,7 @@ func TestNumbersInTextsSortAsNumbers(t *testing.T) {
 func TestCSV(t *testing.T) {
 	s := open(t).signIn()
 	resp, body := s.send("GET", "/s/dhcp/dhcp/leases/csv?q=alice", nil)
-	if !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment; filename=\"planier-dhcp-dhcp-leases-") {
+	if !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment; filename=\"faraman-dhcp-dhcp-leases-") {
 		t.Error(resp.Header.Get("Content-Disposition"))
 	}
 	lines := strings.Split(strings.TrimSpace(body), "\r\n")

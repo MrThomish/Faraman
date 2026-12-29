@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/agent"
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
-	"github.com/MrThomish/planier/internal/pki"
+	"github.com/MrThomish/faraman/internal/agent"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
+	"github.com/MrThomish/faraman/internal/pki"
 )
 
 type fake struct{ read func() contract.Document }
@@ -53,7 +53,7 @@ func newLab(t *testing.T) *lab {
 		t.Fatal(err)
 	}
 	pool, _ := pki.Pool(ca.Cert)
-	p, err := pki.NewClient(ca, "planier-interface", time.Now())
+	p, err := pki.NewClient(ca, "faraman-interface", time.Now())
 	return &lab{ca, pki.ClientTLS(pool, pair(t, p, err))}
 }
 
@@ -69,7 +69,7 @@ func (l *lab) serveOn(t *testing.T, address string, h http.Handler) string {
 	s := httptest.NewUnstartedServer(h)
 	_ = s.Listener.Close()
 	s.Listener = listen(t, address)
-	s.TLS = pki.AgentTLS(pool, pair(t, p, err), "planier-interface")
+	s.TLS = pki.AgentTLS(pool, pair(t, p, err), "faraman-interface")
 	s.StartTLS()
 	t.Cleanup(s.Close)
 	return s.URL
@@ -229,7 +229,7 @@ func TestOnlyTheInterfaceCanReadAnAgent(t *testing.T) {
 	url := l.serve(t, agent.Handler("a", "test", []*module.Runner{runner("m", fake{good})}))
 	pool, _ := pki.Pool(l.ca.Cert)
 
-	server, err := pki.NewServer(l.ca, "agent", []string{"planier-interface"}, time.Now())
+	server, err := pki.NewServer(l.ca, "agent", []string{"faraman-interface"}, time.Now())
 	other, err2 := pki.NewClient(l.ca, "someone", time.Now())
 	stranger := newLab(t)
 	strangerPair := stranger.client.Clone()
@@ -277,7 +277,7 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 	}{
 		"right":            {envelope(func(*contract.Envelope) {}), ReasonNone},
 		"not JSON":         {"<html>", ReasonInvalid},
-		"newer contract":   {`{"contract":"planier/2","documents":"other"}`, ReasonContract},
+		"newer contract":   {`{"contract":"faraman/2","documents":"other"}`, ReasonContract},
 		"invalid document": {envelope(func(e *contract.Envelope) { e.Documents[0].Title = nil }), ReasonInvalid},
 		"duplicate":        {envelope(func(e *contract.Envelope) { e.Documents = append(e.Documents, e.Documents[0]) }), ReasonInvalid},
 		"path in an id":    {envelope(func(e *contract.Envelope) { e.Documents[0].ID = "../x" }), ReasonInvalid},
@@ -298,7 +298,7 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 func TestVersionOfTheAgent(t *testing.T) {
 	l := newLab(t)
 	runners := []*module.Runner{runner("m", fake{good})}
-	for _, version := range []string{"0.3.0", "0.4.0-rc.1+dev", "dev-0a1b2c3", "dev", ""} { // agents up to 0.2.0 give none
+	for _, version := range []string{"0.3.0", "0.4.0-rc.1+dev", "dev-0a1b2c3", "dev", ""} {
 		if s := one(t, l.client, l.serve(t, agent.Handler("a", version, runners))); s.Failure != ReasonNone || s.Version != version {
 			t.Errorf("%q becomes %q, failure %q", version, s.Version, s.Failure)
 		}

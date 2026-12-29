@@ -12,8 +12,8 @@
 #   scripts/systemd-test.sh update NEW OLD     to another package, and back
 #   scripts/systemd-test.sh remove             removes a package, then the rest
 set -eu
-work=/root/planier-test
-if [ "${TEST_MACHINE-}" != yes ] || { [ "$1" = install ] && [ -e /etc/planier ]; }; then
+work=/root/faraman-test
+if [ "${TEST_MACHINE-}" != yes ] || { [ "$1" = install ] && [ -e /etc/faraman ]; }; then
   echo "this installs services and replaces the configuration of Kea: only for a new machine made for tests" >&2
   exit 1
 fi
@@ -30,7 +30,7 @@ esac
 show() {
   code=$?
   if [ $code != 0 ]; then
-    journalctl --no-pager --namespace='+planier' -n 40 -u planier -u planier-agent -u $kea -u openvpn-server@server
+    journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server
     if command -v ausearch > /dev/null; then ausearch -m avc -ts boot | tail -n 20; fi
   fi
   exit $code
@@ -72,7 +72,7 @@ lease() {
 
 vpn() {
   (cd /etc/openvpn/client && ip netns exec device openvpn --daemon --writepid /run/vpn-client.pid --client --dev tun --proto udp4 \
-    --remote 192.0.2.1 1194 --nobind --ca ca.crt --cert planier-interface.crt --key planier-interface.key)
+    --remote 192.0.2.1 1194 --nobind --ca ca.crt --cert faraman-interface.crt --key faraman-interface.key)
 }
 
 # Installs a package, updates to it, or goes back to it, as in the guide.
@@ -90,24 +90,24 @@ add_older() {
 }
 
 package_version() {
-  if command -v dpkg-query > /dev/null; then dpkg-query -W -f '${Version}' planier; else rpm -q --qf '%{VERSION}' planier; fi
+  if command -v dpkg-query > /dev/null; then dpkg-query -W -f '${Version}' faraman; else rpm -q --qf '%{VERSION}' faraman; fi
 }
 
 # What a package creates. It must not start anything before the configuration.
 packaged() {
-  [ "$(realpath "$(command -v planier)")" = /usr/bin/planier ] # Fedora also finds it in /usr/sbin
-  [ "$(stat -c '%U %G %a' /etc/planier /var/lib/planier | tr '\n' ' ')" = "root planier 750 planier planier 700 " ]
-  [ -f /etc/systemd/journald@planier.conf ]
+  [ "$(realpath "$(command -v faraman)")" = /usr/bin/faraman ] # Fedora also finds it in /usr/sbin
+  [ "$(stat -c '%U %G %a' /etc/faraman /var/lib/faraman | tr '\n' ' ')" = "root faraman 750 faraman faraman 700 " ]
+  [ -f /etc/systemd/journald@faraman.conf ]
 }
 
-started() { systemctl show -p MainPID --value planier planier-agent | grep . | tr '\n' ' '; }
+started() { systemctl show -p MainPID --value faraman faraman-agent | grep . | tr '\n' ' '; }
 
 # The answer of the agent must hold the lease and the session. OpenVPN writes
 # its sessions once a minute.
 check() {
   for _ in $(seq 45); do
-    if curl -sS --cacert /etc/planier/ca.crt --cert /etc/planier/planier-interface.crt --key /etc/planier/planier-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
-      grep -q '"192\.0\.2\.100"' answer.json && grep -q '"planier-interface"' answer.json; then
+    if curl -sS --cacert /etc/faraman/ca.crt --cert /etc/faraman/faraman-interface.crt --key /etc/faraman/faraman-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
+      grep -q '"192\.0\.2\.100"' answer.json && grep -q '"faraman-interface"' answer.json; then
       echo "the agent shows the lease and the session"
       return
     fi
@@ -119,10 +119,11 @@ check() {
 }
 
 services() {
-  systemctl is-active planier-agent planier
-  if command -v getenforce > /dev/null; then echo "SELinux: $(getenforce), $(ps -o label= -C planier | sort -u)"; fi
-  runuser -u planier -- planier serve -config /etc/planier/planier.json -check
-  [ "$(curl -sS --cacert /etc/planier/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
+  systemctl is-active faraman-agent faraman
+  if command -v getenforce > /dev/null; then echo "SELinux: $(getenforce), $(ps -o label= -C faraman | sort -u)"; fi
+  runuser -u faraman -- faraman serve -config /etc/faraman/faraman.json -check
+  # Active means started: the interface answers a moment later.
+  [ "$(curl -sS --retry 10 --retry-connrefused --retry-delay 1 --cacert /etc/faraman/ca.crt -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200 ]
 }
 
 password="correct horse battery"
@@ -131,17 +132,17 @@ account() { python3 "$src/scripts/account.py" "$@"; }
 # expect CODE ARGUMENT... checks the status of a page.
 expect() {
   want=$1; shift
-  got=$(curl -sS --cacert /etc/planier/ca.crt -b cookies -c cookies -o answer.html -w '%{http_code}' "$@")
+  got=$(curl -sS --cacert /etc/faraman/ca.crt -b cookies -c cookies -o answer.html -w '%{http_code}' "$@")
   [ "$got" = "$want" ] || { echo "$got instead of $want: $*"; cat answer.html; exit 1; }
 }
 
 sign_in() {
   expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" https://localhost:8443/login
-  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn\)".*/\1/p' /etc/planier/agent.json)/dhcp/leases"
+  leases="https://localhost:8443/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
   # An update restarts the interface and the agent. When the agent comes second,
   # the interface soon asks it again.
   for _ in $(seq 5); do
-    [ "$(curl -sS --cacert /etc/planier/ca.crt -b cookies -o /dev/null -w '%{http_code}' "$leases")" = 404 ] || break
+    [ "$(curl -sS --cacert /etc/faraman/ca.crt -b cookies -o /dev/null -w '%{http_code}' "$leases")" = 404 ] || break
     sleep 2
   done
   expect 200 "$leases"
@@ -154,28 +155,28 @@ accounts() {
   expect 200 -d name=claire -d role=user -d email=claire@example.org --data-urlencode "current-password=$password" \
     -d "current-code=$(account code "$(cat admin.key)" 30)" https://localhost:8443/admin/new-user
   grep -q 'https://localhost:8443/access?key=' answer.html
-  [ "$(stat -c '%U %a' /var/lib/planier/users.json)" = "planier 600" ]
-  if grep -q claire@ /var/lib/planier/users.json; then echo "the address is in clear"; exit 1; fi
-  if runuser -u planier -- test -w /etc/planier/users.key; then echo "the service can change its key"; exit 1; fi
+  [ "$(stat -c '%U %a' /var/lib/faraman/users.json)" = "faraman 600" ]
+  if grep -q claire@ /var/lib/faraman/users.json; then echo "the address is in clear"; exit 1; fi
+  if runuser -u faraman -- test -w /etc/faraman/users.key; then echo "the service can change its key"; exit 1; fi
 }
 
 accounts_kept() {
-  planier user list -config /etc/planier/planier.json | tee accounts.txt
+  faraman user list -config /etc/faraman/faraman.json | tee accounts.txt
   grep -q '^claire ' accounts.txt
   # Sign-ins are in the log of the interface, not in that of the machine.
-  journalctl --sync --namespace=planier
-  journalctl --no-pager --namespace=planier | grep 'signed in' | grep -q 'user=admin'
-  if journalctl --no-pager -u planier | grep -q 'user=admin'; then echo "the log of the machine names people"; exit 1; fi
+  journalctl --sync --namespace=faraman
+  journalctl --no-pager --namespace=faraman | grep 'signed in' | grep -q 'user=admin'
+  if journalctl --no-pager -u faraman | grep -q 'user=admin'; then echo "the log of the machine names people"; exit 1; fi
 }
 
-# One machine does everything: a real Kea, a real OpenVPN server and Planier.
+# One machine does everything: a real Kea, a real OpenVPN server and Faraman.
 services_to_read() {
   echo "== certificates"
-  planier pki init -dir pki
-  planier pki interface -dir pki
-  planier pki web -dir pki -name web -hosts localhost
-  planier pki agent -dir pki -name both -hosts 127.0.0.1
-  planier pki agent -dir pki -name openvpn -hosts 192.0.2.1
+  faraman pki init -dir pki
+  faraman pki interface -dir pki
+  faraman pki web -dir pki -name web -hosts localhost
+  faraman pki agent -dir pki -name both -hosts 127.0.0.1
+  faraman pki agent -dir pki -name openvpn -hosts 192.0.2.1
 
   echo "== Kea and OpenVPN"
   cat > /etc/kea/kea-dhcp4.conf <<'END'
@@ -188,7 +189,7 @@ END
   systemctl enable $kea
   systemctl restart $kea
   install -m 600 pki/ca.crt pki/openvpn.crt pki/openvpn.key /etc/openvpn/server/
-  install -m 600 pki/ca.crt pki/planier-interface.crt pki/planier-interface.key /etc/openvpn/client/
+  install -m 600 pki/ca.crt pki/faraman-interface.crt pki/faraman-interface.key /etc/openvpn/client/
   cat > /etc/openvpn/server/server.conf <<'END'
 port 1194
 proto udp4
@@ -208,65 +209,65 @@ END
 # from the agent.
 vpn_restarted() {
   systemctl restart openvpn-server@server
-  [ "$(stat -c '%U %G %a' /run/openvpn-server/status-server.log)" = "root planier 640" ]
-  runuser -u planier -- cat /run/openvpn-server/status-server.log > /dev/null
+  [ "$(stat -c '%U %G %a' /run/openvpn-server/status-server.log)" = "root faraman 640" ]
+  runuser -u faraman -- cat /run/openvpn-server/status-server.log > /dev/null
 }
 
 # The configuration written by hand, as in the guide.
 by_hand() {
-  echo "== Planier, configured by hand"
-  useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
-  install -d -m 750 -o root -g planier /etc/planier
-  install -d -m 700 -o planier -g planier /var/lib/planier
+  echo "== Faraman, configured by hand"
+  useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin faraman
+  install -d -m 750 -o root -g faraman /etc/faraman
+  install -d -m 700 -o faraman -g faraman /var/lib/faraman
   cp "$src"/packaging/*.service /etc/systemd/system/
-  cp "$src/packaging/journald@planier.conf" /etc/systemd/
-  cp pki/ca.crt pki/both.* pki/planier-interface.* pki/web.* /etc/planier/
-  cat > /etc/planier/agent.json <<'END'
+  cp "$src/packaging/journald@faraman.conf" /etc/systemd/
+  cp pki/ca.crt pki/both.* pki/faraman-interface.* pki/web.* /etc/faraman/
+  cat > /etc/faraman/agent.json <<'END'
 {
   "name": "both", "listen": "127.0.0.1:9443",
-  "tls": { "ca": "/etc/planier/ca.crt", "cert": "/etc/planier/both.crt", "key": "/etc/planier/both.key" },
+  "tls": { "ca": "/etc/faraman/ca.crt", "cert": "/etc/faraman/both.crt", "key": "/etc/faraman/both.key" },
   "modules": [
     { "id": "dhcp", "type": "kea-dhcp4", "settings": {} },
     { "id": "vpn", "type": "openvpn", "settings": { "status_file": "/run/openvpn-server/status-server.log" } }
   ]
 }
 END
-  cat > /etc/planier/planier.json <<'END'
+  cat > /etc/faraman/faraman.json <<'END'
 {
-  "listen": "127.0.0.1:8443", "cert": "/etc/planier/web.crt", "key": "/etc/planier/web.key",
-  "users_file": "/var/lib/planier/users.json", "users_key": "/etc/planier/users.key",
-  "agent_tls": { "ca": "/etc/planier/ca.crt", "cert": "/etc/planier/planier-interface.crt", "key": "/etc/planier/planier-interface.key" },
+  "listen": "127.0.0.1:8443", "cert": "/etc/faraman/web.crt", "key": "/etc/faraman/web.key",
+  "users_file": "/var/lib/faraman/users.json", "users_key": "/etc/faraman/users.key",
+  "agent_tls": { "ca": "/etc/faraman/ca.crt", "cert": "/etc/faraman/faraman-interface.crt", "key": "/etc/faraman/faraman-interface.key" },
   "sources": [ { "id": "both", "name": "Both", "url": "https://127.0.0.1:9443" } ]
 }
 END
-  chown root:planier /etc/planier/*
-  chmod 640 /etc/planier/*
-  account create "$password" planier user init -config /etc/planier/planier.json > admin.key
-  cat > /etc/tmpfiles.d/10-planier-openvpn.conf <<'END'
-d /run/openvpn-server 0710 root planier -
-f /run/openvpn-server/status-server.log 0640 root planier -
+  chown root:faraman /etc/faraman/*
+  chmod 640 /etc/faraman/*
+  account create "$password" faraman user init -config /etc/faraman/faraman.json > admin.key
+  cat > /etc/tmpfiles.d/10-faraman-openvpn.conf <<'END'
+d /run/openvpn-server 0710 root faraman -
+f /run/openvpn-server/status-server.log 0640 root faraman -
 END
-  systemd-tmpfiles --create /etc/tmpfiles.d/10-planier-openvpn.conf
-  mkdir /etc/systemd/system/planier-agent.service.d
-  printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/planier-agent.service.d/override.conf
+  systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf
+  mkdir /etc/systemd/system/faraman-agent.service.d
+  printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf
   systemctl daemon-reload
-  systemctl enable --now planier-agent planier
+  systemctl enable --now faraman-agent faraman
 }
 
 # The same machine, configured by the assistant.
 assistant() {
-  echo "== Planier, configured by the assistant"
+  echo "== Faraman, configured by the assistant"
   packaged
-  [ "$(systemctl is-enabled planier planier-agent | sort -u)" = disabled ]
+  [ "$(systemctl is-enabled faraman faraman-agent | sort -u)" = disabled ]
   [ "$(started)" = "0 0 " ]
   # Role, address, port, time zone, then one machine with both services, no option.
-  account answer "1|localhost||Europe/Paris|1,2|127.0.0.1|||||||$password|$password" "y" planier setup > admin.key
-  file=/root/planier-authority/dhcp-vpn.planier
-  [ "$(stat -c %a /root/planier-authority $file | tr '\n' ' ')" = "700 600 " ]
+  account answer "1|localhost||Europe/Paris|1,2|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
+  file=/root/faraman-authority/dhcp-vpn.faraman
+  [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, start, deletion of the file.
-  yes "" | planier setup $file
+  yes "" | faraman setup $file
   [ ! -e $file ]
-  if planier setup < /dev/null 2> again.log; then echo "the assistant accepts to start again"; exit 1; fi
+  if faraman setup < /dev/null 2> again.log; then echo "the assistant accepts to start again"; exit 1; fi
 }
 
 case "$1" in
@@ -278,7 +279,7 @@ case "$1" in
     packages > packages.log 2>&1 || { tail -n 20 packages.log; exit 1; }
     case "$file" in
       *.deb | *.rpm) configure=assistant; add "$file" ;;
-      *) configure=by_hand; install -m 755 "$file" /usr/local/bin/planier ;;
+      *) configure=by_hand; install -m 755 "$file" /usr/local/bin/faraman ;;
     esac
     echo "$PRETTY_NAME, Kea $(kea-dhcp4 -v), $(openvpn --version | head -n 1 | cut -d ' ' -f 1-2)"
     network
@@ -296,7 +297,7 @@ case "$1" in
     systemd-tmpfiles --create --boot --prefix=/run/openvpn-server
     [ ! -s /run/openvpn-server/status-server.log ]
     systemctl start openvpn-server@server
-    systemctl restart planier-agent # it keeps its last answer for a moment
+    systemctl restart faraman-agent # it keeps its last answer for a moment
     sleep 2
     ;;
   restarted)
@@ -312,26 +313,26 @@ case "$1" in
     add "$file"
     grep 'installed by hand is still the one in use' add.log
     [ "$(started)" = "$before" ]
-    install -d -m 700 /root/planier-manual
-    mv /usr/local/bin/planier /etc/systemd/system/planier*.service /root/planier-manual/
+    install -d -m 700 /root/faraman-manual
+    mv /usr/local/bin/faraman /etc/systemd/system/faraman*.service /root/faraman-manual/
     hash -r
     systemctl daemon-reload
-    systemctl reenable planier-agent planier
-    systemctl restart planier-agent planier
+    systemctl reenable faraman-agent faraman
+    systemctl restart faraman-agent faraman
     packaged
     ;;
   update)
     new=$(realpath "$2") old=$(realpath "$3")
     cd $work
     echo "== a setting of the administrator, then an update and the way back"
-    sed -i 's/^MaxRetentionSec=.*/MaxRetentionSec=90day/' /etc/systemd/journald@planier.conf
+    sed -i 's/^MaxRetentionSec=.*/MaxRetentionSec=90day/' /etc/systemd/journald@faraman.conf
     first=$(package_version)
     for file in "$new" "$old"; do
       before=$(started)
       if [ "$file" = "$old" ]; then add_older "$file"; else add "$file"; fi
       echo "$(package_version), $before-> $(started)"
       packaged
-      grep -q '^MaxRetentionSec=90day' /etc/systemd/journald@planier.conf
+      grep -q '^MaxRetentionSec=90day' /etc/systemd/journald@faraman.conf
       for pid in $before; do
         case " $(started)" in *" $pid "*) echo "a service was not restarted"; exit 1 ;; esac
       done
@@ -342,22 +343,22 @@ case "$1" in
   remove)
     cd $work
     echo "== removal"
-    if command -v apt-get > /dev/null; then apt-get remove -qy planier; else dnf -y remove planier; fi > remove.log 2>&1
-    [ ! -e /usr/bin/planier ]
-    [ "$(systemctl is-active planier planier-agent | sort -u)" = inactive ]
-    if ls /etc/systemd/system/multi-user.target.wants | grep planier; then echo "a service is still enabled"; exit 1; fi
-    ls /etc/planier/planier.json /etc/planier/users.key /var/lib/planier/users.json
+    if command -v apt-get > /dev/null; then apt-get remove -qy faraman; else dnf -y remove faraman; fi > remove.log 2>&1
+    [ ! -e /usr/bin/faraman ]
+    [ "$(systemctl is-active faraman faraman-agent | sort -u)" = inactive ]
+    if ls /etc/systemd/system/multi-user.target.wants | grep faraman; then echo "a service is still enabled"; exit 1; fi
+    ls /etc/faraman/faraman.json /etc/faraman/users.key /var/lib/faraman/users.json
     if command -v apt-get > /dev/null; then
-      apt-get purge -qy planier > purge.log 2>&1
+      apt-get purge -qy faraman > purge.log 2>&1
       grep 'still holds your configuration' purge.log
-      [ -f /etc/planier/ca.crt ]
-      [ ! -e /etc/planier/users.key ]
-      [ ! -e /var/lib/planier ]
-      [ ! -e /etc/systemd/journald@planier.conf ]
-      if ls /var/log/journal | grep '\.planier$'; then echo "the log of sign-ins is still there"; exit 1; fi
+      [ -f /etc/faraman/ca.crt ]
+      [ ! -e /etc/faraman/users.key ]
+      [ ! -e /var/lib/faraman ]
+      [ ! -e /etc/systemd/journald@faraman.conf ]
+      if ls /var/log/journal | grep '\.faraman$'; then echo "the log of sign-ins is still there"; exit 1; fi
     fi
-    rm -rf /etc/planier /etc/systemd/system/planier*.d /var/lib/planier /var/log/journal/*.planier
-    userdel planier
+    rm -rf /etc/faraman /etc/systemd/system/faraman*.d /var/lib/faraman /var/log/journal/*.faraman
+    userdel faraman
     echo "all good"
     exit
     ;;

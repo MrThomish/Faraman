@@ -18,17 +18,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MrThomish/planier/internal/agent"
-	"github.com/MrThomish/planier/internal/auth"
-	"github.com/MrThomish/planier/internal/collector"
-	"github.com/MrThomish/planier/internal/config"
-	"github.com/MrThomish/planier/internal/pki"
+	"github.com/MrThomish/faraman/internal/agent"
+	"github.com/MrThomish/faraman/internal/auth"
+	"github.com/MrThomish/faraman/internal/collector"
+	"github.com/MrThomish/faraman/internal/config"
+	"github.com/MrThomish/faraman/internal/pki"
 )
 
 const (
 	user     = "demo"
 	guest    = "guest"
-	password = "planier-demo"
+	password = "faraman-demo"
 )
 
 // Situations that can be simulated.
@@ -70,7 +70,7 @@ type source struct {
 // Start creates the files, the certificates, the account and the agents, which
 // say that they run this version.
 func Start(ctx context.Context, version string, leases int) (*Demo, error) {
-	dir, err := os.MkdirTemp("", "planier-demo-")
+	dir, err := os.MkdirTemp("", "faraman-demo-")
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		if err != nil {
 			return err
 		}
-		s := &source{id: id, all: all, situation: ok, address: "127.0.0.1:0", tls: pki.AgentTLS(pool, cert, "planier-interface")}
+		s := &source{id: id, all: all, situation: ok, address: "127.0.0.1:0", tls: pki.AgentTLS(pool, cert, "faraman-interface")}
 		s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			said := version
 			switch _, now := d.Situations(id); now {
@@ -153,7 +153,7 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		return err
 	}
 
-	pair, err := pki.NewClient(ca, "planier-interface", now)
+	pair, err := pki.NewClient(ca, "faraman-interface", now)
 	if err != nil {
 		return err
 	}
@@ -457,7 +457,7 @@ func (w *world) status(written, now time.Time) string {
 
 func (w *world) config() string {
 	return `{
-  // Made-up network of the Planier demonstration.
+  // Made-up network of the Faraman demonstration.
   "Dhcp4": {
     "lease-database": { "type": "memfile", "name": "kea-leases4.csv" },
     "valid-lifetime": 86400,

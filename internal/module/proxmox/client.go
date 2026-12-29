@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
-	"github.com/MrThomish/planier/internal/pki"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
+	"github.com/MrThomish/faraman/internal/pki"
 )
 
 const maxAnswer = 32 << 20
@@ -47,8 +47,8 @@ func unsupported(en, fr string) *problem {
 }
 
 var errAnswer = unsupported(
-	"Proxmox VE sent an answer that Planier does not recognise.",
-	"Proxmox VE a envoyé une réponse que Planier ne reconnaît pas.")
+	"Proxmox VE sent an answer that Faraman does not recognise.",
+	"Proxmox VE a envoyé une réponse que Faraman ne reconnaît pas.")
 
 // client sends GET requests to the API, and nothing else.
 type client struct {

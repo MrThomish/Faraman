@@ -8,7 +8,7 @@ set -eu
 umask 022
 file=$(realpath "$1")
 compose=$(realpath "$2")
-planier=$(realpath "$3")
+faraman=$(realpath "$3")
 engine=${4:-docker}
 src=$(realpath "$(dirname "$0")")
 dir=$(mktemp -d)
@@ -31,10 +31,10 @@ echo "== image"
 $engine load -i "$file"
 image=$(sed -n 's/^ *image: //p' compose.yaml | head -n 1)
 [ "$($engine image inspect -f '{{.Config.User}}' "$image")" = 65532:65532 ]
-$engine create --name planier-content "$image" > /dev/null
-$engine export planier-content > content.tar
-$engine rm planier-content > /dev/null
-tar -xOf content.tar usr/bin/planier | cmp - "$planier" || fail "the image holds another program"
+$engine create --name faraman-content "$image" > /dev/null
+$engine export faraman-content > content.tar
+$engine rm faraman-content > /dev/null
+tar -xOf content.tar usr/bin/faraman | cmp - "$faraman" || fail "the image holds another program"
 [ "$(tar -xOf content.tar etc/ssl/certs/ca-certificates.crt | grep -c BEGIN)" -gt 50 ]
 rm content.tar
 
@@ -53,12 +53,12 @@ find config data authority -type f -printf '%m %U:%G %p\n' | sort -k 3
 [ -z "$(find config data authority ! -user 65532)" ]
 [ -z "$(find config data authority -type f -perm /007)" ]
 if console setup < /dev/null 2> refused.log; then fail "the assistant starts again"; fi
-grep -q 'already has config/planier.json' refused.log
+grep -q 'already has config/faraman.json' refused.log
 
 echo "== agent, on the machine"
 python3 - "$src" <<'END'
 import json, time
-i = json.load(open("authority/dhcp.planier"))
+i = json.load(open("authority/dhcp.faraman"))
 for name in ("ca", "cert", "key"):
     open("agent-%s.pem" % name, "w").write(i[name])
 open("leases.csv", "w").write("address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,fqdn_rev,hostname,state,user_context,pool_id\n"
@@ -67,10 +67,10 @@ json.dump({"Dhcp4": {"subnet4": [{"id": 1, "subnet": "198.18.0.0/15", "pools": [
 json.dump({"name": i["name"], "listen": ":%d" % i["port"], "tls": {"ca": "agent-ca.pem", "cert": "agent-cert.pem", "key": "agent-key.pem"},
     "modules": [{"id": "dhcp", "type": "kea-dhcp4", "settings": {"config_file": "kea.conf", "lease_file": "leases.csv"}}]}, open("agent.json", "w"))
 END
-"$planier" agent -config agent.json > agent.log 2>&1 & pids=$!
+"$faraman" agent -config agent.json > agent.log 2>&1 & pids=$!
 for _ in $(seq 20); do if grep -q "agent started" agent.log; then break; fi; sleep 0.2; done
 grep -q "agent started" agent.log || { cat agent.log; exit 1; }
-console serve -config /etc/planier/planier.json -check | tee check.log
+console serve -config /etc/faraman/faraman.json -check | tee check.log
 grep -q '^dhcp: ok' check.log
 
 page() { curl -sS --noproxy '*' --cacert config/ca.crt --resolve "localhost:8443:127.0.0.1" -b cookies -c cookies "$@"; }
@@ -93,8 +93,8 @@ pid=$($engine inspect -f '{{.State.Pid}}' "$($engine compose ps -q 2> ps.log | h
 grep -E '^(Uid|CapEff|NoNewPrivs|VmRSS)' "/proc/$pid/status"
 [ "$(awk '/^(CapEff|NoNewPrivs)/ {printf "%s ", $2}' "/proc/$pid/status")" = "0000000000000000 1 " ]
 # Only the folder of the accounts can be written, and the authority is absent.
-awk '$5 == "/" || $5 ~ "^/(etc|var/lib)/planier$" {print $5, substr($6, 1, 2)}' "/proc/$pid/mountinfo" | sort > mounts
-printf '%s\n' "/ ro" "/etc/planier ro" "/var/lib/planier rw" | cmp - mounts || { cat mounts; fail "wrong rights on the folders"; }
+awk '$5 == "/" || $5 ~ "^/(etc|var/lib)/faraman$" {print $5, substr($6, 1, 2)}' "/proc/$pid/mountinfo" | sort > mounts
+printf '%s\n' "/ ro" "/etc/faraman ro" "/var/lib/faraman rw" | cmp - mounts || { cat mounts; fail "wrong rights on the folders"; }
 if grep -q authority "/proc/$pid/mountinfo"; then fail "the service sees the authority"; fi
 before=$(sha256sum data/users.json)
 [ "$(page -o answer.html -w '%{http_code}' -d name=claire -d role=user --data-urlencode "current-password=$password" \
@@ -103,15 +103,15 @@ before=$(sha256sum data/users.json)
 $engine compose logs 2>&1 | grep -E 'signed in|accounts changed'
 
 echo "== update and return"
-$engine tag "$image" planier:later
-sed -i.before "s|image: .*|image: planier:later|" compose.yaml
+$engine tag "$image" faraman:later
+sed -i.before "s|image: .*|image: faraman:later|" compose.yaml
 up
-[ "$($engine inspect -f '{{.Config.Image}}' "$($engine compose ps -q 2> ps.log | head -n 1)" | sed 's|.*/||')" = planier:later ]
+[ "$($engine inspect -f '{{.Config.Image}}' "$($engine compose ps -q 2> ps.log | head -n 1)" | sed 's|.*/||')" = faraman:later ]
 sign_in
 mv compose.yaml.before compose.yaml
 up
 sign_in
-console user list -config /etc/planier/planier.json | grep claire
+console user list -config /etc/faraman/faraman.json | grep claire
 $engine compose down > /dev/null 2>&1
-$engine rmi planier:later > /dev/null
+$engine rmi faraman:later > /dev/null
 echo "all good"

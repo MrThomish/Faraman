@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 func state(tone contract.Tone, en, fr string) contract.State {

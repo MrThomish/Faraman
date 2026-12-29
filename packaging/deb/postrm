@@ -5,11 +5,11 @@ if [ -d /run/systemd/system ]; then
 fi
 [ "$1" = purge ] || exit 0
 
-# What Planier wrote by itself: the accounts, their key and its log. The
+# What Faraman wrote by itself: the accounts, their key and its log. The
 # configuration and the certificates were put there by the administrator, and
 # a lost authority cannot be recovered: they stay.
-rm -rf /var/lib/planier /var/log/journal/*.planier
-rm -f /etc/planier/users.key
-if [ -d /etc/planier ] && ! rmdir /etc/planier 2> /dev/null; then
-  echo "planier: /etc/planier still holds your configuration and certificates. Delete it if you no longer need them."
+rm -rf /var/lib/faraman /var/log/journal/*.faraman
+rm -f /etc/faraman/users.key
+if [ -d /etc/faraman ] && ! rmdir /etc/faraman 2> /dev/null; then
+  echo "faraman: /etc/faraman still holds your configuration and certificates. Delete it if you no longer need them."
 fi

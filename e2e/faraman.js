@@ -3,9 +3,9 @@ const { test: base, expect } = require("@playwright/test");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 
-const binary = process.env.PLANIER || path.join(__dirname, "..", "planier");
+const binary = process.env.FARAMAN || path.join(__dirname, "..", "faraman");
 
-const password = "planier-demo";
+const password = "faraman-demo";
 
 // The demonstration shows the code of each of its accounts. A code works once,
 // so that the next one has to be waited for: fresh() does it.

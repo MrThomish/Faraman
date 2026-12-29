@@ -10,12 +10,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MrThomish/planier/internal/jsonc"
+	"github.com/MrThomish/faraman/internal/jsonc"
 )
 
 const maxConfig = 16 << 20
 
-// Only the fields that Planier displays are declared here. Everything else in
+// Only the fields that Faraman displays are declared here. Everything else in
 // the file, secrets included, is dropped as soon as it is decoded.
 type dhcp4 struct {
 	LeaseDatabase *struct {

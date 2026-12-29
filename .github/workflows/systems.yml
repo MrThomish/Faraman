@@ -39,8 +39,8 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends rpm
           sh scripts/build-release.sh
-          install -D dist/planier-dev-*-linux-amd64 next/planier
-          sh scripts/build-packages.sh next/planier 9.0.0 2026-12-28
+          install -D dist/faraman-dev-*-linux-amd64 next/faraman
+          sh scripts/build-packages.sh next/faraman 9.0.0 2026-12-28
       - run: sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
       - name: Installation, restart, update, removal
         run: |

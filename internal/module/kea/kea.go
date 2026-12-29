@@ -2,7 +2,7 @@
 // server.
 //
 // The control socket of Kea is deliberately not used: it also accepts
-// commands that change the service, and Planier must never be able to.
+// commands that change the service, and Faraman must never be able to.
 package kea
 
 import (
@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 type settings struct {
@@ -71,15 +71,15 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	if conf != nil && (present(conf.HostsDatabase) || present(conf.HostsDatabases)) {
 		doc.Status = contract.StatusPartial
 		doc.Messages = append(doc.Messages, contract.Text{
-			"en": "Kea also keeps reservations in a database, which Planier does not read.",
-			"fr": "Kea garde aussi des réservations dans une base de données, que Planier ne lit pas.",
+			"en": "Kea also keeps reservations in a database, which Faraman does not read.",
+			"fr": "Kea garde aussi des réservations dans une base de données, que Faraman ne lit pas.",
 		})
 	}
 	if conf != nil && present(conf.ConfigControl) {
 		doc.Status = contract.StatusPartial
 		doc.Messages = append(doc.Messages, contract.Text{
-			"en": "Part of the Kea configuration comes from a database, which Planier does not read.",
-			"fr": "Une partie de la configuration de Kea vient d’une base de données, que Planier ne lit pas.",
+			"en": "Part of the Kea configuration comes from a database, which Faraman does not read.",
+			"fr": "Une partie de la configuration de Kea vient d’une base de données, que Faraman ne lit pas.",
 		})
 	}
 	if conf != nil {
@@ -103,8 +103,8 @@ func (r *reader) leases(ctx context.Context, conf *config, doc *contract.Documen
 		db := conf.LeaseDatabase
 		if db.Type != "" && db.Type != "memfile" || db.Persist != nil && !*db.Persist {
 			doc.Messages = append(doc.Messages, contract.Text{
-				"en": "Kea does not write its leases to a file, so Planier cannot show them.",
-				"fr": "Kea n’écrit pas ses baux dans un fichier : Planier ne peut pas les afficher.",
+				"en": "Kea does not write its leases to a file, so Faraman cannot show them.",
+				"fr": "Kea n’écrit pas ses baux dans un fichier : Faraman ne peut pas les afficher.",
 			})
 			return nil, formatError{"no lease file"}
 		}
@@ -124,8 +124,8 @@ func (r *reader) leases(ctx context.Context, conf *config, doc *contract.Documen
 	if set.extra {
 		doc.Status = contract.StatusPartial
 		doc.Messages = append(doc.Messages, contract.Text{
-			"en": "The lease file has columns that this version of Planier does not know. They are not shown.",
-			"fr": "Le fichier de baux contient des colonnes que cette version de Planier ne connaît pas. Elles ne sont pas affichées.",
+			"en": "The lease file has columns that this version of Faraman does not know. They are not shown.",
+			"fr": "Le fichier de baux contient des colonnes que cette version de Faraman ne connaît pas. Elles ne sont pas affichées.",
 		})
 	}
 	return set, nil

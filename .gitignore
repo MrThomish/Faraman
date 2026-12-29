@@ -34,7 +34,7 @@ go.work.sum
 # .vscode/
 
 # Built program and browser tests
-/planier
+/faraman
 /dist/
 node_modules/
 test-results/

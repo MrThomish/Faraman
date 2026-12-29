@@ -5,7 +5,7 @@
 You need one machine for the interface, and an agent on each machine where Kea or OpenVPN runs. In short:
 
 1. [Install the program](#1-install-the-program) on each machine: one command.
-2. [Configure it with the assistant](#2-configure-with-the-assistant), `planier setup`: first the interface, then each agent.
+2. [Configure it with the assistant](#2-configure-with-the-assistant), `faraman setup`: first the interface, then each agent.
 
 The interface can also run [in a container](container.md), for those who already use Docker or Podman.
 
@@ -15,7 +15,7 @@ Everything after that is for those who prefer to do it by hand, or who change so
 
 It is the same on every machine, for Linux on a 64-bit Intel or AMD processor. Debian 13 is the recommended system; the others that were tried are in the [README](../README.md#supported-systems).
 
-Open the [releases](https://github.com/MrThomish/Planier/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it. Packages exist from version 0.3.0.
+Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it.
 
 ### With a package
 
@@ -25,18 +25,18 @@ On Debian and Ubuntu:
 
 ```sh
 cd /tmp
-sha256sum --check --ignore-missing SHA256SUMS     # must answer: planier_0.3.0_amd64.deb: OK
-apt install ./planier_0.3.0_amd64.deb             # the ./ matters: it says that this is a file
-planier version                                   # must answer: planier 0.3.0
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman_0.4.0_amd64.deb: OK
+apt install ./faraman_0.4.0_amd64.deb             # the ./ matters: it says that this is a file
+faraman version                                   # must answer: faraman 0.4.0
 ```
 
 On AlmaLinux and Fedora:
 
 ```sh
 cd /tmp
-sha256sum --check --ignore-missing SHA256SUMS     # must answer: planier-0.3.0-1.x86_64.rpm: OK
-dnf install ./planier-0.3.0-1.x86_64.rpm          # the ./ matters: it says that this is a file
-planier version                                   # must answer: planier 0.3.0
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman-0.4.0-1.x86_64.rpm: OK
+dnf install ./faraman-0.4.0-1.x86_64.rpm          # the ./ matters: it says that this is a file
+faraman version                                   # must answer: faraman 0.4.0
 ```
 
 If the first answer is not `OK`, the file is damaged or is not the published one: do not install it. The packages are not signed yet: this check shows that the download is complete, not who made it. This is why `dnf` may say that it skipped the "OpenPGP checks".
@@ -45,46 +45,46 @@ The package starts nothing. It creates:
 
 | What | Where |
 | --- | --- |
-| The program | `/usr/bin/planier` |
-| The user that runs it, without a password | `planier` |
-| The folder of the configuration, still empty | `/etc/planier` |
-| The folder of the accounts, used by the interface only | `/var/lib/planier` |
-| Two services, disabled: the interface and the agent | `planier` and `planier-agent` |
-| How long the log of sign-ins is kept: 180 days | `/etc/systemd/journald@planier.conf` |
-| Examples of configuration | `/usr/share/planier` |
+| The program | `/usr/bin/faraman` |
+| The user that runs it, without a password | `faraman` |
+| The folder of the configuration, still empty | `/etc/faraman` |
+| The folder of the accounts, used by the interface only | `/var/lib/faraman` |
+| Two services, disabled: the interface and the agent | `faraman` and `faraman-agent` |
+| How long the log of sign-ins is kept: 180 days | `/etc/systemd/journald@faraman.conf` |
+| Examples of configuration | `/usr/share/faraman` |
 
 ### Without a package
 
-For another Linux system with systemd. Download `planier-0.3.0-linux-amd64` and `SHA256SUMS`, and the archive "Source code", which holds the folder `packaging/`. In the folder where they are:
+For another Linux system with systemd. Download `faraman-0.4.0-linux-amd64` and `SHA256SUMS`, and the archive "Source code", which holds the folder `packaging/`. In the folder where they are:
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS                      # must answer: planier-0.3.0-linux-amd64: OK
-install -m 755 planier-0.3.0-linux-amd64 /usr/local/bin/planier    # copies it and makes it executable
-planier version                                                    # must answer: planier 0.3.0
+sha256sum --check --ignore-missing SHA256SUMS                      # must answer: faraman-0.4.0-linux-amd64: OK
+install -m 755 faraman-0.4.0-linux-amd64 /usr/local/bin/faraman    # copies it and makes it executable
+faraman version                                                    # must answer: faraman 0.4.0
 ```
 
 Then create what the package would have created, from the folder of the source code:
 
 ```sh
-useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin planier
-install -d -m 750 -o root -g planier /etc/planier
-install -d -m 700 -o planier -g planier /var/lib/planier
-install -m 644 packaging/planier.service packaging/planier-agent.service /etc/systemd/system/
-install -m 644 packaging/journald@planier.conf /etc/systemd/
-install -d /usr/share/planier
-install -m 644 packaging/*.json /usr/share/planier/
+useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin faraman
+install -d -m 750 -o root -g faraman /etc/faraman
+install -d -m 700 -o faraman -g faraman /var/lib/faraman
+install -m 644 packaging/faraman.service packaging/faraman-agent.service /etc/systemd/system/
+install -m 644 packaging/journald@faraman.conf /etc/systemd/
+install -d /usr/share/faraman
+install -m 644 packaging/*.json /usr/share/faraman/
 systemctl daemon-reload
 ```
 
-If `sudo planier` answers "command not found", `sudo` leaves this folder out: write `/usr/local/bin/planier` in full.
+If `sudo faraman` answers "command not found", `sudo` leaves this folder out: write `/usr/local/bin/faraman` in full.
 
 ### Or build it
 
 You need git, [Go](https://go.dev/dl/) 1.27, and the tools `dpkg-deb` and `rpmbuild`, which come with `apt install dpkg rpm` on Debian and Ubuntu. The first command copies the repository, the second one selects the version, and the last one writes the same files in `dist/`:
 
 ```sh
-git clone https://github.com/MrThomish/Planier.git && cd Planier
-git checkout v0.3.0
+git clone https://github.com/MrThomish/Faraman.git && cd Faraman
+git checkout v0.4.0
 sh scripts/build-release.sh final
 ```
 
@@ -92,39 +92,39 @@ With the version of Go given in the notes of the release, the program has the sa
 
 ## 2. Configure with the assistant
 
-`planier setup` asks a few questions in the terminal. Press Enter to accept the answer between brackets, and Ctrl+C to give up: nothing is written before you have seen a summary. It never replaces a file, so it refuses a machine that is already configured.
+`faraman setup` asks a few questions in the terminal. Press Enter to accept the answer between brackets, and Ctrl+C to give up: nothing is written before you have seen a summary. It never replaces a file, so it refuses a machine that is already configured.
 
 ### The interface, first
 
 On the machine of the interface, as root:
 
 ```sh
-planier setup               # with a screen reader: planier setup -qr=false
+faraman setup               # with a screen reader: faraman setup -qr=false
 ```
 
 Choose the interface, then answer:
 
 | Question | To know before |
 | --- | --- |
-| Address of Planier | The name or the IP address that people will type in their browser. The certificate is made for it. |
+| Address of Faraman | The name or the IP address that people will type in their browser. The certificate is made for it. |
 | Services to read | For each machine: what runs on it, Kea, OpenVPN or both, and its address. For Proxmox VE, which needs no agent, create the [token](#6-proxmox-ve) first. |
 | Options | All are off, Enter skips them: [lost access by e-mail](#lost-access-by-e-mail-optional), who is responsible for the data, whom to contact. |
 | First administrator | A password of at least 15 characters, then a QR code to scan with an authenticator application. |
 
-The assistant creates the certificates, the configuration and the account, then starts Planier. It ends with what remains to do, with the exact commands for your machines.
+The assistant creates the certificates, the configuration and the account, then starts Faraman. It ends with what remains to do, with the exact commands for your machines.
 
 ### Then each agent
 
-For each machine, the first step made one file that ends with `.planier`. It holds the certificate and the key of this agent: copy it only by a means that nobody else reads, such as `scp`. For example, from the machine of the interface:
+For each machine, the first step made one file that ends with `.faraman`. It holds the certificate and the key of this agent: copy it only by a means that nobody else reads, such as `scp`. For example, from the machine of the interface:
 
 ```sh
-scp /root/planier-authority/dhcp.planier root@192.0.2.10:/root/
+scp /root/faraman-authority/dhcp.faraman root@192.0.2.10:/root/
 ```
 
 If `root` cannot sign in over SSH there, copy the file with your own account and give its place to the next command. On the machine of the agent, once the package is installed:
 
 ```sh
-planier setup /root/dhcp.planier
+faraman setup /root/dhcp.faraman
 ```
 
 The assistant finds the files of Kea or OpenVPN, gives the agent the right to read them and nothing else, checks, and starts it. An OpenVPN server that has just started writes its first sessions after a minute: until then, its file is empty and shown as "unsupported".
@@ -133,13 +133,13 @@ Then open TCP port 9443 of this machine to the interface only.
 
 ### To finish
 
-- **Put the authority away.** Move the folder `/root/planier-authority` to a safe place, away from the machine of the interface. Its file `ca.key` can create access to all agents. You need it to add an agent, or to renew the certificates after 825 days.
+- **Put the authority away.** Move the folder `/root/faraman-authority` to a safe place, away from the machine of the interface. Its file `ca.key` can create access to all agents. You need it to add an agent, or to renew the certificates after 825 days.
 - **Create your own account.** See [Accounts, in the browser](#accounts-in-the-browser).
-- **Tell your browser about the authority.** Import `/etc/planier/ca.crt`, or use a certificate from an authority that it already trusts: replace `/etc/planier/web.crt` and `/etc/planier/web.key`.
+- **Tell your browser about the authority.** Import `/etc/faraman/ca.crt`, or use a certificate from an authority that it already trusts: replace `/etc/faraman/web.crt` and `/etc/faraman/web.key`.
 
 ### To add a machine later
 
-The assistant does not change an existing configuration. With the folder of the authority at hand, create the certificate of the new agent as in section 3, configure its machine as in sections 4 and 5, and add it to `sources` in `/etc/planier/planier.json`. If the interface had no agent until then, it also needs its own certificate and the section `agent_tls` of the example. Then check and restart, as in section 7.
+The assistant does not change an existing configuration. With the folder of the authority at hand, create the certificate of the new agent as in section 3, configure its machine as in sections 4 and 5, and add it to `sources` in `/etc/faraman/faraman.json`. If the interface had no agent until then, it also needs its own certificate and the section `agent_tls` of the example. Then check and restart, as in section 7.
 
 ## 3. By hand: the certificates
 
@@ -148,28 +148,28 @@ Sections 3 to 7 do by hand what the assistant does.
 Do this on a trusted machine, ideally one that is neither the interface nor an agent. `ca.key` can create access to all agents: keep it there and back it up.
 
 ```sh
-planier pki init      -dir pki
-planier pki interface -dir pki
-planier pki web       -dir pki -name web  -hosts planier.example.org
-planier pki agent     -dir pki -name dhcp -hosts 192.0.2.10
-planier pki agent     -dir pki -name vpn  -hosts 192.0.2.20
+faraman pki init      -dir pki
+faraman pki interface -dir pki
+faraman pki web       -dir pki -name web  -hosts faraman.example.org
+faraman pki agent     -dir pki -name dhcp -hosts 192.0.2.10
+faraman pki agent     -dir pki -name vpn  -hosts 192.0.2.20
 ```
 
 `-hosts` must hold the name or address that is used to connect. Certificates last 825 days, the authority 10 years. The web certificate can come from another authority that your browsers already trust.
 
-| Machine | Files to copy to `/etc/planier` |
+| Machine | Files to copy to `/etc/faraman` |
 | --- | --- |
-| Interface | `ca.crt`, `planier-interface.crt`, `planier-interface.key`, `web.crt`, `web.key` |
+| Interface | `ca.crt`, `faraman-interface.crt`, `faraman-interface.key`, `web.crt`, `web.key` |
 | Agent `dhcp` | `ca.crt`, `dhcp.crt`, `dhcp.key` |
 | Agent `vpn` | `ca.crt`, `vpn.crt`, `vpn.key` |
 
 ## 4. By hand: on every machine
 
-After copying the files, let Planier read them, and nobody else:
+After copying the files, let Faraman read them, and nobody else:
 
 ```sh
-chown root:planier /etc/planier/*
-chmod 640 /etc/planier/*
+chown root:faraman /etc/faraman/*
+chmod 640 /etc/faraman/*
 ```
 
 ## 5. By hand: the agents
@@ -177,38 +177,38 @@ chmod 640 /etc/planier/*
 Copy one of the two examples, then replace its addresses with yours:
 
 ```sh
-cp /usr/share/planier/agent-dhcp.json /etc/planier/agent.json     # beside Kea
-cp /usr/share/planier/agent-vpn.json /etc/planier/agent.json      # beside OpenVPN
-nano /etc/planier/agent.json
+cp /usr/share/faraman/agent-dhcp.json /etc/faraman/agent.json     # beside Kea
+cp /usr/share/faraman/agent-vpn.json /etc/faraman/agent.json      # beside OpenVPN
+nano /etc/faraman/agent.json
 ```
 
 The agent must be allowed to read the files of the service, and nothing else.
 
-**Kea.** Its files belong to a group named `_kea` on Debian, and `kea` on AlmaLinux and Fedora. Check with `ls -ld /etc/kea /var/lib/kea`, then run `systemctl edit planier-agent` and write the name you saw:
+**Kea.** Its files belong to a group named `_kea` on Debian, and `kea` on AlmaLinux and Fedora. Check with `ls -ld /etc/kea /var/lib/kea`, then run `systemctl edit faraman-agent` and write the name you saw:
 
 ```ini
 [Service]
 SupplementaryGroups=_kea
 ```
 
-**OpenVPN.** The server creates its status file with mode 0600, in a folder that only root can enter. Let systemd create both first, with the right group. OpenVPN then keeps them as they are, because it opens an existing file without changing its mode. In `/etc/tmpfiles.d/10-planier-openvpn.conf`, for a server named `server`:
+**OpenVPN.** The server creates its status file with mode 0600, in a folder that only root can enter. Let systemd create both first, with the right group. OpenVPN then keeps them as they are, because it opens an existing file without changing its mode. In `/etc/tmpfiles.d/10-faraman-openvpn.conf`, for a server named `server`:
 
 ```
-d /run/openvpn-server 0710 root planier -
-f /run/openvpn-server/status-server.log 0640 root planier -
+d /run/openvpn-server 0710 root faraman -
+f /run/openvpn-server/status-server.log 0640 root faraman -
 ```
 
 Keep the `10-` prefix. The packages of Debian, AlmaLinux and Fedora already set this folder in `openvpn.conf`, and systemd only keeps the first line for a path, in the order of file names. With a later name, the agent would lose its access at the next restart of the machine.
 
-Apply it with `systemd-tmpfiles --create /etc/tmpfiles.d/10-planier-openvpn.conf`. OpenVPN is neither changed nor restarted.
+Apply it with `systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf`. OpenVPN is neither changed nor restarted.
 
 Check, as the user of the agent, then start. For Kea, replace `_kea` if its group has another name:
 
 ```sh
-runuser -u planier -g planier -G _kea -- planier agent -config /etc/planier/agent.json -check   # Kea
-runuser -u planier -- planier agent -config /etc/planier/agent.json -check           # OpenVPN
+runuser -u faraman -g faraman -G _kea -- faraman agent -config /etc/faraman/agent.json -check   # Kea
+runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check           # OpenVPN
 systemctl daemon-reload
-systemctl enable --now planier-agent
+systemctl enable --now faraman-agent
 ```
 
 Open TCP port 9443 of the agent to the interface only.
@@ -218,56 +218,56 @@ Open TCP port 9443 of the agent to the interface only.
 Nothing is installed on Proxmox VE: the interface reads its API with a token that can only read. On one of the servers, as root:
 
 ```sh
-pveum user add planier@pve --comment "Planier, read-only"
-pveum acl modify / --users planier@pve --roles PVEAuditor
-pveum user token add planier@pve web --privsep 1
-pveum acl modify / --tokens 'planier@pve!web' --roles PVEAuditor
-pveum user token permissions planier@pve web
+pveum user add faraman@pve --comment "Faraman, read-only"
+pveum acl modify / --users faraman@pve --roles PVEAuditor
+pveum user token add faraman@pve web --privsep 1
+pveum acl modify / --tokens 'faraman@pve!web' --roles PVEAuditor
+pveum user token permissions faraman@pve web
 ```
 
-The user has no password, so nobody can sign in with it. The token has its own rights, which can never exceed those of the user: both need the role. The third command shows the secret **once**. The last one must list only rights that end with `.Audit`: Planier refuses a token that has any other.
+The user has no password, so nobody can sign in with it. The token has its own rights, which can never exceed those of the user: both need the role. The third command shows the secret **once**. The last one must list only rights that end with `.Audit`: Faraman refuses a token that has any other.
 
-The assistant asks for this secret, and for a copy of the certificate below. By hand, on the machine of the interface, write the token in `/etc/planier/pve-token`, on one line, without leaving it in the history of the shell:
+The assistant asks for this secret, and for a copy of the certificate below. By hand, on the machine of the interface, write the token in `/etc/faraman/pve-token`, on one line, without leaving it in the history of the shell:
 
 ```sh
-install -m 640 -o root -g planier /dev/null /etc/planier/pve-token
-nano /etc/planier/pve-token     # planier@pve!web=THE-SECRET
+install -m 640 -o root -g faraman /dev/null /etc/faraman/pve-token
+nano /etc/faraman/pve-token     # faraman@pve!web=THE-SECRET
 ```
 
-Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/planier/pve-root-ca.pem`. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
+Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/faraman/pve-root-ca.pem`. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
 
 Open TCP port 8006 of Proxmox VE to the interface.
 
-To remove this access: `pveum user delete planier@pve`, which also deletes the token.
+To remove this access: `pveum user delete faraman@pve`, which also deletes the token.
 
-> From version 9.3, Proxmox VE renews its authority by itself. Copy the file again if Planier says that the certificate is not trusted.
+> From version 9.3, Proxmox VE renews its authority by itself. Copy the file again if Faraman says that the certificate is not trusted.
 
 ## 7. By hand: the interface
 
-Copy `/usr/share/planier/planier.json` to `/etc/planier/planier.json` and adapt it. Its section `privacy` fills in the page "Your data", which tells people who is responsible for their data. Except for private use at home, read [Personal data](privacy.md) before you open Planier to others.
+Copy `/usr/share/faraman/faraman.json` to `/etc/faraman/faraman.json` and adapt it. Its section `privacy` fills in the page "Your data", which tells people who is responsible for their data. Except for private use at home, read [Personal data](privacy.md) before you open Faraman to others.
 
-The log of sign-ins is deleted after 180 days. To change this time, edit `/etc/systemd/journald@planier.conf`.
+The log of sign-ins is deleted after 180 days. To change this time, edit `/etc/systemd/journald@faraman.conf`.
 
 ### The first administrator
 
 ```sh
-chown root:planier /etc/planier/planier.json && chmod 640 /etc/planier/planier.json
-planier user init -config /etc/planier/planier.json            # creates the key and the account "admin"
+chown root:faraman /etc/faraman/faraman.json && chmod 640 /etc/faraman/faraman.json
+faraman user init -config /etc/faraman/faraman.json            # creates the key and the account "admin"
 ```
 
 The second command asks for a password of at least 15 characters, then shows a QR code and the same key in letters: add one of them to an authenticator application, then type the code it shows. With a screen reader, add `-qr=false` to show the key only. Another name than `admin` can be given with `-name`.
 
-It also creates `/etc/planier/users.key`, which encrypts the e-mail addresses and the second factors in `/var/lib/planier/users.json`, the only file that the interface writes. Back up both files, **in two different places**: together they give access, and the accounts cannot be read without the key.
+It also creates `/etc/faraman/users.key`, which encrypts the e-mail addresses and the second factors in `/var/lib/faraman/users.json`, the only file that the interface writes. Back up both files, **in two different places**: together they give access, and the accounts cannot be read without the key.
 
 ### Start
 
 ```sh
-runuser -u planier -- planier serve -config /etc/planier/planier.json -check
+runuser -u faraman -- faraman serve -config /etc/faraman/faraman.json -check
 systemctl daemon-reload
-systemctl enable --now planier
+systemctl enable --now faraman
 ```
 
-To read the log of the interface, for example since yesterday: `journalctl --namespace=planier --since yesterday`. Without `--namespace=planier`, only starts and stops appear.
+To read the log of the interface, for example since yesterday: `journalctl --namespace=faraman --since yesterday`. Without `--namespace=faraman`, only starts and stops appear.
 
 The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
 
@@ -280,9 +280,9 @@ The interface answers on `https://…:8443`. Do not put it behind a reverse prox
 
 An account that belongs to no group sees nothing. A source added to the configuration is seen by the administrators and by the groups that see everything; give it to the others in **Groups**.
 
-**If no administrator can sign in**, for example after the loss of a phone, run the `planier user init` command above again. It gives the first account a new password and a new second factor, unblocks it, and changes nothing else. Planier cannot know that a phone was lost: `admin` stays blocked until this command, as long as another administrator exists.
+**If no administrator can sign in**, for example after the loss of a phone, run the `faraman user init` command above again. It gives the first account a new password and a new second factor, unblocks it, and changes nothing else. Faraman cannot know that a phone was lost: `admin` stays blocked until this command, as long as another administrator exists.
 
-`planier user list -config /etc/planier/planier.json` shows the accounts in a terminal, with their rights and their state.
+`faraman user list -config /etc/faraman/faraman.json` shows the accounts in a terminal, with their rights and their state.
 
 ### Lost access, by e-mail (optional)
 
@@ -291,16 +291,16 @@ With a mail server, people who gave an e-mail address can replace a forgotten pa
 Use a mailbox made for this, not a personal one. Write its password in a file that only the interface reads:
 
 ```sh
-install -m 640 -o root -g planier /dev/null /etc/planier/mail-password     # creates the empty file
-nano /etc/planier/mail-password                                            # type the password on one line
-nano /etc/planier/planier.json                                             # fill in the section "mail"
+install -m 640 -o root -g faraman /dev/null /etc/faraman/mail-password     # creates the empty file
+nano /etc/faraman/mail-password                                            # type the password on one line
+nano /etc/faraman/faraman.json                                             # fill in the section "mail"
 ```
 
 | Setting | Content |
 | --- | --- |
 | `host` | Name of the mail server, as in its certificate. Required. |
 | `from` | Address of the sender. Required. |
-| `url` | Address that people type to open Planier, starting with `https://`. The links start with it. Required. |
+| `url` | Address that people type to open Faraman, starting with `https://`. The links start with it. Required. |
 | `security` | `starttls` (by default) or `tls`. `none` is accepted for a server on the same machine only. |
 | `port` | 587 with `starttls`, 465 with `tls`, 25 with `none` when it is left out. |
 | `user`, `password_file` | Account on the mail server. Leave both out if it asks for none. |
@@ -309,52 +309,52 @@ nano /etc/planier/planier.json                                             # fil
 Then check, and restart:
 
 ```sh
-runuser -u planier -- planier serve -config /etc/planier/planier.json -check     # connects and signs in, sends nothing
-systemctl restart planier
+runuser -u faraman -- faraman serve -config /etc/faraman/faraman.json -check     # connects and signs in, sends nothing
+systemctl restart faraman
 ```
 
-`mail: ok` means that the server accepts the account, not that it delivers messages. Try it: give your account an address in the page **Account**, sign out, open **Lost access** on the sign-in page and ask for a link. Your password still works as long as you do not use this link. If nothing arrives, read `journalctl --namespace=planier --since today`: a message that the server refused is written there.
+`mail: ok` means that the server accepts the account, not that it delivers messages. Try it: give your account an address in the page **Account**, sign out, open **Lost access** on the sign-in page and ask for a link. Your password still works as long as you do not use this link. If nothing arrives, read `journalctl --namespace=faraman --since today`: a message that the server refused is written there.
 
-Planier signs in to the mail server with a password, not with OAuth. Google only [accepts this](https://knowledge.workspace.google.com/admin/sync/transition-from-less-secure-apps-to-oauth) with an application password, and Microsoft [plans to remove it](https://techcommunity.microsoft.com/blog/exchange/exchange-online-to-retire-basic-auth-for-client-submission-smtp-auth/4114750) from Exchange Online. A mail relay of your own avoids both.
+Faraman signs in to the mail server with a password, not with OAuth. Google only [accepts this](https://knowledge.workspace.google.com/admin/sync/transition-from-less-secure-apps-to-oauth) with an application password, and Microsoft [plans to remove it](https://techcommunity.microsoft.com/blog/exchange/exchange-online-to-retire-basic-auth-for-client-submission-smtp-auth/4114750) from Exchange Online. A mail relay of your own avoids both.
 
 `support` is a sentence shown on the page "Lost access", with or without a mail server: whom to contact, and how.
 
 ### If AIDE watches the machine
 
-[AIDE](https://aide.github.io/) reports the files that change on a machine. The rules that come with it on Debian do not know those of Planier:
+[AIDE](https://aide.github.io/) reports the files that change on a machine. The rules that come with it on Debian do not know those of Faraman:
 
-- **On the machine of the interface**, the log is kept apart from that of the machine, in a folder of its own: `/var/log/journal/`, then the identifier of the machine followed by `.planier`. Each report names this folder, and `/run/systemd/journal.planier`.
-- **On every machine where Planier runs**, systemd creates an empty folder again each time that the service starts: `/run/systemd/propagate/planier.service` for the interface, `/run/systemd/propagate/planier-agent.service` for an agent. The report names it after each restart.
+- **On the machine of the interface**, the log is kept apart from that of the machine, in a folder of its own: `/var/log/journal/`, then the identifier of the machine followed by `.faraman`. Each report names this folder, and `/run/systemd/journal.faraman`.
+- **On every machine where Faraman runs**, systemd creates an empty folder again each time that the service starts: `/run/systemd/propagate/faraman.service` for the interface, `/run/systemd/propagate/faraman-agent.service` for an agent. The report names it after each restart.
 
 On Debian 13, this adds the missing rules. The file is the same on every machine: rules about a folder that a machine does not have do nothing there.
 
 ```sh
-cat > /etc/aide/aide.conf.d/31_aide_planier <<'END'
-# The log of the Planier interface, which systemd keeps apart from that of the
-# machine: the rules of 31_aide_systemd-journald, for the folder "….planier".
- /@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.planier$ d RecreatedDir
- /@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.planier/system\\.journal$ f VarFile-g-acl-xattrs
-!/@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.planier/system\@[[:xdigit:]]{32}-[[:xdigit:]]{16}-[[:xdigit:]]{16}\\.journal$ f
- /@@{RUN}/systemd/journal\\.planier$ d RecreatedDir
-!/@@{RUN}/systemd/journal\\.planier/(dev-log|io\\.systemd\\.journal|socket|stdout)$ s
-!/@@{RUN}/systemd/journal\\.planier/(flushed|rotated|seqnum|synced)$ f
-!/@@{RUN}/systemd/journal\\.planier/streams$ d
-!/@@{RUN}/systemd/journal\\.planier/streams/[[:digit:]]+:[[:digit:]]+$ f
+cat > /etc/aide/aide.conf.d/31_aide_faraman <<'END'
+# The log of the Faraman interface, which systemd keeps apart from that of the
+# machine: the rules of 31_aide_systemd-journald, for the folder "….faraman".
+ /@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.faraman$ d RecreatedDir
+ /@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.faraman/system\\.journal$ f VarFile-g-acl-xattrs
+!/@@{SYSTEMD_JOURNAL}/@@{XMACHINEID}\\.faraman/system\@[[:xdigit:]]{32}-[[:xdigit:]]{16}-[[:xdigit:]]{16}\\.journal$ f
+ /@@{RUN}/systemd/journal\\.faraman$ d RecreatedDir
+!/@@{RUN}/systemd/journal\\.faraman/(dev-log|io\\.systemd\\.journal|socket|stdout)$ s
+!/@@{RUN}/systemd/journal\\.faraman/(flushed|rotated|seqnum|synced)$ f
+!/@@{RUN}/systemd/journal\\.faraman/streams$ d
+!/@@{RUN}/systemd/journal\\.faraman/streams/[[:digit:]]+:[[:digit:]]+$ f
 # The folder that systemd creates at each start of the interface or of an agent.
-!/@@{RUN}/systemd/propagate/planier(-agent)?\\.service$ d
+!/@@{RUN}/systemd/propagate/faraman(-agent)?\\.service$ d
 END
 aide --config=/etc/aide/aide.conf --config-check     # says nothing when the rules are correct
 ```
 
 AIDE no longer looks at the content of the log of the interface, but still reports a change of its owner or its mode, and any unknown file in its folder.
 
-The next report lists the files that are no longer watched as removed, once. Read the whole report, because the next command accepts everything in it, not only what is about Planier. It makes the state of the last daily check the new reference:
+The next report lists the files that are no longer watched as removed, once. Read the whole report, because the next command accepts everything in it, not only what is about Faraman. It makes the state of the last daily check the new reference:
 
 ```sh
 cp -p /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 ```
 
-Two things still appear, on purpose: `/var/lib/planier/users.json` when an account changes, and the program and its services when you update Planier.
+Two things still appear, on purpose: `/var/lib/faraman/users.json` when an account changes, and the program and its services when you update Faraman.
 
 These rules use names that Debian 13 defines. On another system, exclude the same files in the way of its own configuration.
 
@@ -364,12 +364,12 @@ Read the [changelog](../CHANGELOG.md) first: each version says what must be done
 
 ### With a package
 
-Download and check the new package as in section 1, then install it over the previous one. Planier restarts if it was running. Your configuration, your accounts and the time you chose for the log do not change.
+Download and check the new package as in section 1, then install it over the previous one. Faraman restarts if it was running. Your configuration, your accounts and the time you chose for the log do not change.
 
 ```sh
-planier version                              # the version in place
-apt install ./planier_0.3.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./planier-0.3.1-1.x86_64.rpm
-planier version                              # the new version
+faraman version                              # the version in place
+apt install ./faraman_0.4.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./faraman-0.4.1-1.x86_64.rpm
+faraman version                              # the new version
 ```
 
 Restarting the interface signs everyone out. The help page then shows its new version, and the overview shows the version of each agent. Until all of them are updated, it says which ones differ from the interface. Their data stays readable in the meantime, unless the changelog says otherwise.
@@ -377,137 +377,124 @@ Restarting the interface signs everyone out. The help page then shows its new ve
 To go back, install the previous package again. Keep its file for this:
 
 ```sh
-apt install --allow-downgrades ./planier_0.3.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./planier-0.3.0-1.x86_64.rpm
+apt install --allow-downgrades ./faraman_0.4.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./faraman-0.4.0-1.x86_64.rpm
 ```
 
-To check later that the installed program is still the published one, compare the answer of `sha256sum /usr/bin/planier` with the checksum in the notes of the release.
+To check later that the installed program is still the published one, compare the answer of `sha256sum /usr/bin/faraman` with the checksum in the notes of the release.
 
 ### Without a package
 
 Download and check the new program as in section 1, without installing it. Then keep the previous one next to it:
 
 ```sh
-planier version                                                    # the version in place
-cp -p /usr/local/bin/planier /usr/local/bin/planier.previous       # keeps it
-install -m 755 planier-0.3.0-linux-amd64 /usr/local/bin/planier    # puts the new one in place
-planier version                                                    # the new version
-systemctl restart planier-agent                                    # on the machine of the interface: planier
+faraman version                                                    # the version in place
+cp -p /usr/local/bin/faraman /usr/local/bin/faraman.previous       # keeps it
+install -m 755 faraman-0.4.0-linux-amd64 /usr/local/bin/faraman    # puts the new one in place
+faraman version                                                    # the new version
+systemctl restart faraman-agent                                    # on the machine of the interface: faraman
 ```
 
 The changelog says when the files of `packaging/` must be copied again. To go back:
 
 ```sh
-install -m 755 /usr/local/bin/planier.previous /usr/local/bin/planier
-systemctl restart planier-agent                                    # on the machine of the interface: planier
+install -m 755 /usr/local/bin/faraman.previous /usr/local/bin/faraman
+systemctl restart faraman-agent                                    # on the machine of the interface: faraman
 ```
 
-Planier keeps no data but the accounts. When a version changes their file, its section below says how to go back.
+Faraman keeps no data but the accounts. When a version changes their file, its section below says how to go back.
 
 ### From a manual installation to the package
 
-For versions 0.1.0 and 0.2.0, or later ones installed without a package. Do this on each machine, in any order. Your configuration, your certificates, your accounts and the access you gave to the files of Kea or OpenVPN stay as they are.
+For an installation made without a package. Do this on each machine, in any order. Your configuration, your certificates, your accounts and the access you gave to the files of Kea or OpenVPN stay as they are.
 
 First install the package as in section 1. It says that the program installed by hand is still the one in use, and changes nothing. Then put that one aside, and use the package:
 
 ```sh
-install -d -m 700 /root/planier-manual                                                     # to go back
-mv /usr/local/bin/planier* /etc/systemd/system/planier*.service /root/planier-manual/      # puts the manual files aside
+install -d -m 700 /root/faraman-manual                                                     # to go back
+mv /usr/local/bin/faraman* /etc/systemd/system/faraman*.service /root/faraman-manual/      # puts the manual files aside
 hash -r                                                                                    # makes this terminal forget where the old program was
 systemctl daemon-reload
-systemctl reenable planier-agent                                                           # on the machine of the interface: planier
-systemctl restart planier-agent                                                            # on the machine of the interface: planier
-planier version                                                                            # the version of the package
-systemctl status planier-agent --no-pager                                                  # must say "active (running)"
+systemctl reenable faraman-agent                                                           # on the machine of the interface: faraman
+systemctl restart faraman-agent                                                            # on the machine of the interface: faraman
+faraman version                                                                            # the version of the package
+systemctl status faraman-agent --no-pager                                                  # must say "active (running)"
 ```
 
-If you had changed a service file in `/etc/systemd/system/` itself, write your change again with `systemctl edit planier-agent`. What was already written with `systemctl edit` still applies.
+If you had changed a service file in `/etc/systemd/system/` itself, write your change again with `systemctl edit faraman-agent`. What was already written with `systemctl edit` still applies.
 
-On the machine of the interface, coming from 0.1.0 or 0.2.0, go on with the next section.
-
-To go back, remove the package, then put the manual files in place again. The folder `/etc/planier` stays:
+To go back, remove the package, then put the manual files in place again. The folder `/etc/faraman` stays:
 
 ```sh
-apt remove planier                                                                         # AlmaLinux, Fedora: dnf remove planier
-mv /root/planier-manual/planier*.service /etc/systemd/system/
-mv /root/planier-manual/planier* /usr/local/bin/
+apt remove faraman                                                                         # AlmaLinux, Fedora: dnf remove faraman
+mv /root/faraman-manual/faraman*.service /etc/systemd/system/
+mv /root/faraman-manual/faraman* /usr/local/bin/
 hash -r
 systemctl daemon-reload
-systemctl enable --now planier-agent                                                       # on the machine of the interface: planier
+systemctl enable --now faraman-agent                                                       # on the machine of the interface: faraman
 ```
 
-Once you are sure to stay: `rm -r /root/planier-manual`
+Once you are sure to stay: `rm -r /root/faraman-manual`
 
-### From 0.2.0 to 0.3.0: accounts
+### From Planier, the former name
 
-The new program reads the files of version 0.2.0 as they are. Everyone keeps their password, their second factor and what they see. Until the steps below are done, accounts can be seen in the interface but not changed, and nobody is an administrator.
+Up to version 0.3.0, Faraman was called Planier. The package, the services, the folders and the certificates have changed names with it, and an interface does not understand an agent of the other name. So remove Planier from every machine, then install Faraman from the start of this guide. **The accounts, the second factors and the log of sign-ins are lost.** Kea, OpenVPN and Proxmox VE are not touched.
 
-First put the new program in place on the machine of the interface, preferably [with the package](#from-a-manual-installation-to-the-package). **Without the package**, also replace the files of the service, which let the interface write its accounts and keep its log apart. If you had changed `planier.service`, add the lines `StateDirectory=planier` and `StateDirectoryMode=0700` to yours instead.
+On each machine, first keep a copy of what Planier wrote. It lets you read your settings again, and go back. It holds keys and accounts: only root can read it.
 
 ```sh
-# only without the package, from the folder of the source code:
-install -d -m 700 -o planier -g planier /var/lib/planier
-install -m 644 packaging/planier.service /etc/systemd/system/
-install -m 644 packaging/journald@planier.conf /etc/systemd/
+cd /
+(umask 077 && tar -czf /root/planier.tar.gz etc/planier var/lib/planier $(ls -d etc/tmpfiles.d/*planier* etc/systemd/system/planier*.d 2> /dev/null))
+tar -tzf /root/planier.tar.gz                          # lists what it holds
 ```
 
-Then, with or without the package:
+Then remove everything:
 
 ```sh
-cp -p /etc/planier/planier.json /etc/planier/planier.json.previous                               # to go back
-install -m 600 -o planier -g planier /etc/planier/users.json /var/lib/planier/users.json         # copies them there
-nano /etc/planier/planier.json                                                                   # see below
-```
-
-In the editor, replace the line `"users_file"` with these two:
-
-```
-  "users_file": "/var/lib/planier/users.json",
-  "users_key": "/etc/planier/users.key",
-```
-
-Save, then:
-
-```sh
-planier user init -config /etc/planier/planier.json                              # creates the key and the account "admin"
-runuser -u planier -- planier serve -config /etc/planier/planier.json -check     # must say that 1 account can manage the others
+apt purge planier                                      # AlmaLinux, Fedora: dnf remove planier
+rm -rf /etc/planier /var/lib/planier /etc/systemd/system/planier*.d /var/log/journal/*.planier
+rm -f /etc/tmpfiles.d/*planier* /etc/systemd/journald@planier.conf* /etc/aide/aide.conf.d/31_aide_planier
+userdel planier
 systemctl daemon-reload
-systemctl restart planier
 ```
 
-Sign in with `admin` and give your usual account the role of administrator in **Administration**. Sign in with it, then block `admin`.
+The token of Proxmox VE can be used again: it is in the copy, in `etc/planier/pve-token`.
 
-Version 0.2.0 refuses the new files. To go back to it, first put its configuration in place again, then the previous program, as described above for the package or without it. Changes of accounts made since the update are then lost:
+To go back, remove Faraman from every machine, as written below. Then, with the package of Planier 0.3.0:
 
 ```sh
-cp -p /etc/planier/planier.json.previous /etc/planier/planier.json
+apt install ./planier_0.3.0_amd64.deb
+tar -C / -xzf /root/planier.tar.gz
+systemctl daemon-reload
+systemd-tmpfiles --create                              # gives the access to the files of OpenVPN again
+systemctl enable --now planier-agent                   # on the machine of the interface: planier
 ```
 
-Once you are sure to stay, delete the old accounts file. It holds the second factors in clear: `rm /etc/planier/users.json`
+Once you are sure to stay, delete the copy: `rm /root/planier.tar.gz`
 
 ## Remove
 
 With the package, this stops the services and deletes the program. The configuration and the accounts stay:
 
 ```sh
-apt remove planier          # AlmaLinux, Fedora: dnf remove planier
+apt remove faraman          # AlmaLinux, Fedora: dnf remove faraman
 ```
 
 Without the package:
 
 ```sh
-systemctl disable --now planier-agent   # or planier
-rm /usr/local/bin/planier* /etc/systemd/system/planier*.service
-rm -r /usr/share/planier
+systemctl disable --now faraman-agent   # or faraman
+rm /usr/local/bin/faraman* /etc/systemd/system/faraman*.service
+rm -r /usr/share/faraman
 ```
 
 Then, in both cases, to delete the rest as well. This cannot be undone. If you created the authority on this machine, copy its folder elsewhere first:
 
 ```sh
-rm -rf /etc/planier /etc/systemd/system/planier*.d     # configuration, certificates, access to the files of Kea
-rm -rf /var/lib/planier                                # the accounts, on the machine of the interface
-rm -rf /var/log/journal/*.planier                      # the log of sign-ins
-rm -f /etc/tmpfiles.d/10-planier-openvpn.conf /etc/systemd/journald@planier.conf*
-userdel planier
+rm -rf /etc/faraman /etc/systemd/system/faraman*.d     # configuration, certificates, access to the files of Kea
+rm -rf /var/lib/faraman                                # the accounts, on the machine of the interface
+rm -rf /var/log/journal/*.faraman                      # the log of sign-ins
+rm -f /etc/tmpfiles.d/10-faraman-openvpn.conf /etc/systemd/journald@faraman.conf*
+userdel faraman
 ```
 
-On Debian and Ubuntu, `apt purge planier` deletes the accounts, their key and the log of sign-ins by itself, but leaves your configuration and your certificates.
+On Debian and Ubuntu, `apt purge faraman` deletes the accounts, their key and the log of sign-ins by itself, but leaves your configuration and your certificates.

@@ -24,9 +24,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/MrThomish/planier/internal/auth"
-	"github.com/MrThomish/planier/internal/collector"
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/auth"
+	"github.com/MrThomish/faraman/internal/collector"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 //go:embed templates/*.html
@@ -63,7 +63,7 @@ type Server struct {
 	Demo     Demo
 	// Mail is nil when there is no mail server. MailURL is then not used.
 	Mail    Mailer
-	MailURL string // address of Planier, without a final slash
+	MailURL string // address of Faraman, without a final slash
 	Support string // whom to ask for help, may be empty
 
 	jobs chan func(context.Context)
@@ -147,7 +147,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		private.ServeHTTP(w, r)
 	})
 
-	// Requests that change something must come from Planier's own pages.
+	// Requests that change something must come from Faraman's own pages.
 	guard := http.NewCrossOriginProtection()
 	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.message(w, r, http.StatusForbidden, "forbidden")
@@ -358,9 +358,9 @@ func (p loginPage) failed() bool { return p.Problem != "" }
 
 func (s *Server) cookieName() string {
 	if s.Insecure {
-		return "planier-demo"
+		return "faraman-demo"
 	}
-	return "__Host-planier"
+	return "__Host-faraman"
 }
 
 func (s *Server) setToken(w http.ResponseWriter, token string) {
@@ -415,7 +415,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login?signed-out", http.StatusSeeOther)
 }
 
-// local accepts only an address inside Planier, so that a crafted link cannot
+// local accepts only an address inside Faraman, so that a crafted link cannot
 // send the reader to another site after sign-in.
 func local(next string) string {
 	u, err := url.Parse(next)
@@ -442,7 +442,7 @@ func oneOf(v string, allowed []string) string {
 }
 
 func pref(r *http.Request, name string) string {
-	c, err := r.Cookie("planier-" + name)
+	c, err := r.Cookie("faraman-" + name)
 	if err != nil {
 		return ""
 	}
@@ -452,13 +452,13 @@ func pref(r *http.Request, name string) string {
 // keep remembers a choice in the browser. It holds nothing secret.
 func (s *Server) keep(w http.ResponseWriter, name, value string) {
 	// #nosec G124 -- Secure except in the local demonstration
-	http.SetCookie(w, &http.Cookie{Name: "planier-" + name, Value: value, Path: "/", MaxAge: 365 * 24 * 3600,
+	http.SetCookie(w, &http.Cookie{Name: "faraman-" + name, Value: value, Path: "/", MaxAge: 365 * 24 * 3600,
 		HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteLaxMode})
 }
 
 func (s *Server) forget(w http.ResponseWriter, name string) {
 	// #nosec G124 -- Secure except in the local demonstration
-	http.SetCookie(w, &http.Cookie{Name: "planier-" + name, Path: "/", MaxAge: -1,
+	http.SetCookie(w, &http.Cookie{Name: "faraman-" + name, Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: !s.Insecure, SameSite: http.SameSiteLaxMode})
 }
 
@@ -551,7 +551,7 @@ func (l locale) health(st *collector.State, d *collector.Document) health {
 	return h
 }
 
-// agentVersion tells which version of Planier an agent runs. It says nothing
+// agentVersion tells which version of Faraman an agent runs. It says nothing
 // about the data, whose state is in health.
 type agentVersion struct {
 	Text    string
@@ -795,10 +795,10 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 		_ = c.Write(line)
 	}
 	c.Flush()
-	// The file leaves Planier: say who took which table. The filter is left out,
+	// The file leaves Faraman: say who took which table. The filter is left out,
 	// it may hold the name of a person's device.
 	slog.Info("table exported", "address", address(r), "user", viewer(r).Name, "table", st.ID+"/"+d.ID+"/"+v.ID)
-	name := fmt.Sprintf("planier-%s-%s-%s-%s.csv", st.ID, d.ID, v.ID, l.now.In(s.Zone).Format("20060102-1504"))
+	name := fmt.Sprintf("faraman-%s-%s-%s-%s.csv", st.ID, d.ID, v.ID, l.now.In(s.Zone).Format("20060102-1504"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	_, _ = out.WriteTo(w)

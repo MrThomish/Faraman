@@ -30,8 +30,8 @@ type agentModule struct {
 
 const (
 	openvpnFolder = "/run/openvpn-server"
-	tmpfilesRule  = "/etc/tmpfiles.d/10-planier-openvpn.conf"
-	dropIn        = "/etc/systemd/system/planier-agent.service.d/setup.conf"
+	tmpfilesRule  = "/etc/tmpfiles.d/10-faraman-openvpn.conf"
+	dropIn        = "/etc/systemd/system/faraman-agent.service.d/setup.conf"
 )
 
 // reading is what the agent of this machine reads, and what it needs for it.
@@ -45,8 +45,8 @@ type reading struct {
 
 // agent configures a machine whose services are read by an agent.
 func (s *Setup) agent(from string) error {
-	path := s.at("/etc/planier/agent.json")
-	if err := s.untouched(path, "To check it: planier agent -config "+path+" -check. To start: systemctl enable --now planier-agent"); err != nil {
+	path := s.at("/etc/faraman/agent.json")
+	if err := s.untouched(path, "To check it: faraman agent -config "+path+" -check. To start: systemctl enable --now faraman-agent"); err != nil {
 		return err
 	}
 	var i *invitation
@@ -55,7 +55,7 @@ func (s *Setup) agent(from string) error {
 		i, err = readInvitation(from, time.Now())
 	} else {
 		s.title("File of this agent")
-		s.say("\"planier setup\" made it on the machine of the interface. Run it there first.")
+		s.say("\"faraman setup\" made it on the machine of the interface. Run it there first.")
 		_, err = s.ask("Where is it on this machine, for example /root/dhcp"+invitationSuffix, "", func(a string) (err error) {
 			from = a
 			i, err = readInvitation(a, time.Now())
@@ -97,10 +97,10 @@ func (s *Setup) agent(from string) error {
 		s.say("To read them, its service joins the group %s. It cannot write to them.", strings.Join(r.groups, ", "))
 	}
 	if len(r.status) > 0 {
-		s.say("So that it can read the sessions, %s is opened to the group planier, now and at each start of the machine. OpenVPN is neither changed nor restarted.", openvpnFolder)
+		s.say("So that it can read the sessions, %s is opened to the group faraman, now and at each start of the machine. OpenVPN is neither changed nor restarted.", openvpnFolder)
 	}
 	for _, c := range r.closed {
-		s.say("Only root can open %s: the agent will not see it until you give the group planier the right to read it.", c)
+		s.say("Only root can open %s: the agent will not see it until you give the group faraman the right to read it.", c)
 	}
 	if err := s.confirm(); err != nil {
 		return err
@@ -115,7 +115,7 @@ func (s *Setup) agent(from string) error {
 	}
 
 	s.title("Check, with the rights of the agent")
-	check := []string{"-u", "planier", "-g", "planier"}
+	check := []string{"-u", "faraman", "-g", "faraman"}
 	for _, g := range r.groups {
 		check = append(check, "-G", g)
 	}
@@ -128,12 +128,12 @@ func (s *Setup) agent(from string) error {
 	if err := s.System("systemctl", "daemon-reload"); err != nil {
 		return err
 	}
-	if err := s.start("planier-agent"); err != nil {
+	if err := s.start("faraman-agent"); err != nil {
 		return err
 	}
 	s.title("What remains to do")
 	s.say("1. Open the TCP port %d of this machine to the interface only.", i.Port)
-	s.say("2. Look at Planier: this machine appears there within a minute.")
+	s.say("2. Look at Faraman: this machine appears there within a minute.")
 	return s.forget(from)
 }
 
@@ -194,7 +194,7 @@ func (s *Setup) openvpn(r *reading) error {
 		}
 		chosen = []string{one}
 	default:
-		s.say("This machine has several servers. Which ones should Planier read?")
+		s.say("This machine has several servers. Which ones should Faraman read?")
 		var all []string
 		for i := range found {
 			found[i] = s.system(found[i])
@@ -283,7 +283,7 @@ func (s *Setup) access(r *reading, paths ...string) error {
 				}
 				continue
 			}
-			if group != "planier" && !slices.Contains(r.groups, group) {
+			if group != "faraman" && !slices.Contains(r.groups, group) {
 				r.groups = append(r.groups, group)
 			}
 		}
@@ -322,24 +322,24 @@ func listen(i *invitation) string {
 }
 
 func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {
-	cert, key := "/etc/planier/"+i.Name+".crt", "/etc/planier/"+i.Name+".key"
+	cert, key := "/etc/faraman/"+i.Name+".crt", "/etc/faraman/"+i.Name+".key"
 	conf, err := encode(&agentFile{Name: i.Name, Listen: listen(i), Modules: r.modules,
-		TLS: map[string]string{"ca": "/etc/planier/ca.crt", "cert": cert, "key": key}},
-		"// Configuration of the agent, written by \"planier setup\".\n")
+		TLS: map[string]string{"ca": "/etc/faraman/ca.crt", "cert": cert, "key": key}},
+		"// Configuration of the agent, written by \"faraman setup\".\n")
 	if err != nil {
 		return nil, err
 	}
-	files := []file{shared(s.at("/etc/planier/ca.crt"), []byte(i.CA)), shared(s.at(cert), []byte(i.Cert)), shared(s.at(key), []byte(i.Key))}
+	files := []file{shared(s.at("/etc/faraman/ca.crt"), []byte(i.CA)), shared(s.at(cert), []byte(i.Cert)), shared(s.at(key), []byte(i.Key))}
 	if len(r.groups) > 0 {
-		files = append(files, public(s.at(dropIn), []byte("# Written by \"planier setup\": lets the agent read the files of the service.\n[Service]\nSupplementaryGroups="+strings.Join(r.groups, " ")+"\n")))
+		files = append(files, public(s.at(dropIn), []byte("# Written by \"faraman setup\": lets the agent read the files of the service.\n[Service]\nSupplementaryGroups="+strings.Join(r.groups, " ")+"\n")))
 	}
 	if len(r.status) > 0 {
-		rule := "# Written by \"planier setup\": lets the agent read the sessions of OpenVPN.\n# Keep the 10- in the name of this file: the first rule for a folder wins.\nd " + openvpnFolder + " 0710 root planier -\n"
+		rule := "# Written by \"faraman setup\": lets the agent read the sessions of OpenVPN.\n# Keep the 10- in the name of this file: the first rule for a folder wins.\nd " + openvpnFolder + " 0710 root faraman -\n"
 		for _, path := range r.status {
-			rule += "f " + path + " 0640 root planier -\n"
+			rule += "f " + path + " 0640 root faraman -\n"
 		}
 		files = append(files, public(s.at(tmpfilesRule), []byte(rule)))
 	}
 	// The configuration comes last: with it, the machine counts as configured.
-	return append(files, shared(s.at("/etc/planier/agent.json"), conf)), nil
+	return append(files, shared(s.at("/etc/faraman/agent.json"), conf)), nil
 }

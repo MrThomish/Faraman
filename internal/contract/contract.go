@@ -17,7 +17,7 @@ import (
 
 // Version identifies the contract. It changes only when an older interface
 // could misread a newer document.
-const Version = "planier/1"
+const Version = "faraman/1"
 
 // Limits protect the interface from a faulty or hostile agent.
 const (
@@ -82,8 +82,7 @@ type Document struct {
 type Envelope struct {
 	Contract string `json:"contract"`
 	Agent    string `json:"agent"`
-	// Version is that of the program of the agent. Agents up to 0.2.0 do not
-	// give it.
+	// Version is that of the program of the agent.
 	Version   string     `json:"version,omitempty"`
 	Documents []Document `json:"documents"`
 }

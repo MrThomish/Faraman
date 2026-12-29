@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 // Module reads one service. Read never fails: a problem is reported through

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/auth"
+	"github.com/MrThomish/faraman/internal/auth"
 )
 
 // Mailer sends a message. Its errors do not quote the address.
@@ -55,7 +55,7 @@ func (s *Server) later(job func(context.Context)) {
 // mailing tells whether people can get their access back by e-mail.
 func (s *Server) mailing() bool { return s.Mail != nil && s.Auth.Obstacle() == auth.Changeable }
 
-// home is the address of Planier in messages. It comes from the configuration:
+// home is the address of Faraman in messages. It comes from the configuration:
 // the one in the request is chosen by whoever sends it.
 func (s *Server) home(r *http.Request) string {
 	if s.Demo != nil {

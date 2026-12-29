@@ -4,7 +4,7 @@
 
 | Package | Role |
 | --- | --- |
-| `cmd/planier` | Command line |
+| `cmd/faraman` | Command line |
 | `internal/contract` | Document exchanged between modules and interface, and its checks |
 | `internal/module` | What a module is, and how it is isolated |
 | `internal/module/kea`, `internal/module/openvpn`, `internal/module/proxmox` | The modules |
@@ -13,7 +13,7 @@
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
 | `internal/auth` | Accounts, groups, second factor, sessions |
 | `internal/pki` | Certificates between interface and agents |
-| `internal/setup` | Assistant that configures a machine, `planier setup` |
+| `internal/setup` | Assistant that configures a machine, `faraman setup` |
 | `internal/web` | Pages, texts and styles |
 | `internal/demo` | Made-up services for the demonstration |
 
@@ -37,7 +37,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **No silent failure on a customised overview.** The summary counts every service, and names those in trouble whose block was removed.
 - **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out. The accounts are one file, replaced as a whole at each change.
 - **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
-- **An assistant, not a second way to install.** `planier setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
+- **An assistant, not a second way to install.** `faraman setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
 - **The interface alone in the image.** It only needs the network and three folders. An agent needs the files of a service and the groups of its machine, which a container would have to be given one by one: it would be longer to install, and no better kept apart than by systemd. The image starts from nothing and adds the program and the public authorities, so it has no system to update.
 - **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service.
 
@@ -51,7 +51,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **Asked again before a change.** Changing an account needs the password and a new code, then nothing more for 10 minutes. The session gets a new token at that moment. This follows the advice of OWASP on [sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [second factors](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html).
 - **Passwords.** 12 characters at least, 15 for an administrator, with three kinds of characters under 20. Long sentences are welcome. The lengths follow the [ANSSI guide](https://messervices.cyber.gouv.fr/guides/recommandations-relatives-lauthentification-multifacteur-et-aux-mots-de-passe). The name of the account, sequences and repetitions do not count.
 - **Encryption.** E-mail addresses and second factors are encrypted with AES-256-GCM, each value being tied to its account. The key is in a file of its own that the interface can read but not change.
-- **Lost access, by e-mail.** This is an option, for those who have a mail server. A link replaces one factor and always asks for the other: reading the mailbox of someone does not open Planier. Both this rule and a notice after each change follow [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html), section 4.2. Who lost both asks an administrator.
+- **Lost access, by e-mail.** This is an option, for those who have a mail server. A link replaces one factor and always asks for the other: reading the mailbox of someone does not open Faraman. Both this rule and a notice after each change follow [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html), section 4.2. Who lost both asks an administrator.
 - **Asking changes nothing.** The current password and second factor work until the link is used, within one hour. The page gives the same answer for any name, before it looks for the account, and the address in links comes from the configuration, not from the request. This follows OWASP on [forgotten passwords](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 - **A trace of each change.** The system log says who changed which account, from which address. It never holds an e-mail address, a link, or what was typed in a sign-in that failed.
 
@@ -59,7 +59,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 
 What is held about people, for how long, and where the law comes in is in [privacy.md](privacy.md). Three choices follow from it:
 
-- **The log is kept apart.** It is the only place where Planier leaves a trace of people over time. The systemd unit gives it a [journal namespace](https://manpages.debian.org/trixie/systemd/systemd-journald.service.8.en.html), so that it has its own time limit without changing the log of the machine.
+- **The log is kept apart.** It is the only place where Faraman leaves a trace of people over time. The systemd unit gives it a [journal namespace](https://manpages.debian.org/trixie/systemd/systemd-journald.service.8.en.html), so that it has its own time limit without changing the log of the machine.
 - **Nothing is guessed about the installation.** The page "Your data" states what the program does. Who is responsible comes from the configuration, and the page says so when it was not given.
 - **People see and correct their own data.** The page "Account" shows all that the accounts file and the memory hold about its reader, and gives it as a file. The e-mail address is optional. Deleting an account removes all of it at once. Ended sessions leave the memory within a minute, failed tries after an hour.
 
@@ -82,15 +82,15 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 - **No guest agent.** It would give the IP addresses, but its requests are run inside the guests. The MAC address links a guest to its DHCP lease instead.
 - **Running time.** For a virtual machine, Proxmox VE gives the [age of the QEMU process](https://github.com/proxmox/qemu-server/blob/master/src/PVE/QemuServer.pm), in `vmstatus`. A restart from inside the machine, or the button "Reset", keeps this process. A stop and start, the button "Reboot" and a live migration make a new one. A container has no such gap: Proxmox VE starts it again even when the restart was asked from inside. The real age of the system of a virtual machine is known to that system only.
 - **Measures.** They come from `pvestatd`, about every 10 seconds. When it stops, Proxmox VE gives the state "unknown", and the document says so.
-- **A host that is offline in a cluster.** Proxmox VE says so at once, but [repeats the last measures](https://github.com/proxmox/pve-cluster/blob/master/src/pmxcfs/status.c) of its machines and storage for 5 minutes (`rrd_entry_is_old`). Planier shows them as "no recent measure" straight away. It does not ask for the settings of these machines either: Proxmox VE would wait for the missing host, and the cards of the other ones would not arrive in time.
+- **A host that is offline in a cluster.** Proxmox VE says so at once, but [repeats the last measures](https://github.com/proxmox/pve-cluster/blob/master/src/pmxcfs/status.c) of its machines and storage for 5 minutes (`rrd_entry_is_old`). Faraman shows them as "no recent measure" straight away. It does not ask for the settings of these machines either: Proxmox VE would wait for the missing host, and the cards of the other ones would not arrive in time.
 
 ## Security
 
 | Threat | Answer |
 | --- | --- |
-| Someone reads an agent | Mutual TLS 1.3. The agent requires a certificate from the private authority, valid for a client and named `planier-interface`. |
+| Someone reads an agent | Mutual TLS 1.3. The agent requires a certificate from the private authority, valid for a client and named `faraman-interface`. |
 | An agent is compromised | Its certificate identifies a server only: it cannot read other agents. Its answers are checked and escaped. |
-| The interface is compromised | The attacker sees what it shows, can read the agents, and can change the accounts of Planier. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
+| The interface is compromised | The attacker sees what it shows, can read the agents, and can change the accounts of Faraman. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
 | The token of Proxmox VE is stolen | It can read the settings of the guests and of the hosts, not change them. It is kept in a file of its own, sent only to a server whose certificate is trusted, and can be revoked in Proxmox VE. |
 | A secret of the configuration leaks | The module decodes only the fields it shows, and error messages never quote the file. Values of DHCP options are shown: do not store a secret there. |
 | A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. |
@@ -98,7 +98,7 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | The accounts file leaks, for example in a backup | Passwords are hashed, second factors and e-mail addresses are encrypted. The key is not in the same folder. |
 | An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
 | Someone reads the mailbox of an account | A link sent by e-mail also asks for the other factor. Each change is announced to the address in place before it. |
-| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Planier forget the others. |
+| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Faraman forget the others. |
 | The mail server is listened to or imitated | TLS is mandatory and the certificate is checked, unless the server is on the same machine. The password of the mailbox is in a file of its own and is never sent without TLS. |
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
@@ -109,7 +109,7 @@ Known limits:
 
 - Who can read both the accounts file and its key, as the interface does, can compute the codes of everyone.
 - The minimum length of a password is checked when it is chosen. An account that becomes administrator later keeps a password that may be shorter than 15 characters.
-- Planier cannot know that a phone was lost. The first administrator is let in again when the others are blocked, removed or reset, not when they cannot find their phone: `planier user init` is the way back.
+- Faraman cannot know that a phone was lost. The first administrator is let in again when the others are blocked, removed or reset, not when they cannot find their phone: `faraman user init` is the way back.
 - The link of a new account is not sent by e-mail: it would open the account alone. An administrator hands it over by another means.
 - Messages are not kept: those that wait when the interface stops, or that the mail server refuses, are lost. The log says so for refused ones.
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.

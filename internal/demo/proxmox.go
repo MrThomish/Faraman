@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/config"
-	"github.com/MrThomish/planier/internal/module"
-	"github.com/MrThomish/planier/internal/pki"
+	"github.com/MrThomish/faraman/internal/config"
+	"github.com/MrThomish/faraman/internal/module"
+	"github.com/MrThomish/faraman/internal/pki"
 )
 
-const pveToken = "planier@pve!demo=00000000-0000-4000-8000-000000000000" // #nosec G101 -- made up
+const pveToken = "faraman@pve!demo=00000000-0000-4000-8000-000000000000" // #nosec G101 -- made up
 
 // startProxmox starts an imitation of the API, and prepares the module that
 // reads it. The interface runs this module itself, without agent.

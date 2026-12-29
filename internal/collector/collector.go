@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MrThomish/planier/internal/agent"
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/module"
+	"github.com/MrThomish/faraman/internal/agent"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 const maxAnswer = 64 << 20

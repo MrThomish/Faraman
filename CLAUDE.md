@@ -1,10 +1,10 @@
-# Planier
+# Faraman
 
 A read-only web view of self-hosted services, in one Go program that is both the interface and the agents. Start with `README.md` and `docs/architecture.md`. What comes next is in `docs/roadmap.md`.
 
 ## Rules that never bend
 
-- **Read only.** No feature may change a service, even indirectly. No alerts and no management. Planier may write its own files only, today the accounts.
+- **Read only.** No feature may change a service, even indirectly. No alerts and no management. Faraman may write its own files only, today the accounts.
 - **No real data.** Nothing from a real installation enters the repository: no name, address, domain, export, screenshot or log. This also covers commits, branches, issues and pull requests, because the repository is meant to become public. Use the documentation ranges listed in `docs/modules.md`.
 - **Rights on every page.** A page reads the sources through `s.states(r)`, never through the collector, so that people see those of their groups only.
 - **Never guess.** An unknown format is `unsupported`, incomplete data is `partial`, an unknown value is an empty cell.
@@ -25,8 +25,8 @@ A read-only web view of self-hosted services, in one Go program that is both the
 
 ```sh
 test -z "$(gofmt -l .)" && go vet ./... && go test ./...
-CGO_ENABLED=0 go build -trimpath -o planier ./cmd/planier
-sh scripts/deploy-test.sh ./planier 1000
+CGO_ENABLED=0 go build -trimpath -o faraman ./cmd/faraman
+sh scripts/deploy-test.sh ./faraman 1000
 cd e2e && npm ci && npx playwright test
 ```
 

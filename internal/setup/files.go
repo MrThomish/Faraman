@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 )
 
-// file is something to write. Those of Planier belong to root, and its group
+// file is something to write. Those of Faraman belong to root, and its group
 // reads them: the service cannot change its own configuration.
 type file struct {
 	path  string

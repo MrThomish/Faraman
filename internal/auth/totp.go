@@ -29,8 +29,8 @@ func NewSecret() string {
 
 // SecretURL is what an authenticator application reads.
 func SecretURL(user, secret string) string {
-	return "otpauth://totp/" + url.PathEscape("Planier:"+user) + "?" +
-		url.Values{"secret": {secret}, "issuer": {"Planier"}}.Encode()
+	return "otpauth://totp/" + url.PathEscape("Faraman:"+user) + "?" +
+		url.Values{"secret": {secret}, "issuer": {"Faraman"}}.Encode()
 }
 
 // Code computes the six digits for one period (RFC 6238).

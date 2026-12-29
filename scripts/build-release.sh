@@ -31,7 +31,7 @@ case "${1-}" in
   *) fail "unknown argument: $1" ;;
 esac
 
-file=planier-$version-linux-amd64
+file=faraman-$version-linux-amd64
 rm -rf dist
 mkdir dist
 
@@ -39,21 +39,21 @@ mkdir dist
 # The tag does not exist yet when the program is built: with it, nobody could
 # build the same file again afterwards.
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false \
-  -ldflags "-s -w -X main.version=$version" -o "dist/$file" ./cmd/planier
+  -ldflags "-s -w -X main.version=$version" -o "dist/$file" ./cmd/faraman
 go=$(go version "dist/$file" | sed 's/.*: //')
 if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
   said=$("dist/$file" version)
-  [ "$said" = "planier $version" ] || fail "the program says \"$said\" instead of \"planier $version\""
+  [ "$said" = "faraman $version" ] || fail "the program says \"$said\" instead of \"faraman $version\""
 fi
 
 sh scripts/build-packages.sh "dist/$file" "$package" "$date"
-files="planier*"
+files="faraman*"
 image=
 if docker info > /dev/null 2>&1; then
   echo "== container image"
   sh scripts/build-image.sh "dist/$file" "$version" "$date"
   files="$files compose.yaml"
-  image="- \`planier-$version-image-amd64.tar.gz\` and \`compose.yaml\`: the interface alone, for Docker or Podman. See \`docs/container.md\`."
+  image="- \`faraman-$version-image-amd64.tar.gz\` and \`compose.yaml\`: the interface alone, for Docker or Podman. See \`docs/container.md\`."
 else
   echo "build-release: Docker does not answer, so there is no container image" >&2
 fi
@@ -64,8 +64,8 @@ fi
   cat <<NOTES
 ### Files
 
-- \`planier_${package}_amd64.deb\`: the package for Debian and Ubuntu.
-- \`planier-$package-1.x86_64.rpm\`: the package for AlmaLinux and Fedora.
+- \`faraman_${package}_amd64.deb\`: the package for Debian and Ubuntu.
+- \`faraman-$package-1.x86_64.rpm\`: the package for AlmaLinux and Fedora.
 - \`$file\`: the program alone, for other systems. The packages hold this very file. Built with $go.
 ${image:+$image
 }- \`SHA256SUMS\`: their checksums. That of the program is \`$(sed -n "s/  $file\$//p" dist/SHA256SUMS)\`

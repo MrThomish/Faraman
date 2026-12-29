@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MrThomish/planier/internal/contract"
+	"github.com/MrThomish/faraman/internal/contract"
 )
 
 // Fixtures leases-*.csv were written by real Kea servers of the version in

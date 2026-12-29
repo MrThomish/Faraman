@@ -10,7 +10,7 @@ A flaw is not reported here either: see [SECURITY.md](SECURITY.md).
 
 ## Report a problem
 
-First look at the [changelog](CHANGELOG.md), in case a later version corrects it. Then say what you did, what you expected and what you saw, with the version (`planier version`), the system, and the version of the service that is read. A problem that also shows in `planier demo` is the easiest to correct.
+First look at the [changelog](CHANGELOG.md), in case a later version corrects it. Then say what you did, what you expected and what you saw, with the version (`faraman version`), the system, and the version of the service that is read. A problem that also shows in `faraman demo` is the easiest to correct.
 
 ## Propose a change
 
@@ -27,7 +27,7 @@ A pull request says what was tried, and on what. "Not tried on a real server" is
 
 ## Licence of what you send
 
-Planier is under the [GNU Affero General Public License, version 3 only](LICENSE). What you send is published under the same licence, as the [terms of GitHub](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license) already say. You keep your rights on it. Only send what you have the right to give: your own work, or work whose licence allows it, with its origin.
+Faraman is under the [GNU Affero General Public License, version 3 only](LICENSE). What you send is published under the same licence, as the [terms of GitHub](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license) already say. You keep your rights on it. Only send what you have the right to give: your own work, or work whose licence allows it, with its origin.
 
 ## Behaviour
 

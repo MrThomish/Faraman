@@ -3,7 +3,7 @@
 # folder of that program. Both hold the same files, and the program unchanged.
 # Needs dpkg-deb and rpmbuild, from the packages "dpkg" and "rpm" of Debian and
 # Ubuntu. Installs nothing.
-# Usage: scripts/build-packages.sh PATH_TO_PLANIER VERSION DATE
+# Usage: scripts/build-packages.sh PATH_TO_FARAMAN VERSION DATE
 set -eu
 program=$(realpath "$1")
 version=$2
@@ -22,14 +22,14 @@ export SOURCE_DATE_EPOCH
 
 root=$dir/root
 cd "$src"
-install -D -m 755 "$program" "$root/usr/bin/planier"
-for unit in planier.service planier-agent.service; do
+install -D -m 755 "$program" "$root/usr/bin/faraman"
+for unit in faraman.service faraman-agent.service; do
   install -d "$root/usr/lib/systemd/system"
-  sed 's|/usr/local/bin/planier|/usr/bin/planier|' "packaging/$unit" > "$root/usr/lib/systemd/system/$unit"
+  sed 's|/usr/local/bin/faraman|/usr/bin/faraman|' "packaging/$unit" > "$root/usr/lib/systemd/system/$unit"
 done
-install -D -m 644 packaging/sysusers.conf "$root/usr/lib/sysusers.d/planier.conf"
-install -D -m 644 -t "$root/usr/share/planier" packaging/planier.json packaging/agent-dhcp.json packaging/agent-vpn.json
-install -D -m 644 -t "$root/usr/share/doc/planier" docs/install.md docs/privacy.md CHANGELOG.md
+install -D -m 644 packaging/sysusers.conf "$root/usr/lib/sysusers.d/faraman.conf"
+install -D -m 644 -t "$root/usr/share/faraman" packaging/faraman.json packaging/agent-dhcp.json packaging/agent-vpn.json
+install -D -m 644 -t "$root/usr/share/doc/faraman" docs/install.md docs/privacy.md CHANGELOG.md
 # The licences, in the layout of Debian: a space before each line, a dot on the
 # empty ones. That of Go is the block of code of THIRD-PARTY.md.
 awk '/^```/ { on = !on; next } on' THIRD-PARTY.md > "$dir/bsd"
@@ -38,35 +38,35 @@ awk -v dir="$dir" '
   $0 == "@LICENSE@" { put("LICENSE"); next }
   $0 == "@BSD@" { put(dir "/bsd"); next }
   { print }' packaging/deb/copyright > "$dir/copyright"
-install -m 644 "$dir/copyright" "$root/usr/share/doc/planier/"
-install -D -m 644 -t "$root/etc/systemd" packaging/journald@planier.conf
-install -d -m 750 "$root/etc/planier"
-install -d -m 700 "$root/var/lib/planier"
+install -m 644 "$dir/copyright" "$root/usr/share/doc/faraman/"
+install -D -m 644 -t "$root/etc/systemd" packaging/journald@faraman.conf
+install -d -m 750 "$root/etc/faraman"
+install -d -m 700 "$root/var/lib/faraman"
 
 echo "== .deb"
 mkdir "$dir/deb"
-cp -a "$root" "$dir/deb/planier"
-mkdir "$dir/deb/planier/DEBIAN"
+cp -a "$root" "$dir/deb/faraman"
+mkdir "$dir/deb/faraman/DEBIAN"
 size=$(find "$root" -type f -printf '%s\n' | awk '{ n += $1 } END { print int(n / 1024) + 1 }')
-sed "s/@VERSION@/$version/; s/@SIZE@/$size/" packaging/deb/control > "$dir/deb/planier/DEBIAN/control"
-echo /etc/systemd/journald@planier.conf > "$dir/deb/planier/DEBIAN/conffiles"
-install -m 755 -t "$dir/deb/planier/DEBIAN" packaging/deb/postinst packaging/deb/prerm packaging/deb/postrm
-(cd "$dir/deb/planier" && find . -type f ! -path './DEBIAN/*' -printf '%P\n' | LC_ALL=C sort | xargs md5sum) > "$dir/md5sums"
-install -m 644 "$dir/md5sums" "$dir/deb/planier/DEBIAN/"
+sed "s/@VERSION@/$version/; s/@SIZE@/$size/" packaging/deb/control > "$dir/deb/faraman/DEBIAN/control"
+echo /etc/systemd/journald@faraman.conf > "$dir/deb/faraman/DEBIAN/conffiles"
+install -m 755 -t "$dir/deb/faraman/DEBIAN" packaging/deb/postinst packaging/deb/prerm packaging/deb/postrm
+(cd "$dir/deb/faraman" && find . -type f ! -path './DEBIAN/*' -printf '%P\n' | LC_ALL=C sort | xargs md5sum) > "$dir/md5sums"
+install -m 644 "$dir/md5sums" "$dir/deb/faraman/DEBIAN/"
 find "$dir/deb" "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 # xz, because Ubuntu would choose a compression that older systems cannot read.
-dpkg-deb --root-owner-group -Zxz --build "$dir/deb/planier" "$out/planier_${version}_amd64.deb"
+dpkg-deb --root-owner-group -Zxz --build "$dir/deb/faraman" "$out/faraman_${version}_amd64.deb"
 
 echo "== .rpm"
 sed "/@SYSUSERS@/ { r packaging/sysusers.conf
-d; }" packaging/planier.spec > "$dir/planier.spec"
+d; }" packaging/faraman.spec > "$dir/faraman.spec"
 rpmbuild --quiet -bb --target x86_64-linux \
   --define "_topdir $dir/rpm" --define "prepared $root" --define "number $version" \
-  --define "_buildhost planier" --define "use_source_date_epoch_as_buildtime 1" \
+  --define "_buildhost faraman" --define "use_source_date_epoch_as_buildtime 1" \
   --define "_binary_payload w6.xzdio" --define "_binary_filedigest_algorithm 8" \
-  --define "_rpmformat 4" --define "_rpmfilename planier-$version-1.x86_64.rpm" --define "_rpmdir $out" "$dir/planier.spec"
+  --define "_rpmformat 4" --define "_rpmfilename faraman-$version-1.x86_64.rpm" --define "_rpmdir $out" "$dir/faraman.spec"
 
 # Neither tool may change the program.
 sum=$(sha256sum < "$program" | cut -d ' ' -f 1)
-[ "$(dpkg-deb --fsys-tarfile "$out/planier_${version}_amd64.deb" | tar -xO ./usr/bin/planier | sha256sum | cut -d ' ' -f 1)" = "$sum" ]
-rpm -qp --qf '[%{FILENAMES} %{FILEDIGESTS}\n]' "$out/planier-$version-1.x86_64.rpm" | grep -Fqx "/usr/bin/planier $sum"
+[ "$(dpkg-deb --fsys-tarfile "$out/faraman_${version}_amd64.deb" | tar -xO ./usr/bin/faraman | sha256sum | cut -d ' ' -f 1)" = "$sum" ]
+rpm -qp --qf '[%{FILENAMES} %{FILEDIGESTS}\n]' "$out/faraman-$version-1.x86_64.rpm" | grep -Fqx "/usr/bin/faraman $sum"

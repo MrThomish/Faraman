@@ -1,6 +1,6 @@
-# Work of others in Planier
+# Work of others in Faraman
 
-Planier is under the GNU Affero General Public License, version 3 only: see `LICENSE`. It is made with the work below, whose licences ask to be shown. `planier license` prints all of them, so that the program carries them wherever it goes.
+Faraman is under the GNU Affero General Public License, version 3 only: see `LICENSE`. It is made with the work below, whose licences ask to be shown. `faraman license` prints all of them, so that the program carries them wherever it goes.
 
 ## In the program
 

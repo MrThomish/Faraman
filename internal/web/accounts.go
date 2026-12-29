@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MrThomish/planier/internal/auth"
-	"github.com/MrThomish/planier/internal/contract"
-	"github.com/MrThomish/planier/internal/qr"
+	"github.com/MrThomish/faraman/internal/auth"
+	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/qr"
 )
 
 // accountPages adds the pages about accounts to those that need a session.
@@ -857,7 +857,7 @@ func (s *Server) useAccess(w http.ResponseWriter, r *http.Request) {
 
 // --- own account ---------------------------------------------------------------------
 
-// ownData gives a person what Planier keeps about them, in a file that another
+// ownData gives a person what Faraman keeps about them, in a file that another
 // program can read (articles 15 and 20 of the GDPR).
 func (s *Server) ownData(w http.ResponseWriter, r *http.Request) {
 	all, err := s.Auth.Accounts()
@@ -904,7 +904,7 @@ func (s *Server) ownData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="planier-account-`+u.Name+`.json"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="faraman-account-`+u.Name+`.json"`)
 	e := json.NewEncoder(w)
 	e.SetEscapeHTML(false)
 	e.SetIndent("", "  ")

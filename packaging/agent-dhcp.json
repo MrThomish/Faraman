@@ -1,11 +1,11 @@
-// Configuration of an agent beside Kea: /etc/planier/agent.json
+// Configuration of an agent beside Kea: /etc/faraman/agent.json
 {
   "name": "dhcp",
   "listen": "192.0.2.10:9443",
   "tls": {
-    "ca": "/etc/planier/ca.crt",
-    "cert": "/etc/planier/dhcp.crt",
-    "key": "/etc/planier/dhcp.key"
+    "ca": "/etc/faraman/ca.crt",
+    "cert": "/etc/faraman/dhcp.crt",
+    "key": "/etc/faraman/dhcp.key"
   },
   "modules": [
     {
