@@ -25,6 +25,7 @@ import (
 
 func TestMain(m *testing.M) {
 	startDelay = 0
+	taken = func(port string) bool { return port == "8444" }
 	os.Exit(m.Run())
 }
 
@@ -274,10 +275,10 @@ func TestOptions(t *testing.T) {
 	}
 	m.put("/root/pve.pem", string(ca.Cert), 0o644)
 	const token = "faraman@pve!web=00000000-0000-4000-8000-000000000000"
-	m.passwords = []string{"not a token", token, "mail secret"}
+	m.passwords = []string{"not a secret", token, "mail secret"}
 	err = m.run("",
-		"1", "faraman.example.org,192.0.2.1", "443", "9000", "Mars/Olympus", "Europe/Paris",
-		"1,3", "3", "192.0.2.30", "/nowhere", m.at("/root/pve.pem"), "", "",
+		"1", "faraman.example.org,192.0.2.1", "0", "8444", "9000", "Mars/Olympus", "Europe/Paris",
+		"1,3", "3", "192.0.2.30", "/nowhere", m.at("/root/pve.pem"), "web", token, "", "", "",
 		"y", "mail.example.org", "none", "tls", "not an address", "faraman@example.org", "faraman", // mail
 		"yes", "Example Company", "privacy@example.org",
 		"help desk, extension 4242",
@@ -311,7 +312,39 @@ func TestOptions(t *testing.T) {
 			t.Errorf("%q is shown", hidden)
 		}
 	}
-	contains(t, m.out.String(), "a machine of its own", "from 1024 to 65535", "This is not a token", "accepted for a server on this machine only")
+	contains(t, m.out.String(), "a machine of its own", "from 1 to 65535", "already uses the port 8444", "written USER@REALM!NAME", "This is not the secret of faraman@pve!web", "accepted for a server on this machine only")
+}
+
+// A port below 1024 needs a right, which the service gets before it starts.
+func TestLowPort(t *testing.T) {
+	for port, low := range map[string]bool{"443": true, "1023": true, "1024": false, "": false} {
+		m := newMachine(t)
+		m.passwords = []string{"00000000-0000-4000-8000-000000000000"}
+		if err := m.run("", "1", "faraman.example.org", port, "UTC", "3", "192.0.2.30", "", "root@pam!other", "", "", "", "", "", "", ""); err != nil {
+			t.Fatalf("%v\n%s", err, m.out)
+		}
+		if c := m.web(); port != "" && c.Listen != ":"+port {
+			t.Errorf("port %s: listens on %s", port, c.Listen)
+		}
+		if got := m.read("/etc/faraman/pve-token"); got != "root@pam!other=00000000-0000-4000-8000-000000000000\n" {
+			t.Errorf("unexpected token: %s", got)
+		}
+		start := "systemctl enable --now faraman\nsystemctl is-active --quiet faraman"
+		if !low {
+			if _, err := os.Stat(m.at(webDropIn)); err == nil || strings.Join(m.commands, "\n") != start {
+				t.Errorf("port %s: the service gets a right for nothing: %v", port, m.commands)
+			}
+			continue
+		}
+		contains(t, m.read(webDropIn), "\n[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n")
+		contains(t, m.out.String(), "Linux reserves the ports below 1024", "Open the TCP port "+port)
+		if strings.Contains(m.out.String(), "example.org:443") {
+			t.Error("the address names the usual port")
+		}
+		if got := strings.Join(m.commands, "\n"); got != "systemctl daemon-reload\n"+start {
+			t.Errorf("port %s: %s", port, got)
+		}
+	}
 }
 
 // Giving up, or stopping in the middle, leaves nothing behind.
@@ -615,7 +648,7 @@ func TestContainer(t *testing.T) {
 	err = m.run("",
 		"faraman.example.org", "0", "443", "Europe/Paris",
 		"1", "localhost", "127.0.0.2", "::1", "192.0.2.10", "", "y", // Kea
-		"3", "192.0.2.30", "missing.pem", "pve-root-ca.pem", "", "", // Proxmox VE
+		"3", "192.0.2.30", "missing.pem", "pve-root-ca.pem", "", "", "", // Proxmox VE
 		"", "", "", // options
 		"") // write
 	if err != nil {

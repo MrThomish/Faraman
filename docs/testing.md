@@ -38,16 +38,16 @@ To support a new version, produce the same files with it and add its number to t
 
 ## Real installation
 
-In December 2026, Faraman, which was then called Planier, was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`.
+In December 2026, Faraman, which was then called Planier, was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`. Planier was then removed from its three machines, and Faraman 0.4.0, whose checksum starts with `0a0a1f1c`, installed with the guide and the assistant.
 
 | | Tried for real | Automatic tests only |
 | --- | --- | --- |
 | Proxmox VE | Version 9.3.1, one host with virtual machines, read directly by the interface. Token with its own rights and the role `PVEAuditor`, certificate checked with the authority of the host. Machines, host, storage and network cards all matched the documentation of the installation | Versions 9.0 to 9.2, containers, clusters of several hosts |
 | Failures of Proxmox VE | None | Host that is off or does not answer, token revoked or expired, then the repair |
-| Kea and OpenVPN | Both agents, with each of these packages. With 0.3.0, leases and sessions are read, and the update neither changed nor restarted Kea and OpenVPN | OpenVPN sessions after a restart of the VPN server, or of its machine |
-| Accounts | Creating an account, groups with different rights, second factor with the QR code | Blocking, resets, open sessions, lost access by e-mail |
-| Installation | The change from 0.1.0 to the Debian package, then the update to 0.3.0, for the interface and both agents. This update kept accounts, certificates and configuration | Going back to an earlier package, the assistant, the other systems and the `.rpm`, the container |
-| AIDE | Rules equivalent to those of the guide, on the machines of the interface and of the agents: nothing is reported after a restart of the services | None: the rules exactly as the guide gives them were tried by hand, in a container |
+| Kea and OpenVPN | Both agents, with each of these packages. With 0.3.0, leases and sessions are read, and the update neither changed nor restarted Kea and OpenVPN. The same with 0.4.0, whose installation neither changed nor restarted them either. After a restart of each machine, leases and sessions are read again without help | OpenVPN sessions after a restart of the VPN server alone, several servers on one machine |
+| Accounts | Creating an account, groups with different rights, second factor with the QR code. With 0.4.0, the first administrator made by the assistant, a personal one made with a link, then the first one blocked | Resets, the first administrator let in again, open sessions, lost access by e-mail |
+| Installation | The change from 0.1.0 to the Debian package, then the update to 0.3.0, for the interface and both agents. This update kept accounts, certificates and configuration. The assistant of 0.4.0, on the three machines, with port 443 given by hand afterwards | Port 443 chosen in the assistant, going back to an earlier package, the other systems and the `.rpm`, the container |
+| AIDE | Rules equivalent to those of the guide, on the machines of the interface and of the agents: nothing is reported after a restart of the services. With 0.4.0, only the syntax of the new rules was checked | None: the rules exactly as the guide gives them were tried by hand, in a container |
 
 The lines about Proxmox VE and accounts describe the trial of the first package. With 0.3.0, the overview showed both agents in this version with "Data up to date", and the same Proxmox VE was read without error. What is shown of a host that is offline in a cluster, new in 0.3.0, needs a cluster: it was not seen for real.
 

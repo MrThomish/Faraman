@@ -1,7 +1,7 @@
 // Configuration of the interface: /etc/faraman/faraman.json
 // Addresses below are examples (RFC 5737).
 {
-  "listen": ":8443",
+  "listen": ":8443", // for 443, see "The port" in docs/install.md
   "cert": "/etc/faraman/web.crt",
   "key": "/etc/faraman/web.key",
   // Accounts, which the administrators manage in the interface, and the key
