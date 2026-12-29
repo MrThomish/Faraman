@@ -1,0 +1,27 @@
+[version]
+wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+[interfaces]
+wg1 wg0
+[public-key]
+wg1	4sz8v1qE6IAjU9fHTBsN96CNWZsraphmmgqaXk7t0QA=
+wg0	jfPjaaxM/yQaO0hJ2tfgYu9fErvZPF5p3vGQT1owkj4=
+[listen-port]
+wg1	0
+wg0	0
+[endpoints]
+wg0	eQGyaUgqUDM9bmROoeA7/yFR6PZo70JzG8WW3sSdsjs=	198.51.100.99:51820
+wg0	0S4ylN7bss0E+J/Wg8lUvTpAolCwl4XtRkP0ygefDG8=	198.51.100.81:46064
+wg0	aX9FT2jDOHc1DF6td08MrEp1/McbwyIYAUEQx60kjWs=	(none)
+[allowed-ips]
+wg0	aX9FT2jDOHc1DF6td08MrEp1/McbwyIYAUEQx60kjWs=	198.18.200.3/32
+wg0	eQGyaUgqUDM9bmROoeA7/yFR6PZo70JzG8WW3sSdsjs=	198.18.200.4/32 198.18.64.0/24 2001:db8:64::/64
+wg0	0S4ylN7bss0E+J/Wg8lUvTpAolCwl4XtRkP0ygefDG8=	198.18.200.2/32 2001:db8:200::2/128
+[latest-handshakes]
+wg0	aX9FT2jDOHc1DF6td08MrEp1/McbwyIYAUEQx60kjWs=	0
+wg0	eQGyaUgqUDM9bmROoeA7/yFR6PZo70JzG8WW3sSdsjs=	0
+wg0	0S4ylN7bss0E+J/Wg8lUvTpAolCwl4XtRkP0ygefDG8=	1798541222
+[transfer]
+wg0	aX9FT2jDOHc1DF6td08MrEp1/McbwyIYAUEQx60kjWs=	0	0
+wg0	eQGyaUgqUDM9bmROoeA7/yFR6PZo70JzG8WW3sSdsjs=	0	2072
+wg0	0S4ylN7bss0E+J/Wg8lUvTpAolCwl4XtRkP0ygefDG8=	244	92
+[end]

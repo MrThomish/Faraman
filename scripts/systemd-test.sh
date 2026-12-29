@@ -1,9 +1,9 @@
 #!/bin/sh
 # Follows docs/install.md on this very machine, with the service files, then
 # checks that the agent reads a lease of a real Kea, a session of a real OpenVPN
-# server and a client of a real chrony, all installed from the packages of the
-# system, and the state of the machine, and that the interface manages its
-# accounts within the limits of its service.
+# server, a peer of a real WireGuard and a client of a real chrony, all installed
+# from the packages of the system, and the state of the machine, and that the
+# interface manages its accounts within the limits of its service.
 # On Debian and Ubuntu, apt installs and updates the package from an imitation
 # of the releases of GitHub, signed with a key made here.
 # It changes the system and cleans nothing: only for a machine made for tests.
@@ -34,7 +34,7 @@ show() {
   code=$?
   [ -z "${github-}" ] || kill "$github" || true
   if [ $code != 0 ]; then
-    journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server -u $chrony -u 'faraman-chrony*'
+    journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server -u $chrony -u 'faraman-chrony*' -u 'faraman-wireguard*' -u wg-quick@wg0
     if command -v ausearch > /dev/null; then ausearch -m avc -ts boot | tail -n 20; fi
   fi
   exit $code
@@ -45,12 +45,12 @@ packages() {
   case "$ID" in
     almalinux | fedora)
       [ "$ID" = fedora ] || dnf -yq install epel-release
-      dnf -yq install chrony iproute kea openvpn
+      dnf -yq install chrony iproute kea openvpn wireguard-tools
       ;;
     *)
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -q
-      apt-get install -qy --no-install-recommends ca-certificates chrony curl gnupg iproute2 kea-dhcp4-server openvpn udhcpc
+      apt-get install -qy --no-install-recommends ca-certificates chrony curl gnupg iproute2 kea-dhcp4-server openvpn udhcpc wireguard-tools
       ;;
   esac
 }
@@ -77,6 +77,34 @@ lease() {
 vpn() {
   (cd /etc/openvpn/client && ip netns exec device openvpn --daemon --writepid /run/vpn-client.pid --client --dev tun --proto udp4 \
     --remote 192.0.2.1 1194 --nobind --ca ca.crt --cert faraman-interface.crt --key faraman-interface.key)
+}
+
+# The fictional device opens a tunnel, and keeps it open. Its keys are there
+# because Ubuntu 26.04 lets wg open no other folder.
+keys=/etc/wireguard/test
+tunnel() {
+  ip -n device link add wg0 type wireguard
+  ip netns exec device wg set wg0 private-key $keys/device.key peer "$(cat $keys/server.pub)" preshared-key $keys/shared.key \
+    endpoint 192.0.2.1:51820 allowed-ips 198.18.220.1/32 persistent-keepalive 5
+  ip -n device address add 198.18.220.2/24 dev wg0
+  ip -n device link set wg0 up
+}
+
+# no_key FILE... stops if one holds a private or preshared key of WireGuard.
+no_key() {
+  for key in server.key shared.key; do
+    if grep -qFf $keys/$key "$@"; then echo "$key is given away"; exit 1; fi
+  done
+}
+
+# The keys stay out of the agent, which has no right to ask for them either, and
+# out of the logs.
+keys_kept() {
+  python3 "$src/scripts/machine.py" read-socket /run/faraman-wireguard.sock > socket.txt
+  grep -q '^\[end\]$' socket.txt
+  journalctl --no-pager --quiet --namespace='+faraman' -o cat > journal.txt
+  no_key socket.txt answer.json journal.txt
+  if runuser -u faraman -- wg show wg0 public-key 2> /dev/null; then echo "the user faraman can read WireGuard by itself"; exit 1; fi
 }
 
 # chrony forgets its clients when it stops.
@@ -192,15 +220,16 @@ packaged() {
 
 started() { systemctl show -p MainPID --value faraman faraman-agent | grep . | tr '\n' ' '; }
 
-# The answer of the agent must hold the lease, the session, the client of chrony
+# The answer of the agent must hold the lease, both sessions, the client of chrony
 # and the state of the machine. The first count of the updates can be long.
 check() {
   for _ in $(seq 45); do
     if curl -sS --cacert /etc/faraman/ca.crt --cert /etc/faraman/faraman-interface.crt --key /etc/faraman/faraman-interface.key https://127.0.0.1:9443/v1/documents > answer.json &&
       grep -q '"192\.0\.2\.100"' answer.json &&
       python3 "$src/scripts/machine.py" < answer.json > machine.txt; then
-      echo "the agent shows the lease, the session, the client of chrony and the state of the machine"
+      echo "the agent shows the lease, both sessions, the client of chrony and the state of the machine"
       cat machine.txt
+      keys_kept
       # The rights that the state of the machine needs, and what it used of them.
       [ "$(systemctl show -p MemoryMax --value faraman-agent)" = 536870912 ]
       echo "most memory used by the agent: $(cat "/sys/fs/cgroup$(systemctl show -p ControlGroup --value faraman-agent)/memory.peak" 2> /dev/null || echo unknown)"
@@ -239,7 +268,7 @@ expect() {
 
 sign_in() {
   expect 303 -d name=admin --data-urlencode "password=$password" -d "code=$(account code "$(cat admin.key)")" "$(site)/login"
-  leases="$(site)/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn-linux-time\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
+  leases="$(site)/s/$(sed -n 's/.*"name": "\(both\|dhcp-vpn-linux-time-wireguard\)".*/\1/p' /etc/faraman/agent.json)/dhcp/leases"
   # An update restarts the interface and the agent. When the agent comes second,
   # the interface soon asks it again.
   for _ in $(seq 5); do
@@ -247,6 +276,18 @@ sign_in() {
     sleep 2
   done
   expect 200 "$leases"
+  peers="${leases%/dhcp/leases}/wireguard/peers"
+  expect 200 "$peers"
+  no_key answer.html
+  # The interface reads the agents every 30 seconds. After a restart of the
+  # machine, its last reading can be older than the tunnel.
+  for _ in $(seq 20); do
+    expect 200 "$peers/csv"
+    no_key answer.html
+    if grep -q '^198\.18\.220\.2,Session open,' answer.html; then return; fi
+    sleep 2
+  done
+  echo "the interface does not show the open session of WireGuard:"; cat answer.html; exit 1
 }
 
 # The interface writes the accounts, and nothing else.
@@ -311,6 +352,28 @@ END
   systemctl enable $chrony
   systemctl restart $chrony
 
+  (
+    umask 077
+    mkdir $keys
+    cd $keys
+    for name in server device absent; do wg genkey > $name.key; wg pubkey < $name.key > $name.pub; done
+    wg genpsk > shared.key
+    cat > /etc/wireguard/wg0.conf <<END
+[Interface]
+PrivateKey = $(cat server.key)
+ListenPort = 51820
+Address = 198.18.220.1/24
+[Peer]
+PublicKey = $(cat device.pub)
+PresharedKey = $(cat shared.key)
+AllowedIPs = 198.18.220.2/32
+[Peer]
+PublicKey = $(cat absent.pub)
+AllowedIPs = 198.18.220.3/32, 198.18.230.0/24
+END
+  )
+  systemctl enable --now wg-quick@wg0
+
   # A service that fails now, and each time the machine starts.
   printf '[Unit]\nDescription=Made-up failure\n[Service]\nType=oneshot\nExecStart=/bin/false\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/made-up-failure.service
   systemctl enable --now made-up-failure || true
@@ -341,7 +404,8 @@ by_hand() {
     { "id": "dhcp", "type": "kea-dhcp4", "settings": {} },
     { "id": "vpn", "type": "openvpn", "settings": { "status_file": "/run/openvpn-server/status-server.log" } },
     { "id": "linux", "type": "linux", "settings": { "certificates": [ "/etc/faraman/*.crt", "127.0.0.1:8443" ] } },
-    { "id": "time", "type": "chrony", "settings": { "clients_socket": "/run/faraman-chrony.sock" } }
+    { "id": "time", "type": "chrony", "settings": { "clients_socket": "/run/faraman-chrony.sock" } },
+    { "id": "wireguard", "type": "wireguard", "settings": {} }
   ]
 }
 END
@@ -363,11 +427,11 @@ END
   systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf
   install -D -m 644 "$src/packaging/agent-linux.conf" /etc/systemd/system/faraman-agent.service.d/linux.conf
   install -m 644 "$src/packaging/agent-socket.conf" /etc/systemd/system/faraman-agent.service.d/socket.conf
-  cp "$src/packaging/faraman-chrony.socket" /etc/systemd/system/
+  cp "$src/packaging/faraman-chrony.socket" "$src/packaging/faraman-wireguard.socket" /etc/systemd/system/
   sed -i "s/^User=_chrony$/User=$chrony_user/" /etc/systemd/system/faraman-chrony@.service
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf
   systemctl daemon-reload
-  systemctl enable --now faraman-chrony.socket faraman-agent faraman
+  systemctl enable --now faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
 }
 
 # The same machine, configured by the assistant.
@@ -377,8 +441,8 @@ assistant() {
   [ "$(systemctl is-enabled faraman faraman-agent | sort -u)" = disabled ]
   [ "$(started)" = "0 0 " ]
   # Role, address, port, time zone, then one machine with everything, no option.
-  account answer "1|localhost|443|Europe/Paris|1,2,4,5|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
-  file=/root/faraman-authority/dhcp-vpn-linux-time.faraman
+  account answer "1|localhost|443|Europe/Paris|1,2,4,5,6|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
+  file=/root/faraman-authority/dhcp-vpn-linux-time-wireguard.faraman
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, certificates, start,
   # deletion of the file. Only the clients of chrony must be asked for.
@@ -404,6 +468,7 @@ case "$1" in
     $configure
     echo "== a lease and a session"
     lease
+    tunnel
     ;;
   folder)
     cd $work
@@ -421,6 +486,7 @@ case "$1" in
     cd $work
     echo "== everything started by itself with the machine"
     network
+    tunnel
     ;;
   switch)
     echo "== from a manual installation to the package, as in the guide"
@@ -469,7 +535,7 @@ case "$1" in
     [ ! -e /usr/bin/faraman ]
     # The service that keeps its log would write it again after its deletion.
     [ -z "$(systemctl list-units --plain --no-legend --state=active 'systemd-journald*@faraman.*')" ]
-    [ "$(systemctl is-active faraman faraman-agent faraman-chrony.socket | sort -u)" = inactive ]
+    [ "$(systemctl is-active faraman faraman-agent faraman-chrony.socket faraman-wireguard.socket | sort -u)" = inactive ]
     if ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/sockets.target.wants | grep faraman; then echo "a service is still enabled"; exit 1; fi
     ls /etc/faraman/faraman.json /etc/faraman/users.key /var/lib/faraman/users.json
     if command -v apt-get > /dev/null; then

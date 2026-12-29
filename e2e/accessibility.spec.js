@@ -10,6 +10,7 @@ const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-prac
 const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
+  "/s/vpn/wireguard/peers", "/s/vpn/wireguard/interfaces",
   "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network",
   "/s/linux/linux/machine", "/s/linux/linux/updates", "/s/linux/linux/services", "/s/linux/linux/disks", "/s/linux/linux/certificates",
   "/s/linux/time/clock", "/s/linux/time/sources", "/s/linux/time/clients",

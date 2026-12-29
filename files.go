@@ -33,3 +33,11 @@ var ChronySocket []byte
 
 //go:embed packaging/faraman-chrony@.service
 var ChronyService []byte
+
+// The same for the peers of WireGuard.
+//
+//go:embed packaging/faraman-wireguard.socket
+var WireGuardSocket []byte
+
+//go:embed packaging/faraman-wireguard@.service
+var WireGuardService []byte
