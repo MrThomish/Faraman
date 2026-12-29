@@ -10,6 +10,13 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 - `apt` installs Faraman on Debian and Ubuntu, and `apt upgrade` updates it with the rest of the system. There is one file to download on each machine, which tells `apt` where the versions are and which key signs them. A version that is not signed with this key is refused. For AlmaLinux and Fedora, the package is still downloaded at each version.
 - The checksums of the files of a version are signed too: see "With a downloaded package" in the installation guide.
+- Five sets of colours to choose from on the page "Display", each in light and dark: Lighthouse, the usual one, Slate, Salt pans, Garrigue and High contrast. The choice stays in the browser, in a cookie named on the page "Your data".
+
+### Changed
+
+- The colours of the statuses are further apart. For some people who are colour-blind, "Incomplete" and "Unreachable" had almost the same colour in the light theme, and so did "Data up to date" and "Unreachable" in the dark one. The icon and the words already told them apart, and still do.
+- A device that asks for more contrast now gets the set High contrast, whatever was chosen, and the page "Display" says so.
+- In the dark theme, the search field of the header has a visible outline.
 
 ## [0.4.0] - 2026-12-29
 

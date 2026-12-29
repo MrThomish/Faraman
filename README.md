@@ -16,7 +16,7 @@ Faraman is named after a French lighthouse, in the Camargue. Up to version 0.3.0
 - Shows each person the services of their groups only. Administrators manage accounts, groups and open sessions in the pages; everyone signs in with a second factor.
 - Lets people replace a forgotten password or a lost second factor by e-mail, if you give it a mail server.
 - Says how old each piece of data is, and explains failures in plain words.
-- Speaks English and French, in a light or dark theme, and is designed for WCAG 2.2 AA.
+- Speaks English and French, in five sets of colours, each light and dark, and is designed for WCAG 2.2 AA.
 
 It never changes a service: the only thing it writes is its own accounts file. It sends no alerts, keeps no history and contacts no third party, except the mail server if you give one. A page tells people what it holds about them.
 

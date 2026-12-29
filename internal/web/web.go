@@ -228,6 +228,7 @@ type page struct {
 	Section string // part of the site named in the header
 	Version string
 	Assets  string
+	Palette string
 	Theme   string
 	Size    string
 	Spacing string
@@ -279,7 +280,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	l := s.locale(r)
 	p := page{
 		locale: l, Title: l.T(title), Version: s.Version, Assets: s.assets,
-		Theme: oneOf(pref(r, "theme"), themes), Size: oneOf(pref(r, "size"), sizes), Spacing: oneOf(pref(r, "spacing"), spacings),
+		Palette: oneOf(pref(r, "palette"), palettes), Theme: oneOf(pref(r, "theme"), themes), Size: oneOf(pref(r, "size"), sizes), Spacing: oneOf(pref(r, "spacing"), spacings),
 		Path: r.URL.RequestURI(), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
 	}
 	if r.Method != http.MethodGet || p.Home {
@@ -429,6 +430,7 @@ func local(next string) string {
 // --- display choices ---------------------------------------------------------
 
 var (
+	palettes = []string{"lighthouse", "slate", "salt", "garrigue", "contrast"} // sets of colours of style.css
 	themes   = []string{"auto", "light", "dark"}
 	sizes    = []string{"normal", "large", "larger"}
 	spacings = []string{"compact", "wide"}
@@ -464,6 +466,7 @@ func (s *Server) forget(w http.ResponseWriter, name string) {
 
 type displayPage struct {
 	Languages []Language
+	Palettes  []string
 	Themes    []string
 	Sizes     []string
 	Spacings  []string
@@ -472,7 +475,7 @@ type displayPage struct {
 
 func (s *Server) display(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "display", "display.title",
-		displayPage{Languages, themes, sizes, spacings, r.URL.Query().Has("saved")})
+		displayPage{Languages, palettes, themes, sizes, spacings, r.URL.Query().Has("saved")})
 }
 
 func (s *Server) saveDisplay(w http.ResponseWriter, r *http.Request) {
@@ -480,7 +483,7 @@ func (s *Server) saveDisplay(w http.ResponseWriter, r *http.Request) {
 	for _, l := range Languages {
 		codes = append(codes, l.Code)
 	}
-	for name, allowed := range map[string][]string{"lang": codes, "theme": themes, "size": sizes, "spacing": spacings} {
+	for name, allowed := range map[string][]string{"lang": codes, "palette": palettes, "theme": themes, "size": sizes, "spacing": spacings} {
 		if v := r.PostFormValue(name); slices.Contains(allowed, v) {
 			s.keep(w, name, v)
 		}
