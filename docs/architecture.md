@@ -21,7 +21,7 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 
 ## Path of the data
 
-1. Every 30 seconds, the collector asks each agent for `GET /v1/documents`.
+1. Every 30 seconds, the collector asks each agent for `GET /v1/documents`. When the interface has just started and an agent does not listen yet, it asks again after 1, 2, 4, 8, then 16 seconds.
 2. The agent runs its modules at the same time, each with a time limit. A module that crashes or hangs gives an "unreachable" document; the others are not affected.
 3. The collector checks every cell against the contract. It refuses a doubtful answer as a whole.
    A service that is read over the network has no agent: the collector runs its module itself, with the same limits and checks.

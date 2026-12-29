@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,13 +59,29 @@ func newLab(t *testing.T) *lab {
 
 func (l *lab) serve(t *testing.T, h http.Handler) string {
 	t.Helper()
+	return l.serveOn(t, "127.0.0.1:0", h)
+}
+
+func (l *lab) serveOn(t *testing.T, address string, h http.Handler) string {
+	t.Helper()
 	pool, _ := pki.Pool(l.ca.Cert)
 	p, err := pki.NewServer(l.ca, "agent", []string{"127.0.0.1"}, time.Now())
 	s := httptest.NewUnstartedServer(h)
+	_ = s.Listener.Close()
+	s.Listener = listen(t, address)
 	s.TLS = pki.AgentTLS(pool, pair(t, p, err), "planier-interface")
 	s.StartTLS()
 	t.Cleanup(s.Close)
 	return s.URL
+}
+
+func listen(t *testing.T, address string) net.Listener {
+	t.Helper()
+	l, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
 }
 
 func runner(id string, m module.Module) *module.Runner {
@@ -156,6 +173,54 @@ func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 	s := c.States()[0]
 	if s.Failure != ReasonInvalid || len(s.Documents) != 1 || !s.LastTry.After(s.LastSuccess) {
 		t.Errorf("source failure: %+v", s)
+	}
+}
+
+// An update restarts the interface and the agent of one machine, in any order.
+func TestAgentThatStartsLaterIsReadSoon(t *testing.T) {
+	l := newLab(t)
+	free := listen(t, "127.0.0.1:0")
+	address := free.Addr().String()
+	_ = free.Close()
+	c := New([]Source{{ID: "s", URL: "https://" + address}}, l.client, time.Hour)
+	c.Start(t.Context())
+	until := func(done func(State) bool) State {
+		t.Helper()
+		for range 200 {
+			if s := c.States()[0]; done(s) {
+				return s
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("nothing after 10 seconds: %+v", c.States()[0])
+		return State{}
+	}
+	if s := until(func(s State) bool { return !s.LastTry.IsZero() }); s.Failure != ReasonRefused {
+		t.Fatalf("no agent yet: %+v", s)
+	}
+	l.serveOn(t, address, agent.Handler("a", "test", []*module.Runner{runner("m", fake{good})}))
+	until(func(s State) bool { return !s.LastSuccess.IsZero() })
+}
+
+func TestOnlyAnAbsentAgentIsTriedAgainSoon(t *testing.T) {
+	c := New([]Source{{ID: "s"}}, nil, 30*time.Second)
+	for _, test := range []struct {
+		state State
+		tries int
+		want  time.Duration
+	}{
+		{State{Failure: ReasonRefused}, 0, time.Second},
+		{State{Failure: ReasonRefused}, 3, 8 * time.Second},
+		{State{Failure: ReasonRefused}, 5, 30 * time.Second},
+		{State{Failure: ReasonRefused}, 1000, 30 * time.Second},
+		{State{Failure: ReasonRefused, LastSuccess: time.Now()}, 0, 30 * time.Second},
+		{State{Failure: ReasonCertificate}, 0, 30 * time.Second},
+		{State{LastSuccess: time.Now()}, 0, 30 * time.Second},
+	} {
+		c.states[0] = test.state
+		if got := c.wait(0, test.tries); got != test.want {
+			t.Errorf("%s after %d tries: %v instead of %v", test.state.Failure, test.tries, got, test.want)
+		}
 	}
 }
 

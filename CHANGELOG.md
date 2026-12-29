@@ -17,6 +17,7 @@ Nothing to do when updating, except for the two cases named below.
 - Lost access by e-mail: anyone who could open the sign-in page, even without an account, could stop the interface. A few thousand requests for a link, sent in seconds under other names, took more memory than the service is allowed. systemd then started it again, and everyone was signed out. They also cancelled the limit on the messages sent to an account. Refused requests are no longer remembered. This only concerns installations with the section `mail`: update them.
 - Tables saved as CSV: a name that starts with a line feed, or with a wide sign such as `＝`, is now neutralised as the other formulas are.
 - A page opened at the very moment when its account was deleted answers "Page not found" instead of nothing.
+- On a machine that holds both the interface and an agent, an update or a restart could start the interface first. Its pages then said "Page not found", or showed the agent as unreachable, for 30 seconds. The interface now asks such an agent again after one second.
 - Installation guide: AIDE also reports a folder of the agent after each of its restarts. The guide said that a machine with only an agent needed nothing. If AIDE watches such a machine, add the rules of "If AIDE watches the machine" there too. On the machine of the interface, the rules that you already added are enough, unless it also runs an agent.
 
 ## [0.3.0] - 2026-12-29
