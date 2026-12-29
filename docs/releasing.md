@@ -71,10 +71,12 @@ This was chosen to stay simple: nothing to install or to type for a version. Its
 
 ### Create it, once
 
-On a Linux machine of the owner, with the package `gnupg`:
+Done on 29 December 2026: `packaging/faraman.asc` is in the repository, and its fingerprint in [install.md](install.md#with-apt). What follows is for a key that would replace it.
+
+On a Linux machine of the owner, with the package `gnupg`, in one terminal:
 
 ```sh
-export GNUPGHOME=$(mktemp -d)                             # a folder for this key alone
+export GNUPGHOME=$(mktemp -d -p /dev/shm)                 # a folder for this key alone, in memory
 gpg --batch --passphrase "" --quick-generate-key "Faraman packages" ed25519 sign never
 gpg --armor --export "Faraman packages" > faraman.asc     # writes the public key in this folder
 gpg --fingerprint "Faraman packages"                      # shows its fingerprint
@@ -86,8 +88,15 @@ The key has no password and no end date, so keep the text shown by the last comm
 ```sh
 gpgconf --kill all
 rm -r "$GNUPGHOME"
-unset GNUPGHOME
 clear
+```
+
+Read the copy back before you rely on it. After the second command, paste it, then press Enter and Ctrl+D. The fingerprint must be the same. Delete it again afterwards, with the three commands above:
+
+```sh
+export GNUPGHOME=$(mktemp -d -p /dev/shm)
+gpg --batch --import
+gpg --fingerprint "Faraman packages"
 ```
 
 In a pull request, put `faraman.asc` in `packaging/`, and its fingerprint in [install.md](install.md).
