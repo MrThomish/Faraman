@@ -1,4 +1,4 @@
-<img src="internal/web/static/icon.svg" alt="" width="96" height="96">
+<img src="internal/web/static/icon.svg" alt="Logo of Faraman: a lighthouse" width="96" height="96">
 
 # Faraman
 
