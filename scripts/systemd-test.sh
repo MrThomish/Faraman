@@ -76,10 +76,12 @@ vpn() {
     --remote 192.0.2.1 1194 --nobind --ca ca.crt --cert faraman-interface.crt --key faraman-interface.key)
 }
 
-# The fictional device opens a tunnel, and keeps it open.
+# The fictional device opens a tunnel, and keeps it open. Its keys are there
+# because Ubuntu 26.04 lets wg open no other folder.
+keys=/etc/wireguard/test
 tunnel() {
   ip -n device link add wg0 type wireguard
-  ip netns exec device wg set wg0 private-key device.key peer "$(cat server.pub)" preshared-key shared.key \
+  ip netns exec device wg set wg0 private-key $keys/device.key peer "$(cat $keys/server.pub)" preshared-key $keys/shared.key \
     endpoint 192.0.2.1:51820 allowed-ips 198.18.220.1/32 persistent-keepalive 5
   ip -n device address add 198.18.220.2/24 dev wg0
   ip -n device link set wg0 up
@@ -90,7 +92,7 @@ keys_kept() {
   python3 "$src/scripts/machine.py" read-socket /run/faraman-wireguard.sock > socket.txt
   grep -q '^\[end\]$' socket.txt
   for key in server.key shared.key; do
-    if grep -qFf $key socket.txt answer.json; then echo "$key is given away"; exit 1; fi
+    if grep -qFf $keys/$key socket.txt answer.json; then echo "$key is given away"; exit 1; fi
   done
   if runuser -u faraman -- wg show wg0 public-key 2> /dev/null; then echo "the user faraman can read WireGuard by itself"; exit 1; fi
 }
@@ -240,6 +242,8 @@ END
 
   (
     umask 077
+    mkdir $keys
+    cd $keys
     for name in server device absent; do wg genkey > $name.key; wg pubkey < $name.key > $name.pub; done
     wg genpsk > shared.key
     cat > /etc/wireguard/wg0.conf <<END
