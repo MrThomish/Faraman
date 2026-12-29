@@ -18,6 +18,7 @@ docker build --quiet --pull --platform linux/amd64 --file "$src/Dockerfile" --ta
   --label org.opencontainers.image.version="$version" \
   --label org.opencontainers.image.created="$3T00:00:00Z" \
   --label org.opencontainers.image.source=https://github.com/MrThomish/Planier \
+  --label "org.opencontainers.image.licenses=AGPL-3.0-only AND BSD-3-Clause AND MPL-2.0 AND MIT" \
   "$dir"
 docker save "$image" | gzip -9n > "$out/planier-$version-image-amd64.tar.gz"
 sed "s/planier:VERSION/$image/" "$src/compose.yaml" > "$out/compose.yaml"

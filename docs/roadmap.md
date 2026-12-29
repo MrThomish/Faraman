@@ -31,12 +31,12 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 ## Before the repository becomes public
 
-- [ ] Choose a licence and add `LICENSE`. Without one, nobody has the right to reuse the code. Write it in `packaging/deb/copyright` and `packaging/planier.spec` too.
+- [x] Choose a licence: the GNU Affero General Public License, version 3 only. Version 0.3.0 and the earlier ones were published without one.
 - [ ] Sign the packages, and offer them in a repository, so that `apt upgrade` and `dnf upgrade` also update Planier. Give a contact address in `packaging/deb/control`, where it is a GitHub address that receives nothing.
 - [ ] Check that the name is free: similar projects, trademarks, package names.
-- [ ] Read again everything that becomes visible: code, whole history, branches, pull requests, issues, and logs of GitHub Actions.
-- [ ] Add `SECURITY.md`, with a private way to report a flaw, and decide who answers.
-- [ ] Add `CONTRIBUTING.md` and a code of conduct. Both this file and `SECURITY.md` must ask people never to paste real names, addresses or logs in an issue.
+- [ ] Read again everything that becomes visible: code, whole history, branches, pull requests, issues, and logs of GitHub Actions. Done on 29 December 2026, nothing real was found. To do again for what was added since, just before opening.
+- [ ] Turn on the private form that `SECURITY.md` names, in the settings of the repository. GitHub [only offers it](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) to public ones.
+- [x] Add `SECURITY.md`, `CONTRIBUTING.md` and a code of conduct, which ask people never to paste real names, addresses or logs.
 - [ ] Ask ANSSI, the French cybersecurity agency, whether publishing Planier needs a [declaration of a means of cryptology](https://cyber.gouv.fr/controle-relatif-un-moyen-de-cryptologie). Planier encrypts its connections, and French law asks the supplier for one before supply, with some exceptions. Debian [made one](https://www.debian.org/legal/anssi.en.html).
 - [ ] Read again the [European rules on the security of software](privacy.md#for-the-authors-of-planier) if Planier is ever sold, or offered with paid versions or paid updates.
 - [ ] Protect `main`: required checks, no direct push.

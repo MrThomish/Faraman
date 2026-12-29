@@ -6,6 +6,11 @@ What changes for those who use or install Planier, most recent version first. Th
 
 Nothing to do when updating, except for the two cases named below.
 
+### Added
+
+- Planier now has a licence: the GNU Affero General Public License, version 3 only. You can use, change and share it. If you change it and open it to other people, you must offer them your source code. The help page says so and links to the source, and `planier license` prints the texts, with those of the components.
+- `SECURITY.md` says how to report a flaw in private, `CONTRIBUTING.md` how to report a problem or propose a change.
+
 ### Fixed
 
 - Proxmox VE: a token whose role covers only a part of the server, for example a single machine, was accepted without a word, and the rest was missing from the tables. The document is now shown as incomplete, and says which right is missing and where. If this appears after the update, give the role `PVEAuditor` on the path `/`, as in the [installation guide](docs/install.md#6-proxmox-ve). A token made with the commands of the guide is not affected.

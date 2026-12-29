@@ -1,0 +1,14 @@
+name: Propose something
+description: Another service to read, or a change
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Planier only reads: it changes no service, sends no alert and keeps no history. **This page is public:** do not paste any name, address or domain of a real installation.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: What you want to know or do, and how you do it today. For another service, name it with its version, and say how it can be read without being changed.
+    validations:
+      required: true
