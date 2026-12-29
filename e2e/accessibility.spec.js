@@ -37,21 +37,34 @@ async function check(page, rules) {
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target + " " + n.failureSummary).join(" | ")}`)).toEqual([]);
 }
 
+// In two parts, so that a slow machine has the time for each.
+const middle = Math.ceil(pages.length / 2);
+const parts = { "first half": pages.slice(0, middle), "second half": pages.slice(middle) };
+
 for (const colorScheme of ["light", "dark"]) {
-  test(`every page passes the rules, ${colorScheme} theme`, async ({ browser, site, session }) => {
+  for (const [part, paths] of Object.entries(parts)) {
+    test(`every page passes the rules, ${part}, ${colorScheme} theme`, async ({ browser, site, session }) => {
+      test.setTimeout(180_000);
+      const context = await browser.newContext({ storageState: session, colorScheme, locale: "fr-FR" });
+      const page = await context.newPage();
+      for (const path of paths) {
+        await test.step(path, async () => {
+          await page.goto(site + path);
+          await check(page);
+          await unfold(page);
+          await check(page);
+          await expect(page.locator("h1")).toHaveCount(1);
+          await expect(page).toHaveTitle(/ – Faraman$/);
+        });
+      }
+      await context.close();
+    });
+  }
+
+  test(`the overview passes the rules, ${colorScheme} theme`, async ({ browser, site, session }) => {
     test.setTimeout(180_000);
     const context = await browser.newContext({ storageState: session, colorScheme, locale: "fr-FR" });
     const page = await context.newPage();
-    for (const path of pages) {
-      await test.step(path, async () => {
-        await page.goto(site + path);
-        await check(page);
-        await unfold(page);
-        await check(page);
-        await expect(page.locator("h1")).toHaveCount(1);
-        await expect(page).toHaveTitle(/ – Faraman$/);
-      });
-    }
     for (const layout of layouts) {
       await test.step(layout, async () => {
         await choose(context, site, layout);

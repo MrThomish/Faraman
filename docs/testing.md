@@ -10,6 +10,17 @@ cd e2e && npm ci && npx playwright test          # browser and accessibility
 
 The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govulncheck` and random inputs. `govulncheck` also runs once a month without any change.
 
+## On GitHub
+
+| When | What runs |
+| --- | --- |
+| Draft pull request | Nothing: it cannot be merged. To try one all the same, open Actions, then Checks or Systems, press "Run workflow" and choose its branch |
+| Pull request ready for review, then each new commit | `ci.yml`, and `systems.yml` when what it tests changes. A new commit stops the checks of the one before |
+| Merge into `main` | `main.yml`. When the pull request was up to date with `main` and its checks passed, they have already read exactly these files, and do not run again. In any other case, and in case of doubt, `ci.yml` runs again. So it does after a change of `go.sum` or `ci.yml`, to fill the caches that all pull requests share |
+| First day of the month, and before each version | `ci.yml` and `systems.yml`, whole |
+
+GitHub offers these minutes to public repositories, and [counts them](https://docs.github.com/en/billing/concepts/product-billing/github-actions) in private ones: 2,000 a month on a Linux machine with the free plan, each job rounded up to the next minute.
+
 ## Fixtures
 
 `internal/module/*/testdata` holds files written by real servers, installed from the Debian archive in an isolated network with fictional clients:
@@ -73,6 +84,8 @@ The [list of systems](../README.md#supported-systems) comes from three kinds of 
 | SELinux | Not used by this system | Enabled on AlmaLinux | Not covered |
 | Restart | Only the folder of OpenVPN is created again | The whole machine | The container |
 | Accounts | Yes | Yes, also after the restart | Yes |
+
+The OpenVPN server of these tests writes its sessions every 2 seconds, where the service of the system does so every minute. The file, its rights and its format are the same.
 
 `scripts/systemd-test.sh` does the installation and the checks. It installs services and replaces the configuration of Kea, so run it only on a machine made for tests:
 

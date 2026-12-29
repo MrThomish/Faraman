@@ -47,7 +47,7 @@ As long as the repository is private, step 3 is left out and the draft is not si
 
 To give up before the last step, delete the draft: nothing else remains. If something was merged in the meantime, delete the draft and start again from step 1 or 2.
 
-`sh scripts/build-release.sh` rehearses the build on any Linux computer with Go, `dpkg-deb` and `rpmbuild`. Its program calls itself `dev`, followed by its commit, and its packages take the number of the last version, followed by `+dev` and the commit. Each pull request is tested with them, and they can be downloaded for 30 days from its checks, under the names `faraman-packages` and `faraman-image`.
+`sh scripts/build-release.sh` rehearses the build on any Linux computer with Go, `dpkg-deb` and `rpmbuild`. Its program calls itself `dev`, followed by its commit, and its packages take the number of the last version, followed by `+dev` and the commit. Each pull request is tested with them, and they can be downloaded for 7 days from its checks, under the names `faraman-packages` and `faraman-image`.
 
 ## The packages
 
