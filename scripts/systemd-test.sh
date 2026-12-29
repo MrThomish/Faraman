@@ -465,7 +465,7 @@ assistant() {
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, certificates, start,
   # deletion of the file. Only the clients of chrony must be asked for.
-  { printf '\n\n\n\ny\n'; yes ""; } | faraman setup $file > agent.txt || { cat agent.txt; exit 1; }
+  { printf '\n\n\n\ny\n'; yes "" | head -n 40; } | faraman setup $file > agent.txt || { cat agent.txt; exit 1; }
   cat agent.txt
   grep -q 'does not answer on its local port' agent.txt
   [ ! -e $file ]
