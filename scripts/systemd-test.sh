@@ -279,9 +279,15 @@ sign_in() {
   peers="${leases%/dhcp/leases}/wireguard/peers"
   expect 200 "$peers"
   no_key answer.html
-  expect 200 "$peers/csv"
-  grep -q '^198\.18\.220\.2,Session open,' answer.html
-  no_key answer.html
+  # The interface reads the agents every 30 seconds. After a restart of the
+  # machine, its last reading can be older than the tunnel.
+  for _ in $(seq 20); do
+    expect 200 "$peers/csv"
+    no_key answer.html
+    if grep -q '^198\.18\.220\.2,Session open,' answer.html; then return; fi
+    sleep 2
+  done
+  echo "the interface does not show the open session of WireGuard:"; cat answer.html; exit 1
 }
 
 # The interface writes the accounts, and nothing else.
