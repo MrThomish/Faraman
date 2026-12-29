@@ -14,6 +14,8 @@ Numbers follow [Semantic Versioning](https://semver.org/). They cover what an ad
 
 A published version never changes. A mistake is fixed in a new version.
 
+`apt upgrade` installs a version together with everything else, and nobody reads the changelog at that moment. So a version must keep an installation working **before** its administrator does what the changelog asks. If this is impossible, wait for a version that can.
+
 ## What a version contains
 
 | File | Content |
@@ -22,10 +24,13 @@ A published version never changes. A mistake is fixed in a new version.
 | `faraman-X.Y.Z-1.x86_64.rpm` | The package for AlmaLinux and Fedora |
 | `faraman-X.Y.Z-linux-amd64` | The program alone, for other systems. The packages hold this very file |
 | `faraman-X.Y.Z-image-amd64.tar.gz` and `compose.yaml` | The interface alone in a container image, with the same program, and the file that starts it |
-| `SHA256SUMS` | Their SHA-256 checksums |
+| `faraman.sources` | What a user downloads once: the address of the versions for `apt`, and the public key |
+| `Packages`, `Release`, `InRelease` | What `apt` reads then: the description of the package, its checksum, and this checksum with its signature |
+| `SHA256SUMS`, `SHA256SUMS.asc` | The SHA-256 checksums of the files above, except `InRelease`, and their signature |
+| `faraman.asc` | The public key that checks both signatures |
 | Notes of the release | The changes, copied from `CHANGELOG.md`, the checksum of the program and the version of Go |
 
-A checksum shows that a download is complete, and that an installed program is the published one. It is not a signature: someone able to replace the program on the release page could replace the checksum too. Two things limit that risk:
+A checksum shows that a download is complete, and that an installed program is the published one. The signature shows that this checksum comes from the owner of the key, and `apt` installs nothing without it. Two other things limit the harm that a stolen account could do:
 
 - **Anyone can build the same file again** from the source, with the same version of Go, and compare. See [install.md](install.md#or-build-it).
 - **GitHub can lock published versions.** In the settings of the repository, section "Releases", "Enable release immutability" prevents any later change of the files and of the tag. It applies to versions published after it was enabled.
@@ -33,9 +38,12 @@ A checksum shows that a download is complete, and that an installed program is t
 ## Steps
 
 1. **Prepare.** In a pull request, move the lines under `Unreleased` in `CHANGELOG.md` to a new section `## [X.Y.Z] - YYYY-MM-DD`, start it with what must be done when updating, and update the links at the end of the file. Merge it once the checks pass.
-2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines of Debian and AlmaLinux included, builds the program, the packages and the image, tries a complete installation with that very program and with that image, and creates a draft. Only the people who can write to the repository see it.
-3. **Read the draft** in the [releases](https://github.com/MrThomish/Faraman/releases): number, notes, six files.
-4. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built.
+2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines of Debian and AlmaLinux included, builds the program, the packages and the image, and tries a complete installation with that very program and with that image.
+3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, and creates a draft. Only the people who can write to the repository see it.
+4. **Read the draft** in the [releases](https://github.com/MrThomish/Faraman/releases): number, notes, twelve files, among them `InRelease` and `SHA256SUMS.asc`.
+5. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built. `apt` proposes the version at once. The workflow "Published version" then installs it from GitHub on Debian and Ubuntu, as the guide says.
+
+As long as the repository is private, step 3 is left out and the draft is not signed: GitHub only protects such a key in public repositories, and `apt` could not read the files anyway. Such a draft still lets the owner try the packages before the opening.
 
 To give up before the last step, delete the draft: nothing else remains. If something was merged in the meantime, delete the draft and start again from step 1 or 2.
 
@@ -45,7 +53,68 @@ To give up before the last step, delete the draft: nothing else remains. If some
 
 `scripts/build-packages.sh` makes them with `dpkg-deb` and `rpmbuild`, the tools of Debian and of Red Hat, from the files of `packaging/`. No other tool comes between the program and the machines that install it. Builds on Debian 12 and 13 gave the same `.deb`, byte for byte. The `.rpm` depends on the version of `rpmbuild`.
 
-The packages are not signed, and no package repository exists: `apt upgrade` and `dnf upgrade` do not know Faraman, and each version is downloaded by hand.
+## The repository for apt
+
+There is no server: each version is a small [repository for apt](https://manpages.debian.org/trixie/apt/sources.list.5.en.html) by itself. `scripts/build-index.sh` writes `Packages`, `Release` and `faraman.sources` next to the package. The address in `faraman.sources`, `/releases/latest/download`, is the one that GitHub [keeps for the files of the latest version](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). So the version that GitHub shows as "Latest" is the one that everybody receives.
+
+- **Never change** `Origin`, `Label`, `Suite` or `Codename` in `Release`: `apt` would stop and ask every user for a confirmation.
+- **Never publish a version without** `InRelease`: `apt update` would report an error on every machine, until the next version.
+- `scripts/systemd-test.sh` installs and updates the package with a real `apt`, from an imitation of these addresses. It also checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards.
+
+`dnf` has nothing similar: it needs a folder, which a release cannot hold. The `.rpm` is downloaded by hand.
+
+## The key
+
+One key signs the versions. Its secret part exists in two places only: a secret of GitHub, which nothing can read before the owner approves a version, and a copy that the owner keeps elsewhere. Its public part is `packaging/faraman.asc`.
+
+This was chosen to stay simple: nothing to install or to type for a version. Its limit is that whoever takes over the account of the owner on GitHub can also sign a version. Protect this account with a second factor.
+
+### Create it, once
+
+On a Linux machine of the owner, with the package `gnupg`:
+
+```sh
+export GNUPGHOME=$(mktemp -d)                             # a folder for this key alone
+gpg --batch --passphrase "" --quick-generate-key "Faraman packages" ed25519 sign never
+gpg --armor --export "Faraman packages" > faraman.asc     # writes the public key in this folder
+gpg --fingerprint "Faraman packages"                      # shows its fingerprint
+gpg --armor --export-secret-keys "Faraman packages"       # shows the secret key
+```
+
+The key has no password and no end date, so keep the text shown by the last command, from `-----BEGIN` to the end of the line `-----END`, in a password manager. Never send it to anybody, nor paste it in a conversation. Then delete it from this machine:
+
+```sh
+gpgconf --kill all
+rm -r "$GNUPGHOME"
+unset GNUPGHOME
+clear
+```
+
+In a pull request, put `faraman.asc` in `packaging/`, and its fingerprint in [install.md](install.md).
+
+### Give it to GitHub
+
+This needs a public repository. Create the rules first, the secret last. In the settings of the repository, open **Environments**, press **New environment**, and name it `signing`:
+
+1. **Required reviewers**: select it and add the owner. Leave "Prevent self-review" off, or the owner could not approve a version that they started.
+2. Clear **Allow administrators to bypass configured protection rules**, then press **Save protection rules**.
+3. **Deployment branches and tags**: choose the selected ones, and add a rule for the branch `main` only.
+4. **Environment secrets**: press **Add environment secret**, name it `SIGNING_KEY`, and paste the secret key.
+
+A workflow changed in another branch or in a pull request cannot read it.
+
+### Change it
+
+`apt` only accepts the key that each machine has received in `faraman.sources`. After another key, `apt update` fails everywhere until the administrator downloads this file again. So keep the key as long as it is neither lost nor stolen. If it was stolen, create another one, replace the secret, `packaging/faraman.asc` and the fingerprint, publish a version, and write in the changelog that `faraman.sources` must be downloaded again.
+
+### Sign on another machine
+
+The owner can take the signature back at any time, without any change for the users: remove the job `sign` of `.github/workflows/release.yml`, and delete the secret. Then, before publishing, download `Release` and `SHA256SUMS` from the draft, run these commands where the key is, and add the two files that they create to the draft:
+
+```sh
+gpg --local-user "Faraman packages" --clearsign --output InRelease Release     # creates InRelease
+gpg --local-user "Faraman packages" --armor --detach-sign SHA256SUMS           # creates SHA256SUMS.asc
+```
 
 ## The image
 

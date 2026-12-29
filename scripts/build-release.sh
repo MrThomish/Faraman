@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the files of a version in dist/: the program for Linux, the packages
-# and the container image that hold it, their SHA-256 checksums, and the notes
-# taken from CHANGELOG.md. The image is left out on a machine without Docker.
+# and the container image that hold it, what apt needs to find the package, their
+# SHA-256 checksums, and the notes taken from CHANGELOG.md. The image is left out
+# on a machine without Docker. Nothing is signed here: see docs/releasing.md.
 # Usage: scripts/build-release.sh [final]
 # Without "final" it is a rehearsal: the program calls itself "dev" and names
 # its commit, so that it can never pass for a published version.
@@ -17,11 +18,14 @@ version=$(printf '%s\n' "$heading" |
 [ -n "$version" ] || fail "\"$heading\" in CHANGELOG.md must look like: ## [1.2.3] - 2026-12-31"
 date=${heading##* }
 package=$version
+key=packaging/faraman.asc
 
 case "${1-}" in
   final)
     waiting=$(awk '/^## / { on = ($0 == "## [Unreleased]"); next } on && NF' CHANGELOG.md)
     [ -z "$waiting" ] || fail "changes are still under Unreleased in CHANGELOG.md: move them to a version"
+    [ "$(date -u -d "$date" +%s)" -le "$(date -u +%s)" ] || fail "$date is still to come (in UTC), and apt refuses a version from the future"
+    [ -f "$key" ] || fail "$key, the public key that checks the packages, is missing: see docs/releasing.md"
     ;;
   "")
     commit=$(git rev-parse --short=7 HEAD)
@@ -48,6 +52,16 @@ fi
 
 sh scripts/build-packages.sh "dist/$file" "$package" "$date"
 files="faraman*"
+apt=
+if [ -f "$key" ]; then
+  cp "$key" dist/
+  sh scripts/build-index.sh "dist/faraman_${package}_amd64.deb" "$date" "$key"
+  files="$files Packages Release"
+  apt="- \`faraman.sources\`, \`InRelease\`, \`Release\` and \`Packages\`: what \`apt\` reads to install this version and the next ones.
+- \`SHA256SUMS.asc\`: the signature of \`SHA256SUMS\`. \`faraman.asc\` is the public key that checks it."
+else
+  echo "build-release: without $key, apt cannot read this version" >&2
+fi
 image=
 if docker info > /dev/null 2>&1; then
   echo "== container image"
@@ -69,7 +83,8 @@ fi
 - \`$file\`: the program alone, for other systems. The packages hold this very file. Built with $go.
 ${image:+$image
 }- \`SHA256SUMS\`: their checksums. That of the program is \`$(sed -n "s/  $file\$//p" dist/SHA256SUMS)\`
-
+${apt:+$apt
+}
 All are for Linux on a 64-bit Intel or AMD processor. The installation guide, \`docs/install.md\`, says how to check a file, install it, update it and go back.
 NOTES
 } > dist/notes.md
