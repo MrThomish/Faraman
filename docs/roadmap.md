@@ -49,6 +49,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   2. The very day: make the repository public, [give the key to GitHub](releasing.md#give-it-to-github), then make and publish a version as in [releasing.md](releasing.md#steps). From the opening to this version, the commands of the guide do not work yet.
   3. Look at the workflow "Published version", which installs this version from GitHub with the commands of the guide.
   4. Remove from `install.md`, `releasing.md` and `release.yml` what they say about a private repository.
+- [ ] Show the logo when a link to the repository is shared. The very day, in the settings of the repository, part "Social preview", upload `.github/social-preview.png`. GitHub [only shows it](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview) for public ones.
 - [ ] Sign the published programs with [artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations). GitHub reserves them to public repositories, except for its Enterprise Cloud plan.
 - [ ] Have someone who has never seen Faraman follow the installation guide.
 
@@ -63,6 +64,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
   - Traefik, through its API;
   - dnsmasq, for its DHCP leases;
   - WireGuard, whose command also shows the private key: the agent must leave it out.
+- The logo in authenticator applications. [2FAS](https://2fas.com/auth/your-branding/) and [Ente Auth](https://github.com/ente-io/ente/blob/main/mobile/apps/auth/docs/adding-icons.md) find it by the name "Faraman", in the catalogue that comes with the application: it must be proposed to each of them, once the repository is public. It is not added to the QR code: [FreeOTP](https://github.com/freeotp/freeotp-android/blob/master/URI.md#image) reads the address of an image there, but the phone would then contact another site, and 2FAS ignores it.
 - History of the data. It would reveal the habits of the people on the network, so it needs its own study.
 - SNMP and syslog sources.
 - Updates with `dnf upgrade`. It needs a folder that a release of GitHub cannot hold, so a place to host it, and someone who uses it.
