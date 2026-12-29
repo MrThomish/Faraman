@@ -12,10 +12,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"math/bits"
-	"net"
 	"net/netip"
 	"os/exec"
 	"path"
@@ -51,7 +49,7 @@ type reader struct {
 
 // New builds the module from its settings.
 func New(raw json.RawMessage) (module.Module, error) {
-	return NewFor(System{Run: module.Command, Socket: readSocket, Now: time.Now}, raw)
+	return NewFor(System{Run: module.Command, Socket: module.ReadSocket, Now: time.Now}, raw)
 }
 
 // NewFor builds the module for a given machine.
@@ -425,29 +423,4 @@ func parseClients(lines []string, now time.Time) ([]client, error) {
 	}
 	slices.SortFunc(list, func(a, b client) int { return a.address.Compare(b.address) })
 	return list, nil
-}
-
-const (
-	socketTime = 3 * time.Second
-	maxSocket  = 16 << 20
-)
-
-func readSocket(ctx context.Context, path string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, socketTime)
-	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	if end, ok := ctx.Deadline(); ok {
-		if err := conn.SetDeadline(end); err != nil {
-			return nil, err
-		}
-	}
-	out, err := io.ReadAll(io.LimitReader(conn, maxSocket+1))
-	if err == nil && len(out) > maxSocket {
-		err = errors.New("the answer is too long")
-	}
-	return out, err
 }

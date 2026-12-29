@@ -509,7 +509,7 @@ func TestChrony(t *testing.T) {
 		}
 		service := m.read(chronyService)
 		contains(t, service, "\nUser="+user+"\n", "chronyc -c -n -m clients activity\n")
-		if strings.Count(service, "\nUser=") != 1 || m.read(chronyDropIn) != string(faraman.AgentChrony) {
+		if strings.Count(service, "\nUser=") != 1 || m.read(socketDropIn) != string(faraman.AgentSocket) {
 			t.Errorf("unexpected service: %s", service)
 		}
 		contains(t, m.read(chronySocket), "\nListenStream="+chronyClients+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")

@@ -281,7 +281,7 @@ systemctl restart faraman-agent
 cd /usr/share/faraman
 install -m 644 faraman-chrony.socket faraman-chrony@.service /etc/systemd/system/
 id -u _chrony > /dev/null 2>&1 || sed -i 's/^User=_chrony/User=chrony/' /etc/systemd/system/faraman-chrony@.service    # another name on AlmaLinux and Fedora
-install -D -m 644 agent-chrony.conf /etc/systemd/system/faraman-agent.service.d/chrony.conf    # lets the agent open a socket
+install -D -m 644 agent-socket.conf /etc/systemd/system/faraman-agent.service.d/socket.conf    # lets the agent open a socket
 systemctl daemon-reload
 systemctl enable --now faraman-chrony.socket
 ```
@@ -296,7 +296,7 @@ chrony keeps this list in memory: it starts again from nothing when chrony resta
 
 ```sh
 systemctl disable --now faraman-chrony.socket
-rm /etc/systemd/system/faraman-chrony.socket /etc/systemd/system/faraman-chrony@.service /etc/systemd/system/faraman-agent.service.d/chrony.conf
+rm /etc/systemd/system/faraman-chrony.socket /etc/systemd/system/faraman-chrony@.service /etc/systemd/system/faraman-agent.service.d/socket.conf
 systemctl daemon-reload
 ```
 

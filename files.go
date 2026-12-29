@@ -20,14 +20,16 @@ var ThirdParty string
 //go:embed packaging/agent-linux.conf
 var AgentLinux []byte
 
-// The socket that gives the clients of chrony, the service that answers on it,
-// and the right that the agent needs to open it.
+// AgentSocket gives it the right to open the sockets below.
+//
+//go:embed packaging/agent-socket.conf
+var AgentSocket []byte
+
+// The socket that gives the clients of chrony, and the service that answers on
+// it.
 //
 //go:embed packaging/faraman-chrony.socket
 var ChronySocket []byte
 
 //go:embed packaging/faraman-chrony@.service
 var ChronyService []byte
-
-//go:embed packaging/agent-chrony.conf
-var AgentChrony []byte

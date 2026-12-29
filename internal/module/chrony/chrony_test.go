@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -256,32 +255,6 @@ func TestSettings(t *testing.T) {
 	}
 	if _, err := New(nil); err != nil {
 		t.Error(err)
-	}
-}
-
-func TestReadSocket(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "s")
-	l, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", path)
-	if err != nil {
-		t.Skip("no Unix socket here:", err)
-	}
-	defer l.Close()
-	go func() {
-		if c, err := l.Accept(); err == nil {
-			_, _ = c.Write([]byte("1,0,0,0,0\n"))
-			_ = c.Close()
-		}
-	}()
-	if out, err := readSocket(t.Context(), path); err != nil || string(out) != "1,0,0,0,0\n" {
-		t.Error(string(out), err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-	if _, err := readSocket(ctx, path); err == nil { // nobody accepts any more
-		t.Error("a silent socket is accepted")
-	}
-	if _, err := readSocket(t.Context(), path+"-absent"); err == nil {
-		t.Error("an absent socket is accepted")
 	}
 }
 

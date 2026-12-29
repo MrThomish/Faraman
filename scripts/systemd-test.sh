@@ -269,7 +269,7 @@ f /run/openvpn-server/status-server.log 0640 root faraman -
 END
   systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf
   install -D -m 644 "$src/packaging/agent-linux.conf" /etc/systemd/system/faraman-agent.service.d/linux.conf
-  install -m 644 "$src/packaging/agent-chrony.conf" /etc/systemd/system/faraman-agent.service.d/chrony.conf
+  install -m 644 "$src/packaging/agent-socket.conf" /etc/systemd/system/faraman-agent.service.d/socket.conf
   cp "$src/packaging/faraman-chrony.socket" /etc/systemd/system/
   sed -i "s/^User=_chrony$/User=$chrony_user/" /etc/systemd/system/faraman-chrony@.service
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf

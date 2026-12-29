@@ -38,7 +38,7 @@ const (
 	tmpfilesRule  = "/etc/tmpfiles.d/10-faraman-openvpn.conf"
 	dropIn        = "/etc/systemd/system/faraman-agent.service.d/setup.conf"
 	linuxDropIn   = "/etc/systemd/system/faraman-agent.service.d/linux.conf"
-	chronyDropIn  = "/etc/systemd/system/faraman-agent.service.d/chrony.conf"
+	socketDropIn  = "/etc/systemd/system/faraman-agent.service.d/socket.conf"
 	chronySocket  = "/etc/systemd/system/faraman-chrony.socket"
 	chronyService = "/etc/systemd/system/faraman-chrony@.service"
 	chronyClients = "/run/faraman-chrony.sock" // as in packaging/faraman-chrony.socket
@@ -430,7 +430,7 @@ func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {
 	}
 	if r.chrony != "" {
 		service := bytes.Replace(faraman.ChronyService, []byte("\nUser=_chrony\n"), []byte("\nUser="+r.chrony+"\n"), 1)
-		files = append(files, public(s.at(chronyDropIn), faraman.AgentChrony), public(s.at(chronySocket), faraman.ChronySocket), public(s.at(chronyService), service))
+		files = append(files, public(s.at(socketDropIn), faraman.AgentSocket), public(s.at(chronySocket), faraman.ChronySocket), public(s.at(chronyService), service))
 	}
 	if len(r.status) > 0 {
 		rule := "# Written by \"faraman setup\": lets the agent read the sessions of OpenVPN.\n# Keep the 10- in the name of this file: the first rule for a folder wins.\nd " + openvpnFolder + " 0710 root faraman -\n"
