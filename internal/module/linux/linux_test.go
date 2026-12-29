@@ -339,8 +339,8 @@ func TestClosedSettings(t *testing.T) {
 
 // Of these, neither apt nor dnf 4 says anything.
 func TestClosedWithoutAWord(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("root can read everything")
+	if os.Getuid() <= 0 { // -1 on Windows, where a mode closes nothing
+		t.Skip("nothing can be closed to this user")
 	}
 	alma := func(t *testing.T) *fake {
 		f := rpmSystem(t, "almalinux\nID_LIKE=\"rhel centos fedora\"", "10", "AlmaLinux", false)
