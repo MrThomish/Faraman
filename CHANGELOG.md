@@ -4,9 +4,11 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
 Planier is now called Faraman, and has a licence.
 
-**To do when updating from Planier 0.3.0:** the new name changes the package, the command, the services, the folders and the certificates. Remove Planier from every machine, then install Faraman as on a new one: follow "From Planier, the former name" in the [installation guide](docs/install.md#from-planier-the-former-name). The accounts, the second factors and the log of sign-ins are lost, and everyone sets up the display again.
+**To do when updating from Planier 0.3.0:** the new name changes the package, the command, the services, the folders and the certificates. Remove Planier from every machine, then install Faraman as on a new one: follow "From Planier, the former name" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.4.0/docs/install.md#from-planier-the-former-name). The accounts, the second factors and the log of sign-ins are lost, and everyone sets up the display again.
 
 ### Changed
 
@@ -19,7 +21,7 @@ Planier is now called Faraman, and has a licence.
 
 ### Fixed
 
-- Proxmox VE: a token whose role covers only a part of the server, for example a single machine, was accepted without a word, and the rest was missing from the tables. The document is now shown as incomplete, and says which right is missing and where. If this appears after the update, give the role `PVEAuditor` on the path `/`, as in the [installation guide](docs/install.md#6-proxmox-ve). A token made with the commands of the guide is not affected.
+- Proxmox VE: a token whose role covers only a part of the server, for example a single machine, was accepted without a word, and the rest was missing from the tables. The document is now shown as incomplete, and says which right is missing and where. If this appears after the update, give the role `PVEAuditor` on the path `/`, as in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.4.0/docs/install.md#6-proxmox-ve). A token made with the commands of the guide is not affected.
 - Lost access by e-mail: anyone who could open the sign-in page, even without an account, could stop the interface. A few thousand requests for a link, sent in seconds under other names, took more memory than the service is allowed. systemd then started it again, and everyone was signed out. They also cancelled the limit on the messages sent to an account. Refused requests are no longer remembered. This only concerns installations with the section `mail`: update them.
 - Tables saved as CSV: a name that starts with a line feed, or with a wide sign such as `＝`, is now neutralised as the other formulas are.
 - A page opened at the very moment when its account was deleted answers "Page not found" instead of nothing.
@@ -105,6 +107,7 @@ First published version.
 
 First prototype, built by hand and never published: Kea DHCPv4 and OpenVPN modules, web interface in English and French, accounts with a second factor, global search and CSV export.
 
-[Unreleased]: https://github.com/MrThomish/Faraman/compare/v0.3.0...main
+[Unreleased]: https://github.com/MrThomish/Faraman/compare/v0.4.0...main
+[0.4.0]: https://github.com/MrThomish/Faraman/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MrThomish/Faraman/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/MrThomish/Faraman/releases/tag/v0.2.0
