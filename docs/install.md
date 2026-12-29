@@ -321,9 +321,12 @@ Planier signs in to the mail server with a password, not with OAuth. Google only
 
 ### If AIDE watches the machine
 
-[AIDE](https://aide.github.io/) reports the files that change on a machine. The log of the interface is kept apart from that of the machine, in a folder of its own: `/var/log/journal/`, then the identifier of the machine followed by `.planier`. The rules that come with AIDE on Debian only know the log of the machine, so each report names this folder, and `/run/systemd/journal.planier`. A machine that only runs an agent has no such folder: the agent writes in the log of the machine.
+[AIDE](https://aide.github.io/) reports the files that change on a machine. The rules that come with it on Debian do not know those of Planier:
 
-On Debian 13, on the machine of the interface, this adds the same rules for the log of Planier as for that of the machine:
+- **On the machine of the interface**, the log is kept apart from that of the machine, in a folder of its own: `/var/log/journal/`, then the identifier of the machine followed by `.planier`. Each report names this folder, and `/run/systemd/journal.planier`.
+- **On every machine where Planier runs**, systemd creates an empty folder again each time that the service starts: `/run/systemd/propagate/planier.service` for the interface, `/run/systemd/propagate/planier-agent.service` for an agent. The report names it after each restart.
+
+On Debian 13, this adds the missing rules. The file is the same on every machine: rules about a folder that a machine does not have do nothing there.
 
 ```sh
 cat > /etc/aide/aide.conf.d/31_aide_planier <<'END'
@@ -337,12 +340,13 @@ cat > /etc/aide/aide.conf.d/31_aide_planier <<'END'
 !/@@{RUN}/systemd/journal\\.planier/(flushed|rotated|seqnum|synced)$ f
 !/@@{RUN}/systemd/journal\\.planier/streams$ d
 !/@@{RUN}/systemd/journal\\.planier/streams/[[:digit:]]+:[[:digit:]]+$ f
-!/@@{RUN}/systemd/propagate/planier\\.service$ d
+# The folder that systemd creates at each start of the interface or of an agent.
+!/@@{RUN}/systemd/propagate/planier(-agent)?\\.service$ d
 END
 aide --config=/etc/aide/aide.conf --config-check     # says nothing when the rules are correct
 ```
 
-AIDE no longer looks at the content of this log, but still reports a change of its owner or its mode, and any unknown file in its folder.
+AIDE no longer looks at the content of the log of the interface, but still reports a change of its owner or its mode, and any unknown file in its folder.
 
 The next report lists the files that are no longer watched as removed, once. Read the whole report, because the next command accepts everything in it, not only what is about Planier. It makes the state of the last daily check the new reference:
 
