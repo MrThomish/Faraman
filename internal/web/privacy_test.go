@@ -95,14 +95,14 @@ func TestEveryCookieIsExplained(t *testing.T) {
 	first := s.demo.Accounts()[0]
 	for path, form := range map[string]map[string][]string{
 		"/login":   {"name": {first[0]}, "password": {first[1]}, "code": {first[2]}},
-		"/display": {"lang": {"fr"}, "theme": {"dark"}, "size": {"large"}, "spacing": {"wide"}},
+		"/display": {"lang": {"fr"}, "palette": {"slate"}, "theme": {"dark"}, "size": {"large"}, "spacing": {"wide"}},
 	} {
 		s.send("POST", path, form)
 	}
 	body := s.get("/privacy")
 	u := s.client.Jar.Cookies(httptest.NewRequest("GET", s.url, nil).URL)
-	if len(u) != 5 {
-		t.Errorf("%d cookies instead of 5", len(u))
+	if len(u) != 6 {
+		t.Errorf("%d cookies instead of 6", len(u))
 	}
 	for _, c := range u {
 		if !strings.Contains(body, "<code>"+c.Name+"</code>") {
