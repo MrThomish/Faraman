@@ -49,6 +49,9 @@ type count struct {
 	err    error
 }
 
+// old tells that the lists miss the updates of the last days.
+func (c *count) old(now time.Time) bool { return now.Sub(c.lists) > oldLists }
+
 // updates keeps the last count.
 type updates struct {
 	mu    sync.Mutex
@@ -160,8 +163,8 @@ func (r *reader) waiting(ctx context.Context, release map[string]string, missing
 			"Le gestionnaire de paquets ne donne pas les mises à jour en attente. Le journal de l’agent dit pourquoi.")
 		return nil
 	}
-	if age := r.Now().Sub(c.lists); age > oldLists {
-		days := int(age.Hours() / 24)
+	if now := r.Now(); c.old(now) {
+		days := int(now.Sub(c.lists).Hours() / 24)
 		missing(fmt.Sprintf("The lists of packages of this machine are %d days old: newer updates are not counted. “apt update” or “dnf makecache” downloads them again.", days),
 			fmt.Sprintf("Les listes de paquets de cette machine ont %d jours : les mises à jour plus récentes ne sont pas comptées. « apt update » ou « dnf makecache » les télécharge à nouveau.", days))
 	}

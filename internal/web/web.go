@@ -734,8 +734,12 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := s.locale(r)
+	h := l.health(st, d)
+	if h.Kept != "" {
+		v = old(v)
+	}
 	p := viewPage{
-		Source: st.Name, Health: l.health(st, d), Facts: v.Kind == contract.KindFacts,
+		Source: st.Name, Health: h, Facts: v.Kind == contract.KindFacts,
 		Table: l.table(v, r.URL.Path, r.URL.Query()),
 	}
 	p.Title, _ = l.text(v.Title)

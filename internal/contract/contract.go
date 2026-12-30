@@ -118,7 +118,7 @@ const (
 	TypeTime     Type = "time"     // RFC 3339
 	TypeDuration Type = "duration" // whole seconds
 	TypeBytes    Type = "bytes"    // whole bytes
-	TypeNumber   Type = "number"   // whole number
+	TypeNumber   Type = "number"   // whole number that counts or measures; an identifier is a text
 	TypePercent  Type = "percent"  // whole number from 0 to 100
 	TypeState    Type = "state"    // key of Column.States
 )

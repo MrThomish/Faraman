@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"maps"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -317,6 +318,25 @@ func (l locale) ownTable(v *contract.View, path string, q url.Values, action str
 	t.CSV = ""
 	t.Action = action
 	return t
+}
+
+// old is a view of data that could not be read again. What was fine may no
+// longer be, so that nothing in it is shown as good. A problem stays one: hiding
+// it would be worse. The view belongs to the collector and is not changed.
+func old(v *contract.View) *contract.View {
+	out := *v
+	out.Columns = slices.Clone(v.Columns)
+	for i := range out.Columns {
+		c := &out.Columns[i]
+		c.States = maps.Clone(c.States)
+		for value, s := range c.States {
+			if s.Tone == contract.ToneGood {
+				s.Tone = contract.ToneNeutral
+				c.States[value] = s
+			}
+		}
+	}
+	return &out
 }
 
 // excerpt is a table with only some rows, for a page that shows several tables.

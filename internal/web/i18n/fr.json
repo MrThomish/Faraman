@@ -139,7 +139,7 @@
   "help.status": "Ce que veulent dire les états",
   "help.ok": "Tout a été lu. Cet état parle des données, pas de la version de l’agent, que la vue d’ensemble donne à part.",
   "help.partial": "Ce qui est affiché est juste, mais il manque quelque chose. La raison est écrite à côté.",
-  "help.unavailable": "Le service ou sa machine n’a pas pu être lu. Les dernières données connues restent visibles, avec leur âge.",
+  "help.unavailable": "Le service ou sa machine n’a pas pu être lu. Les dernières données connues restent visibles, avec leur âge. La coche d’un état devient alors un losange : il était juste à ce moment-là, et ne l’est peut-être plus.",
   "help.unsupported": "Faraman ne reconnaît pas le format des données. Il n’affiche rien plutôt qu’une valeur fausse.",
   "help.age": "Âge des données",
   "help.age.text": "Deux heures sont données : celle où Faraman a lu la source, et celle où le service l’a écrite pour la dernière fois. Une page ne s’actualise pas toute seule. Après quelques minutes, un message propose de le faire.",

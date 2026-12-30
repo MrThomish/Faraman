@@ -6,14 +6,14 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 | Part | State |
 | --- | --- |
-| Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0, and as Faraman 0.4.0, restart of the machines included |
+| Kea DHCPv4 and OpenVPN modules | Tried on one real installation under the former name, Planier, with version 0.1.0, then with the package up to 0.3.0, and as Faraman 0.4.0 and 0.5.0, restart of the machines included |
 | Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
-| Linux machines module | Tried on four new systems in containers, and checked on the supported ones by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#state-of-linux-machines) |
-| chrony module | Tried with four versions of chrony in containers, and checked on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#chrony) |
-| WireGuard module | Tried with three versions of its tools in containers, and with the WireGuard of the kernel on the supported systems by GitHub Actions. Not yet on a real installation. See [testing.md](testing.md#wireguard) |
+| Linux machines module | Tried on four new systems in containers, checked on the supported ones by GitHub Actions, and tried on one real installation, where no update waited and no service had failed. See [testing.md](testing.md#state-of-linux-machines) |
+| chrony module | Tried with four versions of chrony in containers, checked on the supported systems by GitHub Actions, and tried on one real installation, with version 4.6.1. See [testing.md](testing.md#chrony) |
+| WireGuard module | Tried with three versions of its tools in containers, and with the WireGuard of the kernel on the supported systems by GitHub Actions. Tried on one real virtual machine, with made-up peers only. See [testing.md](testing.md#wireguard) |
 | Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. So was blocking the first administrator. Resets, open sessions and lost access by e-mail are tested with made-up accounts only |
-| Packages | Tested on the supported systems with made-up clients. On Debian and Ubuntu, `apt` was only tried with an imitation of the releases of GitHub. The change from 0.1.0 to the Debian package, then the update to 0.3.0, were done on one real installation, for the interface and both agents. Going back, and the `.rpm`, were not |
-| Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0. Not yet for real: what it gained since, such as port 443 |
+| Packages | Tested on the supported systems with made-up clients. On Debian and Ubuntu, `apt` was only tried with an imitation of the releases of GitHub. The change from 0.1.0 to the Debian package, then the updates to 0.3.0 and from 0.4.0 to 0.5.0, were done on one real installation, for the interface and the agents. Going back was done for one agent. The `.rpm` was not tried there |
+| Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0, then for an interface on port 443 and an agent of WireGuard, with version 0.5.0 |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
 | Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
@@ -27,7 +27,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 - [x] Add a module for the state of Linux machines: updates, restart, services, disks, certificates.
 - [x] Add a module for chrony, the time server.
 - [x] Add a module for WireGuard.
-- [ ] Try the modules for Linux machines, chrony and WireGuard on a real installation.
+- [x] Try the modules for Linux machines, chrony and WireGuard on a real installation.
 - [ ] Add what an administration machine needs: file integrity reports, Ansible runs, backups. Its content is still to be defined.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
 - [ ] Publish a program for 64-bit ARM too, for example for a Raspberry Pi, as a second file of each version.

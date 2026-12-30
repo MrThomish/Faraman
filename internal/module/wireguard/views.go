@@ -63,7 +63,7 @@ func devicesView(list []*device) contract.View {
 		{Column: view.Searched(view.Column("name", contract.TypeText, "Name", "Nom")), Cell: func(d *device) string { return d.name }},
 		{Column: view.Column("peers", contract.TypeNumber, "Peers", "Pairs"), Cell: func(d *device) string { return count(d, d.peers) }},
 		{Column: view.Column("open", contract.TypeNumber, "Sessions open", "Sessions ouvertes"), Cell: func(d *device) string { return count(d, d.open) }},
-		{Column: view.Column("port", contract.TypeNumber, "UDP port", "Port UDP"), Cell: func(d *device) string { return d.port }},
+		{Column: view.Column("port", contract.TypeText, "UDP port", "Port UDP"), Cell: func(d *device) string { return d.port }},
 		{Column: view.Column("key", contract.TypeText, "Public key", "Clé publique"), Cell: func(d *device) string { return d.key }},
 	})
 	return v

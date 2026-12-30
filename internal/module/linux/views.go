@@ -50,7 +50,7 @@ func when(t time.Time) string {
 
 // machineView is a summary: its states hold the numbers, so that an icon and
 // words say at once whether there is something to do.
-func machineView(m *machine, waiting *count) contract.View {
+func machineView(m *machine, waiting *count, now time.Time) contract.View {
 	v := contract.View{ID: "machine", Kind: contract.KindFacts,
 		Title: contract.Text{"en": "Machine", "fr": "Machine"},
 		Note: contract.Text{
@@ -73,6 +73,8 @@ func machineView(m *machine, waiting *count) contract.View {
 		} else if n > 0 {
 			updatesKey = "some"
 			updates[updatesKey] = view.State(contract.ToneNeutral, strconv.Itoa(n), strconv.Itoa(n))
+		} else if waiting.old(now) { // none that these lists know
+			updates[updatesKey] = view.State(contract.ToneNeutral, "None", "Aucune")
 		}
 	}
 	services, servicesKey := map[string]contract.State{"none": view.State(contract.ToneGood, "None", "Aucun")}, ""
@@ -140,8 +142,8 @@ func disksView(disks []disk) contract.View {
 	v := contract.View{ID: "disks",
 		Title: contract.Text{"en": "Disks", "fr": "Disques"},
 		Note: contract.Text{
-			"en": "Each file system of the machine is listed once. Those on the network or in memory are left out. The share is the one that the command df gives: the free space leaves out what is kept for root. No space is shown for a folder that the agent is not allowed to reach, such as /boot/efi on a hardened machine.",
-			"fr": "Chaque système de fichiers de la machine est listé une fois. Ceux du réseau ou en mémoire sont laissés de côté. La part est celle que donne la commande df : l’espace libre ne compte pas ce qui est réservé à root. Aucun espace n’est affiché pour un dossier que l’agent n’a pas le droit d’atteindre, comme /boot/efi sur une machine durcie.",
+			"en": "Each file system of the machine is listed once. Those on the network or in memory are left out. The share is the one that the command df gives: the free space leaves out what is kept for root. Sizes are rounded to the nearest value, where df -h always rounds them up. No space is shown for a folder that the agent is not allowed to reach, such as /boot/efi on a hardened machine.",
+			"fr": "Chaque système de fichiers de la machine est listé une fois. Ceux du réseau ou en mémoire sont laissés de côté. La part est celle que donne la commande df : l’espace libre ne compte pas ce qui est réservé à root. Les tailles sont arrondies au plus proche, alors que df -h arrondit toujours au-dessus. Aucun espace n’est affiché pour un dossier que l’agent n’a pas le droit d’atteindre, comme /boot/efi sur une machine durcie.",
 		}}
 	size := func(d disk, n uint64) string {
 		if d.closed {

@@ -42,13 +42,18 @@ To support a new version, produce the same files with it and add its number to t
 
 In December 2026, Faraman, which was then called Planier, was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`. Planier was then removed from its three machines, and Faraman 0.4.0, whose checksum starts with `0a0a1f1c`, installed with the guide and the assistant.
 
+At the end of December, a draft of version 0.5.0, whose checksum starts with `3c984df9`, was tried on the same installation, then on a new virtual machine for WireGuard. These trials found no fault that prevents its use. The small ones are corrected in the version after it.
+
 | | Tried for real | Automatic tests only |
 | --- | --- | --- |
 | Proxmox VE | Version 9.3.1, one host with virtual machines, read directly by the interface. Token with its own rights and the role `PVEAuditor`, certificate checked with the authority of the host. Machines, host, storage and network cards all matched the documentation of the installation | Versions 9.0 to 9.2, containers, clusters of several hosts |
+| Linux machines | With 0.5.0, three machines. On one of them, updates, services and disks were compared with `apt`, `systemctl` and `df`, while no update waited and no service had failed | An update that waits, a service that failed, the other systems |
+| chrony | With 0.5.0, version 4.6.1 with `cmdport 0`, through the socket. What was shown matched `chronyc` | The other versions |
+| WireGuard | With 0.5.0, a kernel 6.12, two interfaces and 1,001 peers, all made up, on a real virtual machine configured with the two assistants | A real device, a peer over IPv6, an interface that cannot be read |
 | Failures of Proxmox VE | None | Host that is off or does not answer, token revoked or expired, then the repair |
 | Kea and OpenVPN | Both agents, with each of these packages. With 0.3.0, leases and sessions are read, and the update neither changed nor restarted Kea and OpenVPN. The same with 0.4.0, whose installation neither changed nor restarted them either. After a restart of each machine, leases and sessions are read again without help | OpenVPN sessions after a restart of the VPN server alone, several servers on one machine |
 | Accounts | Creating an account, groups with different rights, second factor with the QR code. With 0.4.0, the first administrator made by the assistant, a personal one made with a link, then the first one blocked | Resets, the first administrator let in again, open sessions, lost access by e-mail |
-| Installation | The change from 0.1.0 to the Debian package, then the update to 0.3.0, for the interface and both agents. This update kept accounts, certificates and configuration. The assistant of 0.4.0, on the three machines, with port 443 given by hand afterwards | Port 443 chosen in the assistant, going back to an earlier package, the other systems and the `.rpm`, the container |
+| Installation | The change from 0.1.0 to the Debian package, then the update to 0.3.0, for the interface and both agents. This update kept accounts, certificates and configuration. The assistant of 0.4.0, on the three machines, with port 443 given by hand afterwards. The update from 0.4.0 to 0.5.0, an interface of 0.5.0 with agents of 0.4.0, and the way back to 0.4.0 for the agent of Kea. Port 443 chosen in the assistant of 0.5.0, on the new machine | Going back for the interface, the other systems and the `.rpm`, the container |
 | AIDE | Rules equivalent to those of the guide, on the machines of the interface and of the agents: nothing is reported after a restart of the services. With 0.4.0, only the syntax of the new rules was checked | None: the rules exactly as the guide gives them were tried by hand, in a container, with those of the two sockets: nothing is reported after their restart, and a change of their mode is |
 
 The lines about Proxmox VE and accounts describe the trial of the first package. With 0.3.0, the overview showed both agents in this version with "Data up to date", and the same Proxmox VE was read without error. What is shown of a host that is offline in a cluster, new in 0.3.0, needs a cluster: it was not seen for real.
@@ -65,13 +70,13 @@ In December 2026, the module was tried by hand on Debian 13, Ubuntu 24.04, AlmaL
 
 A hardened virtual machine then showed what these trials had missed: with a repository closed to the agent, "None" was shown for updates that nobody had counted. Each file and folder that `apt` 3.0 reads was then closed in turn on Debian 13, and the repositories and their lists on AlmaLinux 10 (dnf 4) and Fedora 45 (dnf 5). Each time, the agent said "Not known" and named the file.
 
-Not tried: a real installation, Debian 12, AlmaLinux 9, a host of Proxmox VE, btrfs and ZFS on a real disk.
+Not tried: Debian 12, AlmaLinux 9, a host of Proxmox VE, btrfs and ZFS on a real disk.
 
 ## chrony
 
 In December 2026, the module was tried by hand with chrony 4.5 on Ubuntu 24.04, 4.6.1 on Debian 13, 4.8 on AlmaLinux 10 and 4.9 on Fedora 45, in containers started with systemd, with the service of the agent and the socket for the clients. Each followed a made-up server and served two clients. What was shown matched `chronyc`. Also tried: a source that does not answer, chrony stopped, the socket closed, and commands that would change the clock, sent as the user `faraman`, which chrony refused. `scripts/systemd-test.sh` asks each system below for the time as a client does, then looks for this client in the answer of the agent. It does so with `cmdport 0` when the assistant configures the machine, and with the local port open when it follows the guide by hand.
 
-In these containers chrony did not steer the clock, which is that of the host. Not tried: a real installation, a real clock connected to the machine, a source that chrony calls wrong or too variable, clients that use NTS or IPv6.
+In these containers chrony did not steer the clock, which is that of the host. Not tried: a real clock connected to the machine, a source that chrony calls wrong or too variable, clients that use NTS or IPv6.
 
 ## WireGuard
 
@@ -81,7 +86,9 @@ In December 2026, an interface of version 0.4.0 was tried by hand with an agent 
 
 In December 2026, a draft of 0.5.0 was tried by hand on a hardened virtual machine with Debian 13, `auditd` and AIDE. WireGuard answered within 1.3 seconds although the machine was emulated, its stop and its start were seen within 2 minutes, and the lines of `auditd` were counted for WireGuard and chrony. After a restart of the machine, everything came back alone, and AIDE named no file of Faraman. What the version does since then, asking a service that is stopped less and less often, was only tried with made-up answers and in a container.
 
-Not tried: a real installation, several interfaces of the kernel, a peer over IPv6, thousands of peers.
+Two interfaces of the kernel with 1,001 peers were then tried by hand, on an emulated machine and on a real virtual one. The check took 0.7 seconds, and the whole table was shown and saved as CSV. A peer over IPv6 was only seen on the emulated machine.
+
+Not tried: a real device such as a phone, an interface that cannot be read.
 
 ## Systems
 
@@ -150,3 +157,5 @@ GitHub Actions runs the browser tests in Chromium. In December 2026 they were al
 | Table of 1,000 leases | under 1 s | 0.1 s |
 
 Measured by `scripts/deploy-test.sh` on a 4-core cloud machine, everything on the same host. The time is that of the server, without display by the browser.
+
+The memory is that of the program, `VmRSS` in `/proc/PID/status`. `systemctl status` shows more, because systemd reads [`memory.current`](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files), which also counts the files that Linux keeps in memory for the service. On a real machine with WireGuard, an agent was at 70 MiB in this way: 9 for the program and 61 for files. The limit `MemoryMax=` applies to the whole, but Linux frees these files first, and only stops a program when this is not enough.

@@ -319,6 +319,69 @@ func TestNumbersInTextsSortAsNumbers(t *testing.T) {
 	}
 }
 
+// A port or the identifier of a network is not a quantity.
+func TestIdentifiersAreNotGrouped(t *testing.T) {
+	s := open(t).signIn()
+	if body := s.get("/s/vpn/wireguard/interfaces"); !strings.Contains(body, ">51820<") {
+		t.Error("the port of WireGuard is not written as it is typed")
+	}
+	for _, st := range s.demo.Collector.States() {
+		for _, d := range st.Documents {
+			for _, v := range d.Views {
+				for _, c := range v.Columns {
+					if (c.ID == "port" || c.ID == "id") && c.Type != contract.TypeText {
+						t.Errorf("%s/%s/%s: %s is a %s", st.ID, d.ID, v.ID, c.ID, c.Type)
+					}
+				}
+			}
+		}
+	}
+}
+
+// What was fine at the last reading may no longer be. A problem stays one.
+func TestOldDataIsNotShownAsGood(t *testing.T) {
+	s := open(t).signIn()
+	s.arrange("add", "vpn/wireguard/peers")
+	pages := []string{"/s/vpn/vpn/sessions", "/s/vpn/wireguard/peers", "/s/dhcp/dhcp/leases", "/s/pve/pve/guests", "/s/linux/linux/certificates",
+		"/s/linux/time/sources", "/search?q=alice", "/"}
+	// The state of the source itself stays out of this: only tables count.
+	tables := regexp.MustCompile(`(?s)<tbody>.*?</tbody>`)
+	tones := func(path string) (good, neutral, bad int) {
+		body := strings.Join(tables.FindAllString(s.get(path), -1), "")
+		return strings.Count(body, `class="tone good"`), strings.Count(body, `class="tone neutral"`), strings.Count(body, `class="tone bad"`)
+	}
+	all := func(situation string) {
+		for _, source := range []string{"dhcp", "vpn", "pve", "linux"} {
+			s.send("POST", "/demo", url.Values{"source": {source}, "situation": {situation}})
+		}
+	}
+	before := map[string][3]int{}
+	for _, path := range pages {
+		good, neutral, bad := tones(path)
+		if good == 0 {
+			t.Errorf("%s: nothing is good before the failure", path)
+		}
+		before[path] = [3]int{good, neutral, bad}
+	}
+	if before["/s/dhcp/dhcp/leases"][2] == 0 {
+		t.Error("no problem to look for in the leases")
+	}
+	all("down")
+	for _, path := range pages {
+		was := before[path]
+		if good, neutral, bad := tones(path); good != 0 || neutral != was[0]+was[1] || bad != was[2] {
+			t.Errorf("%s: %d good, %d neutral and %d bad, after %v", path, good, neutral, bad, was)
+		}
+	}
+	s.has(s.get("/s/vpn/vpn/sessions"), "Connecté", "Données anciennes")
+	all("ok")
+	for _, path := range pages {
+		if good, _, _ := tones(path); good != before[path][0] {
+			t.Errorf("%s: %d good after the repair, %d before", path, good, before[path][0])
+		}
+	}
+}
+
 // Far from the page, the name of the file still says when its data was read, and
 // whether it is old or incomplete.
 func TestNameOfCSV(t *testing.T) {

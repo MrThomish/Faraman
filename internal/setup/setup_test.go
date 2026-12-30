@@ -177,7 +177,7 @@ func TestInterfaceAndAgent(t *testing.T) {
 	if c.Listen != ":8443" || c.Timezone != "Europe/Paris" || c.Mail != nil || c.Privacy != nil || c.Support != "" || m.admins != 1 {
 		t.Errorf("unexpected configuration: %+v", c)
 	}
-	if len(c.Sources) != 2 || c.Sources[0].ID != "dhcp" || c.Sources[0].Name != "DHCP server" || c.Sources[0].URL != "https://127.0.0.1:9443" ||
+	if len(c.Sources) != 2 || c.Sources[0].ID != "dhcp" || c.Sources[0].Name != "DHCP" || c.Sources[0].URL != "https://127.0.0.1:9443" ||
 		c.Sources[1].ID != "vpn" || c.Sources[1].Name != "Gate & door" || c.Sources[1].URL != "https://vpn.example.org:9443" {
 		t.Errorf("unexpected sources: %+v", c.Sources)
 	}
@@ -498,7 +498,7 @@ func TestLinux(t *testing.T) {
 	for _, source := range w.web().Sources {
 		names = append(names, source.ID+": "+source.Name)
 	}
-	if got := strings.Join(names, "; "); got != "dhcp-linux: DHCP server, Linux machine; linux: files; linux-2: Linux machine" {
+	if got := strings.Join(names, "; "); got != "dhcp-linux: DHCP, Linux; linux: files; linux-2: Linux" {
 		t.Errorf("unexpected sources: %s", got)
 	}
 

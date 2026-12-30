@@ -25,7 +25,7 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 2. The agent runs its modules at the same time, each with a time limit. A module that crashes or hangs gives an "unreachable" document; the others are not affected.
 3. The collector checks every cell against the contract. It refuses a doubtful answer as a whole.
    A service that is read over the network has no agent: the collector runs its module itself, with the same limits and checks.
-4. Pages are built from memory. If a reading fails, the last data stays visible and is marked as old.
+4. Pages are built from memory. If a reading fails, the last data stays visible and is marked as old. What was good in it is then shown as neutral, because nobody knows whether it still is. A problem stays one.
 
 The agent also gives the version of its program. The overview shows it apart from the state of the data, because they are two different things: an agent of another version can give data that is complete and up to date. A difference is said in words, and is not counted among the sources that need attention. The interface and the agents can be updated in any order as long as they speak the same version of the [contract](contract.md).
 

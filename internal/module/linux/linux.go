@@ -152,7 +152,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	certificates := r.readCertificates(ctx, missing)
 
 	// An empty table means "none": what is not known has no table.
-	doc.Views = []contract.View{machineView(&m, waiting)}
+	doc.Views = []contract.View{machineView(&m, waiting, now)}
 	if waiting != nil {
 		doc.Views = append(doc.Views, updatesView(waiting.list))
 	}

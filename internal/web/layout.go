@@ -174,7 +174,11 @@ func (l locale) overviewTable(b block) *overviewTable {
 	}
 	t.Link = viewPath(b.State.ID, b.Document.ID, b.View.ID)
 	t.Facts, t.Total = b.View.Kind == contract.KindFacts, len(b.View.Rows)
-	t.Table = l.excerpt(b.View, t.Link, b.State.Name, b.View.Rows[:min(t.Total, excerptRows)])
+	v := b.View
+	if t.Health.Kept != "" {
+		v = old(v)
+	}
+	t.Table = l.excerpt(v, t.Link, b.State.Name, b.View.Rows[:min(t.Total, excerptRows)])
 	return t
 }
 

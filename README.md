@@ -6,7 +6,7 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Faraman is named after a French lighthouse, in the Camargue. Up to version 0.3.0, it was called Planier.
 
-> **Status: prototype.** The DHCP, VPN and Proxmox VE modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation). Those for Linux machines, chrony and WireGuard have not.
+> **Status: prototype.** All the modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation).
 
 ## What it does
 

@@ -139,7 +139,7 @@
   "help.status": "What the statuses mean",
   "help.ok": "Everything was read. This is about the data, not about the version of the agent, which the overview gives separately.",
   "help.partial": "What is shown is right, but something is missing. The reason is written next to it.",
-  "help.unavailable": "The service or its machine could not be read. The last known data stays visible, with its age.",
+  "help.unavailable": "The service or its machine could not be read. The last known data stays visible, with its age. The tick of a state then becomes a diamond: it was right at that time, and may not be any more.",
   "help.unsupported": "Faraman does not recognise the format of the data. It shows nothing rather than a wrong value.",
   "help.age": "Age of the data",
   "help.age.text": "Two times are given: when Faraman read the source, and when the service last wrote it. A page does not refresh by itself. After a few minutes, a message offers to do it.",

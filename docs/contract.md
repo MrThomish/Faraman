@@ -44,12 +44,12 @@ Each module returns one document:
 
 | Type | Cell |
 | --- | --- |
-| `text` | Any text |
+| `text` | Any text, and numbers that only name something, such as a port: the interface would write `51,820` |
 | `ip` | IPv4 or IPv6 address |
 | `mac` | Lower case, with colons |
 | `time` | RFC 3339 |
 | `duration` | Whole seconds |
-| `bytes`, `number` | Whole number |
+| `bytes`, `number` | Whole number that counts or measures something |
 | `percent` | Whole number from 0 to 100 |
 | `state` | Key of `states`, which gives its label and its tone (`good`, `warning`, `bad`, `neutral`) |
 

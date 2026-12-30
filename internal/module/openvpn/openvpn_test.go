@@ -83,6 +83,10 @@ func TestStoppedServiceIsReported(t *testing.T) {
 	if d.Status != contract.StatusPartial || len(d.Messages) != 1 {
 		t.Fatalf("status %s, messages %v", d.Status, d.Messages)
 	}
+	// These sessions may be over: they are still listed, but not as good.
+	if s := d.Views[0].Columns[1].States["connected"]; len(d.Views[0].Rows) == 0 || s.Tone != contract.ToneNeutral || s.Label["en"] != "Connected" {
+		t.Errorf("unexpected state: %+v", s)
+	}
 }
 
 func TestSpecialSessions(t *testing.T) {
@@ -162,7 +166,7 @@ func FuzzParse(f *testing.F) {
 			return
 		}
 		d := contract.Document{Contract: contract.Version, ID: "x", Title: contract.Text{"en": "x"},
-			Status: contract.StatusOK, ReadAt: time.Unix(1, 0), Views: []contract.View{sessionsView(st)}}
+			Status: contract.StatusOK, ReadAt: time.Unix(1, 0), Views: []contract.View{sessionsView(st, contract.ToneGood)}}
 		if err := d.Validate(); err != nil {
 			t.Fatal(err)
 		}

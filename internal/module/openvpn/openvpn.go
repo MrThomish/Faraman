@@ -89,14 +89,16 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 			"fr": fmt.Sprintf("%d ligne(s) illisible(s) ont été écartées.", st.skipped),
 		})
 	}
+	connected := contract.ToneGood
 	if age := doc.ReadAt.Sub(updated); age > r.staleAfter {
+		connected = contract.ToneNeutral // nobody knows
 		doc.Status = contract.StatusPartial
 		doc.Messages = append(doc.Messages, contract.Text{
 			"en": "OpenVPN no longer updates its status file. The service may be stopped, and these sessions may be over.",
 			"fr": "OpenVPN ne met plus à jour son fichier d’état. Le service est peut-être arrêté, et ces sessions sont peut-être terminées.",
 		})
 	}
-	doc.Views = []contract.View{sessionsView(st)}
+	doc.Views = []contract.View{sessionsView(st, connected)}
 	return doc
 }
 
@@ -350,7 +352,7 @@ func realAddress(s string) string {
 	return address(s)
 }
 
-func sessionsView(st *status) contract.View {
+func sessionsView(st *status, connected contract.Tone) contract.View {
 	view := contract.View{
 		ID: "sessions", Kind: contract.KindTable,
 		Title: contract.Text{"en": "Sessions", "fr": "Sessions"},
@@ -361,7 +363,7 @@ func sessionsView(st *status) contract.View {
 		Columns: []contract.Column{
 			{ID: "device", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Device", "fr": "Appareil"}},
 			{ID: "state", Type: contract.TypeState, Title: contract.Text{"en": "State", "fr": "État"}, States: map[string]contract.State{
-				"connected": {Tone: contract.ToneGood, Label: contract.Text{"en": "Connected", "fr": "Connecté"}},
+				"connected": {Tone: connected, Label: contract.Text{"en": "Connected", "fr": "Connecté"}},
 				"pending":   {Tone: contract.ToneWarning, Label: contract.Text{"en": "Authenticating", "fr": "Authentification en cours"}},
 			}},
 			{ID: "tunnel-ip", Type: contract.TypeIP, Search: true, Title: contract.Text{"en": "Tunnel address", "fr": "Adresse du tunnel"}},

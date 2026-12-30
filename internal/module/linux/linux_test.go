@@ -253,6 +253,24 @@ func TestNothingToDo(t *testing.T) {
 		t.Errorf("unexpected document: %+v", d)
 	}
 	f.expect(d, map[string]string{"machine/0/updates": "None", "machine/0/services": "None"})
+	tone := func(d contract.Document) contract.Tone {
+		for _, c := range d.Views[0].Columns {
+			if c.ID == "updates" {
+				return c.States["none"].Tone
+			}
+		}
+		return ""
+	}
+	if got := tone(d); got != contract.ToneGood {
+		t.Errorf("no update waits: %q", got)
+	}
+	// "None" is worth little when the lists are old.
+	f.put("var/lib/apt/lists/a_InRelease", "Date: Mon, 09 Nov 2026 21:18:05 UTC\n", now)
+	d = f.read(nothing)
+	f.expect(d, map[string]string{"machine/0/updates": "None"})
+	if got := tone(d); got != contract.ToneNeutral {
+		t.Errorf("no update waits in old lists: %q", got)
+	}
 }
 
 // What is not known is never shown as "none".
@@ -705,7 +723,7 @@ func FuzzAnswers(f *testing.F) {
 		}}}
 		var about machine
 		_ = m.systemd(t.Context(), &about)
-		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c), updatesView(c.list), servicesView(about.failed)}}
+		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c, now), updatesView(c.list), servicesView(about.failed)}}
 		check(t, d)
 	})
 }

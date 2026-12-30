@@ -1,6 +1,6 @@
 # Installation
 
-> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, the Kea and OpenVPN agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13, configured with the assistant. The state of Linux machines, chrony and WireGuard have not.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, all the agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13, configured with the assistant.
 
 You need one machine for the interface, and an agent on each machine where Kea, OpenVPN, WireGuard or chrony runs, or whose own state you want to see. In short:
 
@@ -47,6 +47,8 @@ sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman_0.5.0_a
 apt install ./faraman_0.5.0_amd64.deb             # the ./ matters: it says that this is a file
 faraman version                                   # must answer: faraman 0.5.0
 ```
+
+`apt` may add the notice "Download is performed unsandboxed as root". The package is installed all the same: the user `_apt`, which `apt` uses to read files, could not open this one, so root read it instead. This happens when the file, or its folder, is closed to other users, as on a machine where root creates files with the umask 027.
 
 On AlmaLinux and Fedora:
 
@@ -176,6 +178,8 @@ Then open TCP port 9443 of this machine to the interface only.
   - use a certificate from an authority that it already trusts: replace `/etc/faraman/web.crt` and `/etc/faraman/web.key`;
   - or accept the warning, after comparing the SHA-256 fingerprint that the browser shows with that of `openssl x509 -in /etc/faraman/web.crt -noout -fingerprint -sha256`;
   - or import `/etc/faraman/ca.crt`. **This authority is not limited to Faraman**: whoever gets its `ca.key` can then imitate any site for this browser. Only import it once `ca.key` is in a safe place.
+
+**Memory.** `systemctl status faraman-agent` can show 70 MB or more for a program that uses 10 to 20: systemd also counts the files that Linux keeps in memory for this service, to read them again faster. Linux gives this memory back when something needs it, and [before it stops anything](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) for reaching the limit of the service.
 
 ### To add a machine later
 
@@ -396,6 +400,8 @@ systemctl restart faraman-agent
 ```
 "settings": { "names": { "public key of the laptop": "laptop-alice", "public key of the phone": "phone-bob" } }
 ```
+
+**Keys in a CSV file.** A public key can start with `+`, about one in 64 does. In a table saved as CSV, it then has an apostrophe in front, `'+`: take it away before you use the key. Faraman adds it to any text that starts with a sign such as `=`, `+`, `-` or `@`, because a spreadsheet [could run it as a formula](https://owasp.org/www-community/attacks/CSV_Injection), and the devices choose some of these texts themselves.
 
 **How recent it is.** The agent keeps each answer of this socket for 2 minutes, and that of the socket of chrony for 5 minutes. Faraman shows its age. An answer that shows a problem, such as a WireGuard that is stopped or a chrony that has just started, is asked again after 30 seconds, then less and less often.
 

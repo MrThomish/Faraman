@@ -204,7 +204,7 @@ func subnetsView(c *config, set *leaseSet, now time.Time) contract.View {
 		},
 		Columns: []contract.Column{
 			{ID: "subnet", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Subnet", "fr": "Étendue"}},
-			{ID: "id", Type: contract.TypeNumber, Title: contract.Text{"en": "Identifier", "fr": "Identifiant"}},
+			{ID: "id", Type: contract.TypeText, Title: contract.Text{"en": "Identifier", "fr": "Identifiant"}},
 			{ID: "pools", Type: contract.TypeText, Title: contract.Text{"en": "Pools", "fr": "Plages"}},
 			{ID: "gateway", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Gateway", "fr": "Passerelle"}},
 			{ID: "size", Type: contract.TypeNumber, Title: contract.Text{"en": "Pool size", "fr": "Taille"}},

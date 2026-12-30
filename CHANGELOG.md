@@ -4,6 +4,21 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
+Small faults seen while trying 0.5.0 on a real installation.
+
+**To do when updating from 0.5.0:** nothing. Update the agents too: the corrections about WireGuard, Kea, OpenVPN and Linux machines are in them.
+
+### Changed
+
+- When a service cannot be read any more, its last known data no longer has green ticks. "Session open" or "Running" was true at the last reading, and may not be any more: a neutral diamond stands in front of these states, in tables, in the search and on the overview. The words do not change, and a problem keeps its icon. The same goes for the sessions of an OpenVPN server that no longer writes its file, and for "None" under "Updates waiting" when the lists of packages are more than 7 days old.
+- `faraman setup` proposes names that suit both languages of the interface, such as "Linux, WireGuard" instead of "Linux machine, WireGuard VPN". You can still type another one. The names of an existing installation do not change: they are the settings `name` of `/etc/faraman/faraman.json`.
+- The page "Disks" says that `df -h` always rounds sizes up, which Faraman does not.
+- The guide explains the notice "unsandboxed" of `apt`, the memory that systemd shows for a service, and the apostrophe in front of some WireGuard keys in a CSV file.
+
+### Fixed
+
+- The UDP port of a WireGuard interface was written as a quantity, "51,820". It is now "51820". So was the identifier of a Kea subnet above 999. CSV files were already right.
+
 ## [0.5.0] - 2026-12-29
 
 `apt` installs and updates Faraman, which also reads Linux machines, chrony and WireGuard.
