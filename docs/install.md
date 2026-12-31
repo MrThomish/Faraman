@@ -380,7 +380,7 @@ With `apt`, the password of a repository or of a proxy belongs in a file of [`/e
 
 #### AIDE
 
-[AIDE](https://aide.github.io/) compares the files of a machine with a reference, and reports those that changed. On Debian and Ubuntu, its package does it each night. The module for Linux machines can show the result: how many files were added, removed or changed since the reference, when the last check took place, and whether it went to its end. A check that no longer runs is then as visible as a difference. Faraman neither starts a check nor changes the reference. This has been tried with the packages of Debian 12, Debian 13 and Ubuntu 24.04. On AlmaLinux and Fedora, AIDE is installed and started in another way, which Faraman does not read.
+[AIDE](https://aide.github.io/) compares the files of a machine with a reference, and reports those that changed. On Debian and Ubuntu, its package does it each night. The module for Linux machines can show the result: how many files were added, removed or changed since the reference, when the last check took place, and whether it went to its end. A check that no longer runs is then as visible as a difference. Faraman neither starts a check nor changes the reference. This has been tried with the packages of Debian 12 and 13, Ubuntu 24.04 and 26.04. On AlmaLinux and Fedora, AIDE is installed and started in another way, which Faraman does not read.
 
 AIDE must already work on the machine, with its reference in `/var/lib/aide/aide.db`. [`aideinit`](https://manpages.debian.org/trixie/aide-common/aideinit.8.en.html) makes the first one.
 

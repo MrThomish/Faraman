@@ -90,15 +90,16 @@ Once published, this version was tried on a [real installation](#real-installati
 
 ## Proxmox VE
 
-On 31 December 2026, the module of 0.5.0 read a real Proxmox VE 9.3.1, installed for the test on machines of GitHub Actions, with the commands of the guide for the token. What it said was compared with what had been made:
+On 31 December 2026, the module read a real Proxmox VE 9.3.1, installed for the test on machines of GitHub Actions, with the commands of the guide for the token. What it said was compared with what had been made:
 
 - One host: containers that run or are stopped, virtual machines that run or are paused, a template, their network cards, storage.
 - A token without rights, with a part of them, with a right to change something, expired, deleted, then replaced.
 - The web service stopped then started, a host that does not answer then does again, and a restart of the host.
 - A cluster of two hosts, with machines on both. When one was cut off, the page said so within 8 seconds, and the state of its machines became "No recent measure".
 - The return of this host to the cluster. Its state and that of its machines were shown again 20 seconds after its start.
+- Backups, which came after 0.5.0: a task for one container, then a task for a container and two virtual machines, one of which was locked, so that its backup failed. Each of the four had the right state and date. While a host of the cluster was off, those without a good backup became "Not known".
 
-No fault was found. Not tried: high availability, storage shared between hosts, network cards that carry several VLANs, another version.
+No fault was found. Not tried: backups made each week by the schedule of Proxmox VE or sent to Proxmox Backup Server, more tasks than Proxmox VE remembers, high availability, storage shared between hosts, network cards that carry several VLANs, another version.
 
 `scripts/proxmox-test.sh` does all of this again. It installs Proxmox VE from [its own packages](https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie) in one virtual machine, or in two for the cluster, then removes everything. It needs KVM, and 4 GiB of memory for each host. `proxmox.yml` runs both parts at the same time, in about 8 minutes:
 
@@ -125,7 +126,7 @@ Not tried: a host of Proxmox VE, btrfs and ZFS on a real disk.
 
 ### AIDE
 
-On 31 December 2026, the reading of AIDE was tried by hand with the packages of Debian 12 (AIDE 0.18.3), Debian 13 (0.19.1) and Ubuntu 24.04 (0.18.6), in containers started with systemd. The daily check of the system ran three times: without a reference, then without a difference, then with four files that had been added, removed and changed. Each time, the agent gave this result. What the socket gives held no name of a file, and the user of the agent could not read the report by itself. `scripts/systemd-test.sh` does the same on Debian and Ubuntu, with a small folder to watch in place of the whole system.
+On 31 December 2026, the reading of AIDE was tried by hand with the packages of Debian 12 (AIDE 0.18.3), Debian 13 (0.19.1) and Ubuntu 24.04 (0.18.6), in containers started with systemd. The daily check of the system ran three times: without a reference, then without a difference, then with four files that had been added, removed and changed. Each time, the agent gave this result. What the socket gives held no name of a file, and the user of the agent could not read the report by itself. `scripts/systemd-test.sh` does the same on Debian and Ubuntu, with a small folder to watch in place of the whole system: GitHub Actions ran it on Debian 13, Ubuntu 24.04 and Ubuntu 26.04 (0.19.2), on Intel or AMD and on ARM processors.
 
 Not tried: a report on a whole system, a check that is running while the agent reads, and a real installation.
 

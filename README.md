@@ -138,7 +138,7 @@ Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machi
 | OpenVPN server, status formats 1, 2 and 3 | 2.5.11, 2.6.14, 2.6.19, 2.7.0, 2.7.10 |
 | chrony | 4.3, 4.5, 4.6.1, 4.8, 4.9 |
 | WireGuard, by its `wireguard-tools` | 1.0.20210914, 1.0.20250521, 1.0.20260223 |
-| AIDE, by the daily check of Debian and Ubuntu | 0.18.3, 0.18.6, 0.19.1 |
+| AIDE, by the daily check of Debian and Ubuntu | 0.18.3, 0.18.6, 0.19.1, 0.19.2 |
 
 | Service | Tried with a real server | Tested with made-up answers only |
 | --- | --- | --- |
