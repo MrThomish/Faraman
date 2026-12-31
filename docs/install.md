@@ -275,7 +275,7 @@ Open TCP port 9443 of the agent to the interface only.
 
 ### Linux machines
 
-An agent can also show the state of the machine on which it runs: updates that wait, restart needed, services that failed, space on the disks, certificates about to expire. It installs nothing, downloads nothing and restarts nothing: this remains yours to do. It has been tried on Debian 13, Ubuntu 24.04 and 26.04, AlmaLinux 10 and Fedora 45.
+An agent can also show the state of the machine on which it runs: updates that wait, restart needed, services that failed, space on the disks, certificates about to expire. It installs nothing, downloads nothing and restarts nothing: this remains yours to do. It has been tried on all the [supported systems](../README.md#supported-systems).
 
 **On a machine that already has an agent**, for example beside Kea. The first command gives the service of the agent three more rights, which the file itself explains. The second one opens the configuration: add this line to the list `modules`, after a comma.
 
@@ -331,7 +331,7 @@ With `apt`, the password of a repository or of a proxy belongs in a file of [`/e
 
 ### chrony
 
-An agent beside the time server chrony shows whether the clock of its machine is right, by how much it can be wrong, and the sources that chrony follows. If you want it, it also shows the machines that ask chrony for the time. It has been tried with chrony 4.5, 4.6.1, 4.8 and 4.9, on Ubuntu 24.04, Debian 13, AlmaLinux 10 and Fedora 45.
+An agent beside the time server chrony shows whether the clock of its machine is right, by how much it can be wrong, and the sources that chrony follows. If you want it, it also shows the machines that ask chrony for the time. It has been tried with chrony 4.3, 4.5, 4.6.1, 4.8 and 4.9, which come with Debian 12, Ubuntu 24.04, Debian 13, AlmaLinux 9 and 10, and Fedora 45.
 
 **On a machine that already has an agent,** add this line to the list `modules` of `/etc/faraman/agent.json`, after a comma. The clock and the sources need no right, unless [the local port of chrony is closed](#when-the-local-port-is-closed-or-to-see-who-asks-for-the-time).
 
