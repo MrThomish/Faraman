@@ -91,7 +91,7 @@ With `apt`, nothing else changes: the commands above install the right package. 
 | `faraman-0.5.0-1.x86_64.rpm` | `faraman-0.5.0-1.aarch64.rpm` |
 | `faraman-0.5.0-linux-amd64` | `faraman-0.5.0-linux-arm64` |
 
-**On Raspberry Pi OS, turn on the limits of memory.** The services of Faraman may only use a part of the memory, so that an attack on the interface cannot slow down the whole machine. Raspberry Pi OS leaves these limits [off by default](https://github.com/raspberrypi/linux/issues/6980), for every service. Faraman works without them, with [its own limits](architecture.md) only. To see whether they are on:
+**On Raspberry Pi OS, turn on the limits of memory.** The services of Faraman may only use a part of the memory, so that an attack on the interface cannot take the memory of the other services. Raspberry Pi OS leaves these limits [off by default](https://github.com/raspberrypi/linux/issues/6980), for every service. Faraman works without them, with [its own limits](architecture.md) only. To see whether they are on:
 
 ```sh
 grep -w memory /sys/fs/cgroup/cgroup.controllers || echo "the limits are off"

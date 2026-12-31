@@ -196,6 +196,8 @@ sh scripts/build-packages.sh next/faraman 9.0.0 2026-12-28          # a later ve
 sudo sh scripts/container-test.sh raspberry-pi-os dist/*_arm64.deb next/*_arm64.deb
 ```
 
+In December 2026, the same steps were also followed by hand in an emulated ARM machine with the official image of Debian 13, its own kernel, and the limits of memory turned off as Raspberry Pi OS does: installation, restart of the whole machine, update, return and removal. All of them passed. systemd then keeps `MemoryMax=` in its settings but does not apply it, as the [guide](install.md#on-an-arm-processor) says.
+
 Not tried: a real Raspberry Pi, Debian 12, AlmaLinux 9 and Fedora on ARM.
 
 ## Container
