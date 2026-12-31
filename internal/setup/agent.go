@@ -41,6 +41,8 @@ const (
 	socketDropIn  = "/etc/systemd/system/faraman-agent.service.d/socket.conf"
 	chronySocket  = "/run/faraman-chrony.sock"    // as in packaging/faraman-chrony.socket
 	wgPeers       = "/run/faraman-wireguard.sock" // as in packaging/faraman-wireguard.socket
+	aideSocket    = "/run/faraman-aide.sock"      // as in packaging/faraman-aide.socket
+	dailyAIDE     = "/usr/share/aide/bin/dailyaidecheck"
 )
 
 // reading is what the agent of this machine reads, and what it needs for it.
@@ -156,6 +158,8 @@ func (s *Setup) agent(from string) error {
 			s.say("So that it can read the state of chrony, but never change its clock, systemd opens %s to the group faraman. chrony is neither changed nor restarted.", chronySocket)
 		case "faraman-wireguard":
 			s.say("So that it can read the peers of WireGuard, but no private key, systemd opens %s to the group faraman. WireGuard is neither changed nor restarted.", wgPeers)
+		case "faraman-aide":
+			s.say("So that it can read the result of AIDE, but no name of a file, systemd opens %s to the group faraman. AIDE is neither changed nor started.", aideSocket)
 		}
 	}
 	for _, c := range r.closed {
@@ -310,8 +314,24 @@ func (s *Setup) linux(r *reading) error {
 	if err != nil {
 		return err
 	}
+	settings := map[string]any{"certificates": list}
+	// Only the packages of Debian and Ubuntu run AIDE each day by themselves.
+	if _, err := os.Stat(s.at(dailyAIDE)); err == nil {
+		s.say("AIDE checks the files of this machine each day. Faraman can show its result: numbers and dates, never the name of a file.")
+		show, err := s.yes("Show the result of AIDE?", false)
+		if err != nil {
+			return err
+		}
+		if show {
+			if _, err := s.unit("faraman-aide"); err != nil {
+				return err
+			}
+			r.sockets = append(r.sockets, "faraman-aide")
+			settings["aide_socket"] = aideSocket
+		}
+	}
 	r.linux = true
-	r.modules = append(r.modules, agentModule{r.freeModule("linux"), "linux", map[string]any{"certificates": list}})
+	r.modules = append(r.modules, agentModule{r.freeModule("linux"), "linux", settings})
 	// No group is joined for them: it would often open private keys as well.
 	return nil
 }

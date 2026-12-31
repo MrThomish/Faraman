@@ -2,8 +2,9 @@
 # Follows docs/install.md on this very machine, with the service files, then
 # checks that the agent reads a lease of a real Kea, a session of a real OpenVPN
 # server, a peer of a real WireGuard and a client of a real chrony, all installed
-# from the packages of the system, and the state of the machine, and that the
-# interface manages its accounts within the limits of its service.
+# from the packages of the system, and the state of the machine, with the result
+# of a real AIDE on Debian and Ubuntu, and that the interface manages its accounts
+# within the limits of its service.
 # On Debian and Ubuntu, apt installs and updates the package from an imitation
 # of the releases of GitHub, signed with a key made here.
 # It changes the system and cleans nothing: only for a machine made for tests.
@@ -25,8 +26,8 @@ umask 022
 PATH=/usr/local/bin:$PATH # sudo leaves it out on AlmaLinux
 . /etc/os-release
 case "$ID" in
-  debian | ubuntu) kea=kea-dhcp4-server group=_kea chrony=chrony chrony_user=_chrony chrony_conf=/etc/chrony/chrony.conf ;;
-  almalinux | fedora) kea=kea-dhcp4 group=kea chrony=chronyd chrony_user=chrony chrony_conf=/etc/chrony.conf ;;
+  debian | ubuntu) kea=kea-dhcp4-server group=_kea chrony=chrony chrony_user=_chrony chrony_conf=/etc/chrony/chrony.conf aide=faraman-aide.socket ;;
+  almalinux | fedora) kea=kea-dhcp4 group=kea chrony=chronyd chrony_user=chrony chrony_conf=/etc/chrony.conf aide= ;;
   *) echo "unknown system: $ID" >&2; exit 1 ;;
 esac
 
@@ -34,7 +35,7 @@ show() {
   code=$?
   [ -z "${github-}" ] || kill "$github" || true
   if [ $code != 0 ]; then
-    journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server -u $chrony -u 'faraman-chrony*' -u 'faraman-wireguard*' -u wg-quick@wg0
+    journalctl --no-pager --namespace='+faraman' -n 40 -u faraman -u faraman-agent -u $kea -u openvpn-server@server -u $chrony -u 'faraman-aide*' -u 'faraman-chrony*' -u 'faraman-wireguard*' -u wg-quick@wg0
     if command -v ausearch > /dev/null; then ausearch -m avc -ts boot | tail -n 20; fi
   fi
   exit $code
@@ -50,7 +51,7 @@ packages() {
     *)
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -q
-      apt-get install -qy --no-install-recommends ca-certificates chrony curl gnupg iproute2 kea-dhcp4-server openvpn udhcpc wireguard-tools
+      apt-get install -qy --no-install-recommends aide aide-common ca-certificates chrony curl gnupg iproute2 kea-dhcp4-server openvpn udhcpc wireguard-tools
       ;;
   esac
 }
@@ -105,6 +106,50 @@ keys_kept() {
   journalctl --no-pager --quiet --namespace='+faraman' -o cat > journal.txt
   no_key socket.txt answer.json journal.txt
   if runuser -u faraman-agent -g faraman -- wg show wg0 public-key 2> /dev/null; then echo "the user of the agent can read WireGuard by itself"; exit 1; fi
+}
+
+# The daily check of the package, on a small folder: a whole system takes minutes.
+# As each night, but for the hour.
+aide_check() {
+  [ -n "$aide" ] || return 0
+  if [ ! -e /etc/aide/aide.conf.whole ]; then
+    mv /etc/aide/aide.conf /etc/aide/aide.conf.whole
+    printf 'database_in=file:/var/lib/aide/aide.db\ndatabase_out=file:/var/lib/aide/aide.db.new\n/srv/watched p+u+g+s+sha256\n' > /etc/aide/aide.conf
+    mkdir /srv/watched
+    echo a > /srv/watched/changed-secret; echo b > /srv/watched/removed-secret
+    aide_night || true
+    aide_says "Check not completed"
+    runuser -u _aide -- aide --config=/etc/aide/aide.conf --init > /dev/null
+    cp -p /var/lib/aide/aide.db.new /var/lib/aide/aide.db
+    aide_night
+    aide_says "No difference"
+    echo c > /srv/watched/changed-secret; rm /srv/watched/removed-secret; touch /srv/watched/added-1-secret /srv/watched/added-2-secret
+    aide_night
+  fi
+  aide_says "4 differences"
+}
+aide_night() {
+  # The package allows one check a minute.
+  systemctl reset-failed dailyaidecheck.service dailyaidecheck-buildcache.service 2> /dev/null || true
+  systemctl start dailyaidecheck
+}
+# aide_says RESULT checks what the agent makes of the last report, without its
+# memory, and that no name of a file leaves the socket.
+aide_says() {
+  python3 "$src/scripts/machine.py" read-socket /run/faraman-aide.sock > aide.txt
+  grep -q '^\[end\]$' aide.txt
+  if grep -E '/|secret|=' aide.txt; then echo "the report of AIDE is given away"; exit 1; fi
+  if runuser -u faraman-agent -g faraman -- cat /var/log/aide/aide.log > /dev/null 2>&1; then echo "the user of the agent can read AIDE by itself"; exit 1; fi
+  systemctl restart faraman-agent
+  for _ in $(seq 45); do
+    if curl -sS --cacert /etc/faraman/ca.crt --cert /etc/faraman/faraman-interface.crt --key /etc/faraman/faraman-interface.key https://127.0.0.1:9443/v1/documents > aide.json 2> /dev/null &&
+      [ "$(python3 "$src/scripts/machine.py" integrity < aide.json 2> /dev/null)" = "$1" ]; then
+      echo "AIDE: $1"
+      return
+    fi
+    sleep 2
+  done
+  echo "the agent does not say \"$1\" of AIDE:"; cat aide.txt; exit 1
 }
 
 # On the machine of the interface, the agent sees neither its keys nor its files.
@@ -440,14 +485,16 @@ by_hand() {
   cp "$src"/packaging/*.service "$src"/packaging/*.socket /etc/systemd/system/
   cp "$src/packaging/journald@faraman.conf" /etc/systemd/
   cp pki/ca.crt pki/both.* pki/faraman-interface.* pki/web.* /etc/faraman/
-  cat > /etc/faraman/agent.json <<'END'
+  show_aide=
+  if [ -n "$aide" ]; then show_aide=', "aide_socket": "/run/faraman-aide.sock"'; fi
+  cat > /etc/faraman/agent.json <<END
 {
   "name": "both", "listen": "127.0.0.1:9443",
   "tls": { "ca": "/etc/faraman/ca.crt", "cert": "/etc/faraman/both.crt", "key": "/etc/faraman/both.key" },
   "modules": [
     { "id": "dhcp", "type": "kea-dhcp4", "settings": {} },
     { "id": "vpn", "type": "openvpn", "settings": { "status_file": "/run/openvpn-server/status-server.log" } },
-    { "id": "linux", "type": "linux", "settings": { "certificates": [ "/etc/faraman/*.crt", "127.0.0.1:8443" ] } },
+    { "id": "linux", "type": "linux", "settings": { "certificates": [ "/etc/faraman/*.crt", "127.0.0.1:8443" ]$show_aide } },
     { "id": "time", "type": "chrony", "settings": { "socket": "/run/faraman-chrony.sock", "clients": true } },
     { "id": "wireguard", "type": "wireguard", "settings": {} }
   ]
@@ -474,7 +521,8 @@ END
   sed -i "s/^User=_chrony$/User=$chrony_user/" /etc/systemd/system/faraman-chrony@.service
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf
   systemctl daemon-reload
-  systemctl enable --now faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
+  # shellcheck disable=SC2086 # empty on AlmaLinux and Fedora
+  systemctl enable --now $aide faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
   # Without the socket, the module asks the local port of chrony. Some of the
   # other modules have nothing to read yet, which stops the check with an error.
   sed 's|{ "socket": "/run/faraman-chrony.sock", "clients": true }|{}|' /etc/faraman/agent.json > port.json
@@ -503,8 +551,10 @@ assistant() {
   file=/root/faraman-authority/dhcp-vpn-linux-time-wireguard.faraman
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, certificates, start,
-  # deletion of the file. Only the clients of chrony must be asked for.
-  { printf '\n\n\n\ny\n'; yes "" | head -n 40; } | faraman setup $file > agent.txt || { cat agent.txt; exit 1; }
+  # deletion of the file. Only the result of AIDE, where there is one, and the
+  # clients of chrony must be asked for.
+  { printf '\n\n\n\n%sy\n' "${aide:+y
+}"; yes "" | head -n 40; } | faraman setup $file > agent.txt || { cat agent.txt; exit 1; }
   cat agent.txt
   grep -q 'does not answer on its local port' agent.txt
   [ ! -e $file ]
@@ -558,8 +608,8 @@ case "$1" in
     mv /usr/local/bin/faraman /etc/systemd/system/faraman*.service /etc/systemd/system/faraman*.socket /root/faraman-manual/
     hash -r
     systemctl daemon-reload
-    systemctl reenable faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
-    systemctl restart faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
+    systemctl reenable $aide faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
+    systemctl restart $aide faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
     packaged
     ;;
   update)
@@ -593,7 +643,7 @@ case "$1" in
     [ ! -e /usr/bin/faraman ]
     # The service that keeps its log would write it again after its deletion.
     [ -z "$(systemctl list-units --plain --no-legend --state=active 'systemd-journald*@faraman.*')" ]
-    [ "$(systemctl is-active faraman faraman-agent faraman-chrony.socket faraman-wireguard.socket | sort -u)" = inactive ]
+    [ "$(systemctl is-active faraman faraman-agent faraman-aide.socket faraman-chrony.socket faraman-wireguard.socket | sort -u)" = inactive ]
     if ls /etc/systemd/system/multi-user.target.wants /etc/systemd/system/sockets.target.wants | grep faraman; then echo "a service is still enabled"; exit 1; fi
     ls /etc/faraman/faraman.json /etc/faraman/users.key /var/lib/faraman/users.json
     if command -v apt-get > /dev/null; then
@@ -615,6 +665,7 @@ case "$1" in
   *) echo "unknown action: $1" >&2; exit 1 ;;
 esac
 # The other actions have just started the agent, and the clients are still there.
+case "$1" in install | restarted) aide_check ;; esac
 case "$1" in install | folder | restarted) vpn; clients ;; esac
 check
 services

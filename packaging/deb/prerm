@@ -5,7 +5,7 @@ set -e
 # What was installed by hand is not ours to stop.
 by_hand() { grep -qs /usr/local/bin/faraman "/etc/systemd/system/$1"; }
 by_hand faraman.service || systemctl disable --now faraman.service || true
-by_hand faraman-agent.service || systemctl disable --now faraman-agent.service faraman-chrony.socket faraman-wireguard.socket || true
+by_hand faraman-agent.service || systemctl disable --now faraman-agent.service faraman-aide.socket faraman-chrony.socket faraman-wireguard.socket || true
 # systemd keeps the log of the interface with a service of its own. Left
 # running, it would write its last lines after the deletion of this log.
 if ! systemctl is-active --quiet faraman.service; then
