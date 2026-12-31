@@ -316,7 +316,7 @@ td.number, .address, time { font-variant-numeric: tabular-nums; }
 td.number, .address, .state, .percent, .short, time, .detail { white-space: nowrap; }
 .detail { display: block; font-size: 0.875rem; }
 .machines .state, .machines .detail { white-space: normal; }
-.machines th a { display: inline-block; padding: 0.15rem 0; }
+.machines th a { display: inline-block; margin: -0.15rem 0; padding: 0.15rem 0; }
 .machines th .state { display: block; }
 .machines th .detail { font-weight: 400; }
 .arrow path { fill: var(--edge); }

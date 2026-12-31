@@ -147,7 +147,7 @@
   "display.saved": "Vos choix sont enregistrés.",
   "help.title": "Aide",
   "help.what": "Ce que fait Faraman",
-  "help.what.text": "Faraman montre l’état de vos services. Il ne fait que lire : rien ici ne peut modifier, redémarrer ou arrêter un service. Il lit des sources, c’est-à-dire les machines et les serveurs qui lui ont été indiqués. Une source peut porter plusieurs services.",
+  "help.what.text": "Faraman montre l’état de vos services. Il ne fait que lire : rien ici ne peut modifier, redémarrer ou arrêter un service. Il lit des sources, c’est-à-dire les machines et les serveurs qui lui ont été indiqués. Une source peut porter plusieurs services. L’état des machines elles-mêmes, quand il est lu, est sur la page « Machines ».",
   "help.status": "Ce que veulent dire les états",
   "help.ok": "Tout a été lu. Cet état parle des données, pas de la version de l’agent, que la vue d’ensemble donne à part.",
   "help.partial": "Il manque quelque chose, ou ce qui est affiché n’est peut-être plus à jour. La raison est écrite juste après l’état.",

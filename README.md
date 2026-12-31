@@ -49,7 +49,7 @@ chmod +x faraman-0.5.0-linux-amd64
 ./faraman-0.5.0-linux-amd64 demo
 ```
 
-Then open <http://localhost:8080> on the same machine. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs three real agents and an imitation of Proxmox VE, with made-up services, and lets you simulate failures. It reads none of your services, contacts no other machine, and only answers the one where it runs. Ctrl+C stops it and removes its temporary files: only the two that you downloaded remain.
+Then open <http://localhost:8080> on the same machine. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs real agents and an imitation of Proxmox VE, with made-up services, and lets you simulate failures. It reads none of your services, contacts no other machine, and only answers the one where it runs. Ctrl+C stops it and removes its temporary files: only the two that you downloaded remain.
 
 - **On a server without a browser,** first run `ssh -L 8080:localhost:8080 you@server` on your computer, start the demonstration there, then open the same address on your computer.
 - **On Windows,** these commands should work in [WSL](https://learn.microsoft.com/en-us/windows/wsl/), but this was not tried.
