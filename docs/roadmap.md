@@ -59,7 +59,7 @@ The repository was opened on 30 December 2026, after a reading of all that becam
   - Workflows of pull requests that come from outside: they wait for an approval. Only the actions of GitHub, named by their whole hash, are accepted.
   - Private reports of flaws, detection of secrets, refusal of a push that holds one, and [code scanning](https://docs.github.com/en/code-security/code-scanning/enabling-code-scanning/configuring-default-setup-for-code-scanning) with its default setup.
 - [x] Let `apt` install and update Faraman, with signed versions. Done with 0.5.0, published on 31 December 2026: the workflow "Published version" then followed the commands of the guide, with the files of GitHub. An update by `apt upgrade` was only tried with an imitation of GitHub: the first real one comes with 0.6.0.
-- [x] Prove where the published files come from, with [artifact attestations](releasing.md#the-attestation). They come with version 0.6.0, and [were tried](testing.md#where-the-files-come-from) on GitHub with made-up files only.
+- [x] Prove where the published files come from, with [artifact attestations](releasing.md#the-attestation). They come with version 0.6.0, whose files [were checked](testing.md#where-the-files-come-from) elsewhere than on GitHub.
 - [ ] Have someone who has never seen Faraman follow the installation guide.
 - [ ] Read again the [European rules on the security of software](privacy.md#for-the-authors-of-faraman) if Faraman is ever sold, or offered with paid versions or paid updates.
 

@@ -48,6 +48,7 @@ The other sets of colours only change colours: on every page and in both themes,
 - The trial of a certificate ends after 10 minutes, which cannot be made longer: this limit is what lets people in again when browsers refuse the certificate. The page gives the time of its end, one button is enough to keep the certificate, and the trial can be started again.
 - The QR code of a second factor always comes with its key in letters, in groups of four.
 - A form that is refused keeps what was typed, except passwords and codes, and says why at its top. The title of the page then starts with "Error". The wrong field has a thicker border, and gives the reason to a screen reader. When the password or the code that confirms a change is wrong, both fields give the reason and neither is marked: the page never tells which one it was. The QR code stays the same, so that it is not scanned twice.
+- Before that, the browser itself stops a required field that is empty, and an e-mail address without `@`: nothing is sent, and it shows its own message, in its own language and without the thicker border.
 - Fields that must be filled say "required", and the e-mail address of an account says "optional". Instructions name what they speak of, and never say only where it is on the screen.
 - The title of a window names the account, the search or the page of a long table that it shows, so that tabs can be told apart.
 - Removing or blocking an account has a page of its own, which says what will happen before it does (criterion 3.3.4).
