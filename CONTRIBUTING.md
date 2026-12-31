@@ -22,7 +22,7 @@ Open an issue before a large change, to agree on it first. Some things will be r
 - a dependency outside the standard library of Go and `golang.org/x`, unless it was agreed on first;
 - anything that contacts another site.
 
-[CLAUDE.md](CLAUDE.md) holds the rules of the project and the checks to run before a pull request. They hold for everyone, even though the file is named after the assistant that writes most of the code. To read another service, follow [modules.md](docs/modules.md).
+[CLAUDE.md](CLAUDE.md) holds the rules of the project and the checks to run before a pull request. They hold for everyone, even though the file is named after [the AI that writes the code](README.md#who-writes-it). To read another service, follow [modules.md](docs/modules.md).
 
 A pull request says what was tried, and on what. "Not tried on a real server" is a good answer; silence is not.
 

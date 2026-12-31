@@ -4,9 +4,13 @@
 
 A lightweight, read-only web view of your self-hosted infrastructure: DHCP leases, VPN sessions, virtual machines and more, in one accessible place.
 
+<img src="docs/images/overview.png" alt="Overview of the demonstration. It says that all 4 sources answer. Below, one block for each source: DHCP with Kea, VPN with OpenVPN and WireGuard. Each says when its data was read, and links to its tables: subnets, leases, sessions.">
+
 Faraman is named after a French lighthouse, in the Camargue.
 
 > **Status: prototype.** Version 0.5.0 and earlier ones were tried on one real installation, [within some limits](docs/testing.md#real-installation).
+
+> **Written by an AI.** Claude, the AI model of Anthropic, writes the code, the tests and the documentation. The owner of this repository, a person, decides what Faraman does, approves each version and tries it on a real installation. No independent audit has been made. See [Who writes it](#who-writes-it).
 
 ## What it does
 
@@ -27,15 +31,29 @@ It never changes a service: it only writes its own files, which are the accounts
 
 These pages follow the branch `main`, which can be ahead of the last version. What `Unreleased` lists in the [changelog](CHANGELOG.md) is not in the packages yet.
 
+<img src="docs/images/search.png" width="49%" alt="Search for the name laptop-alice. It finds two results: its lease on the DHCP server, with its addresses, and its session on the VPN server, with the data exchanged."> <img src="docs/images/linux-machine-dark.png" width="49%" alt="State of a Linux machine, in the dark theme. A restart is needed to use a newer kernel, one service has failed, and 4 updates wait, of which 3 are for security.">
+
+<img src="docs/images/virtual-machines.png" width="49%" alt="Virtual machines of Proxmox VE, in a table that can be filtered, sorted and exported: name, state, processor and memory used, size of the disk."> <img src="docs/images/leases.png" width="49%" alt="DHCP leases of Kea, in a table that can be filtered, sorted and exported: address, name, MAC address, state and end of each lease.">
+
+These pictures show the demonstration of version 0.5.0, whose data is made up. You can open it yourself:
+
 ## Try it
 
-You need [Go](https://go.dev/dl/) 1.27.
+Nothing to install, and no need to be root. On Linux with a 64-bit Intel or AMD processor:
 
 ```sh
-go run ./cmd/faraman demo
+curl -fsSLO https://github.com/MrThomish/Faraman/releases/download/v0.5.0/faraman-0.5.0-linux-amd64
+curl -fsSLO https://github.com/MrThomish/Faraman/releases/download/v0.5.0/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman-0.5.0-linux-amd64: OK
+chmod +x faraman-0.5.0-linux-amd64
+./faraman-0.5.0-linux-amd64 demo
 ```
 
-Then open <http://localhost:8080>. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs three real agents and an imitation of Proxmox VE on your machine, with made-up services, and lets you simulate failures.
+Then open <http://localhost:8080> on the same machine. The sign-in page shows two accounts to use: an administrator, and a guest who sees one service only. The demonstration runs three real agents and an imitation of Proxmox VE, with made-up services, and lets you simulate failures. It reads none of your services, contacts no other machine, and only answers the one where it runs. Ctrl+C stops it and removes its temporary files: only the two that you downloaded remain.
+
+- **On a server without a browser,** first run `ssh -L 8080:localhost:8080 you@server` on your computer, start the demonstration there, then open the same address on your computer.
+- **On Windows,** these commands should work in [WSL](https://learn.microsoft.com/en-us/windows/wsl/), but this was not tried.
+- **From the source,** with [Go](https://go.dev/dl/) 1.27, `go run ./cmd/faraman demo` does the same on Linux and Windows.
 
 ## Install it
 
@@ -65,6 +83,17 @@ There is also a package for AlmaLinux and Fedora, to download at each version. T
 ```
 
 One program plays both roles. A service that has its own API needs no agent. The interface calls the agents, never the other way round, so a machine in an exposed zone needs no way in to the internal network.
+
+## Who writes it
+
+Claude, the AI model of [Anthropic](https://www.anthropic.com/claude), writes the code, the tests, the documentation and most of the texts on GitHub. The commits name it. The owner of this repository, [MrThomish](https://github.com/MrThomish), is a person, who decides what Faraman does and what it leaves out, approves each version before it is signed, tries it on a real installation and answers the reports of flaws.
+
+Neither the code nor its security has been audited by someone independent. What you can check by yourself:
+
+- [the rules](CLAUDE.md) that Claude follows here;
+- [what was tried](docs/testing.md), on what, and what was not;
+- [what protects your data](docs/architecture.md), and what does not;
+- the [checks](https://github.com/MrThomish/Faraman/actions) that each change must pass before it enters `main`.
 
 ## Documentation
 
