@@ -34,7 +34,7 @@ The rules of the repository require five of these checks before a merge into `ma
 
 `wireguard/testdata` holds the answers of the service `faraman-wireguard@`, with three versions of `wg` and tunnels made for the tests: one peer with a session, one never seen, one with a network behind it, and an interface without peer. These tunnels ran outside the kernel, with `wireguard-go`, which does not tell its port. All the keys were made for this, and none is private.
 
-`proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. So were the answers about containers, clusters and minor versions in `proxmox_test.go`. Replace them with recorded answers, without real names, once some are available.
+`proxmox/testdata/resources-9.json` was **not** recorded on a real server: it was written from the [source code](https://github.com/proxmox/pve-manager) of the API, versions 9.0.3 to 9.3.1. So were the answers about containers, clusters and minor versions in `proxmox_test.go`. They are to be replaced with recorded ones, without real names.
 
 To support a new version, produce the same files with it and add its number to the tests.
 
@@ -46,17 +46,16 @@ At the end of December, a draft of 0.5.0, whose checksum starts with `3c984df9`,
 
 | | Tried for real | Automatic tests only |
 | --- | --- | --- |
-| Proxmox VE | Version 9.3.1, one host with virtual machines, read directly by the interface. Token with its own rights and the role `PVEAuditor`, certificate checked with the authority of the host. Machines, host, storage and network cards all matched the documentation of the installation | Versions 9.0 to 9.2, containers, clusters of several hosts |
+| Proxmox VE | Version 9.3.1, one host with virtual machines, read directly by the interface. Token with its own rights and the role `PVEAuditor`, certificate checked with the authority of the host. Machines, host, storage and network cards all matched the documentation of the installation | Containers, clusters and failures: tried [on servers made for this](#proxmox-ve). Versions 9.0 to 9.2: made-up answers only |
 | Linux machines | With the draft of 0.5.0, three machines. On one of them, updates, services and disks were compared with `apt`, `systemctl` and `df`, while no update waited and no service had failed | An update that waits, a service that failed, the other systems |
 | chrony | With the draft of 0.5.0, version 4.6.1 with `cmdport 0`, through the socket. What was shown matched `chronyc` | The other versions |
 | WireGuard | With the draft of 0.5.0, a kernel 6.12, two interfaces and 1,001 peers, all made up, on a real virtual machine configured with the two assistants | A real device, a peer over IPv6, an interface that cannot be read |
-| Failures of Proxmox VE | None | Host that is off or does not answer, token revoked or expired, then the repair |
 | Kea and OpenVPN | Both agents, with each of these packages. With 0.3.0, leases and sessions are read, and the update neither changed nor restarted Kea and OpenVPN. The same with 0.4.0, whose installation neither changed nor restarted them either. After a restart of each machine, leases and sessions are read again without help | OpenVPN sessions after a restart of the VPN server alone, several servers on one machine |
 | Accounts | Creating an account, groups with different rights, second factor with the QR code. With 0.4.0, the first administrator made by the assistant, a personal one made with a link, then the first one blocked | Resets, the first administrator let in again, open sessions, lost access by e-mail |
 | Installation | The change from 0.1.0 to the Debian package, then the update to 0.3.0, for the interface and both agents. This update kept accounts, certificates and configuration. The assistant of 0.4.0, on the three machines, with port 443 given by hand afterwards. The update from 0.4.0 to the draft of 0.5.0, an interface of this draft with agents of 0.4.0, and the way back to 0.4.0 for the agent of Kea. Port 443 chosen in the assistant of the draft, on the new machine | Going back for the interface, the other systems and the `.rpm`, the container |
 | AIDE | Rules equivalent to those of the guide, on the machines of the interface and of the agents: nothing is reported after a restart of the services. With the draft of 0.5.0, the rules exactly as the guide gives them, on the machine of WireGuard: nothing is reported about Faraman after a restart of the machine | None: the rules exactly as the guide gives them were tried by hand, in a container, with those of the two sockets: nothing is reported after their restart, and a change of their mode is |
 
-The lines about Proxmox VE and accounts describe the trial of the first package. With 0.3.0, the overview showed both agents in this version with "Data up to date", and the same Proxmox VE was read without error. What is shown of a host that is offline in a cluster, new in 0.3.0, needs a cluster: it was not seen for real.
+The lines about Proxmox VE and accounts describe the trial of the first package. With 0.3.0, the overview showed both agents in this version with "Data up to date", and the same Proxmox VE was read without error.
 
 ## Before 0.5.0
 
@@ -69,7 +68,18 @@ On 31 December 2026, after a review of the whole repository, most parts of the p
 - Attacks from a network of containers, the interface and the agent having the memory that their services allow, 256 and 128 MB. Four machines opened up to 6,000 connections each without finishing them, sent requests in advance without reading the answers, or forms without an end. The interface used up to 140 MB and still answered someone else, sometimes after 5 seconds. During the attack with forms, signing in only gave "try again later". Under the same attack, the agent answered the interface within a second. An agent and a Proxmox VE taken over were imitated too, with answers made to take as much memory as possible, and an account that opens 60 large pages at once and reads them slowly: up to 200 MB. Before the corrections, several of these attacks stopped the program.
 - 60,000 DHCP leases: the agent used up to 107 MB, the interface 114, and the table came in 0.02 seconds a page.
 
-Not tried with this version: a real installation, a real Proxmox VE, a real WireGuard device.
+Not tried with this version: a real installation, a real WireGuard device.
+
+## Proxmox VE
+
+On 31 December 2026, the module of 0.5.0 read a real Proxmox VE 9.3.1, installed for the test on machines of GitHub Actions, with the commands of the guide for the token. What it said was compared with what had been made:
+
+- One host: containers that run or are stopped, virtual machines that run or are paused, a template, their network cards, storage.
+- A token without rights, with a part of them, with a right to change something, expired, deleted, then replaced.
+- The web service stopped then started, a host that does not answer then does again, and a restart of the host.
+- A cluster of two hosts, with machines on both. When one was cut off, the page said so within 8 seconds, and the state of its machines became "No recent measure".
+
+No fault was found. Not tried: the return of this host to the cluster, high availability, network cards that carry several VLANs, another version.
 
 ## State of Linux machines
 
