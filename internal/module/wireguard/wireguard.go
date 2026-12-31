@@ -147,8 +147,9 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	}
 	if len(closed) > 0 {
 		r.kept.Doubt()
-		say(contract.StatusPartial, "These interfaces of WireGuard cannot be read: "+strings.Join(closed, ", ")+".",
-			"Ces interfaces de WireGuard ne peuvent pas être lues : "+strings.Join(closed, ", ")+".")
+		en, fr := module.Some(closed, 20)
+		say(contract.StatusPartial, "These interfaces of WireGuard cannot be read: "+en+".",
+			"Ces interfaces de WireGuard ne peuvent pas être lues : "+fr+".")
 	}
 	doc.DataAt = &at
 	doc.Views = []contract.View{peersView(peers, len(devices) > 1), devicesView(devices)}
@@ -339,6 +340,9 @@ func (p *peer) allow(list string) bool {
 // handshake: Reject-After-Time, in https://www.wireguard.com/papers/wireguard.pdf
 const session = 180 * time.Second
 
+// ahead is what a handshake can be ahead of now, which is taken before asking.
+const ahead = 10 * time.Second
+
 func (p *peer) handshake(at uint64, now time.Time) {
 	switch {
 	case at == 0:
@@ -348,8 +352,12 @@ func (p *peer) handshake(at uint64, now time.Time) {
 		return
 	}
 	p.last = time.Unix(int64(at), 0).UTC() // #nosec G115 -- checked above
-	p.state = "closed"
-	if now.Sub(p.last) <= session {
+	switch age := now.Sub(p.last); {
+	case age < -ahead:
+		// The clock of the machine went back since: nobody can tell.
+	case age <= session:
 		p.state = "open"
+	default:
+		p.state = "closed"
 	}
 }

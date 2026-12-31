@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 const (
@@ -41,13 +44,16 @@ type count struct {
 	list []update
 	// held are the updates that exist but would not be installed.
 	held int
-	// lists is the date of the lists of packages.
+	// lists is the date of the lists that hold the security updates.
 	lists time.Time
 	// closed are the files that the agent is not allowed to read. The package
 	// manager works without them, so its answer can lack updates.
 	closed []string
 	err    error
 }
+
+// old tells that the lists miss the updates of the last days.
+func (c *count) old(now time.Time) bool { return now.Sub(c.lists) > oldLists }
 
 // updates keeps the last count.
 type updates struct {
@@ -151,8 +157,9 @@ func (r *reader) waiting(ctx context.Context, release map[string]string, missing
 			"Cette machine n’a pas encore de liste de paquets, donc les mises à jour en attente ne sont pas connues. « apt update » ou « dnf makecache » la télécharge.")
 		return nil
 	case errors.Is(c.err, errClosed):
-		missing(fmt.Sprintf("The agent is not allowed to read %s, so the updates that wait are not known. See “Linux machines” in the installation guide.", some(c.closed, "and %d others")),
-			fmt.Sprintf("L’agent n’a pas le droit de lire %s, donc les mises à jour en attente ne sont pas connues. Voir « Linux machines » dans le guide d’installation.", some(c.closed, "et %d autres")))
+		en, fr := module.Some(c.closed, 5)
+		missing(fmt.Sprintf("The agent is not allowed to read %s, so the updates that wait are not known. See “Linux machines” in the installation guide.", en),
+			fmt.Sprintf("L’agent n’a pas le droit de lire %s, donc les mises à jour en attente ne sont pas connues. Voir « Linux machines » dans le guide d’installation.", fr))
 		return nil
 	case c.err != nil:
 		slog.Warn("the updates cannot be counted", "error", c.err)
@@ -160,21 +167,12 @@ func (r *reader) waiting(ctx context.Context, release map[string]string, missing
 			"Le gestionnaire de paquets ne donne pas les mises à jour en attente. Le journal de l’agent dit pourquoi.")
 		return nil
 	}
-	if age := r.Now().Sub(c.lists); age > oldLists {
-		days := int(age.Hours() / 24)
+	if now := r.Now(); c.old(now) {
+		days := int(now.Sub(c.lists).Hours() / 24)
 		missing(fmt.Sprintf("The lists of packages of this machine are %d days old: newer updates are not counted. “apt update” or “dnf makecache” downloads them again.", days),
 			fmt.Sprintf("Les listes de paquets de cette machine ont %d jours : les mises à jour plus récentes ne sont pas comptées. « apt update » ou « dnf makecache » les télécharge à nouveau.", days))
 	}
 	return c
-}
-
-// some names the first files of a list, and counts the others.
-func some(files []string, others string) string {
-	const most = 5
-	if left := len(files) - most; left > 1 {
-		return strings.Join(files[:most], ", ") + " " + fmt.Sprintf(others, left)
-	}
-	return strings.Join(files, ", ")
 }
 
 // closed names the files and folders that exist, but that the agent is not
@@ -226,7 +224,40 @@ func (r *reader) apt(ctx context.Context) count {
 	if lists.IsZero() {
 		return count{err: errNoLists}
 	}
-	out, said, code, err := r.Run(ctx, "apt-get", "--simulate", "dist-upgrade")
+	c := r.simulate(ctx, "dist-upgrade")
+	c.lists = lists
+	unmarked := func(u update) bool { return !u.security }
+	if c.err != nil || !slices.ContainsFunc(c.list, unmarked) {
+		return c
+	}
+	// apt only names the repository of the version that it would install. When
+	// a later version, from another repository, follows the correction of a
+	// fault, only a second question tells that the first one had it.
+	fixes := r.simulate(ctx, "--target-release", aptSecurity, "dist-upgrade")
+	if errors.Is(fixes.err, errNoRelease) {
+		return c
+	}
+	if fixes.err != nil {
+		return count{closed: fixes.closed, err: fixes.err}
+	}
+	security := map[string]bool{}
+	for _, u := range fixes.list {
+		security[u.name] = u.security
+	}
+	for i := range c.list {
+		c.list[i].security = c.list[i].security || security[c.list[i].name]
+	}
+	return c
+}
+
+// aptSecurity is a pattern on the names of releases, see apt_preferences(5):
+// "trixie-security", "noble-security".
+const aptSecurity = "/-security$/"
+
+var errNoRelease = errors.New("no repository has this name")
+
+func (r *reader) simulate(ctx context.Context, args ...string) count {
+	out, said, code, err := r.Run(ctx, "apt-get", append([]string{"--simulate"}, args...)...)
 	if err != nil {
 		return count{err: err}
 	}
@@ -235,12 +266,13 @@ func (r *reader) apt(ctx context.Context) count {
 	if closed := aptClosed(said); len(closed) > 0 {
 		return count{closed: closed, err: errClosed}
 	}
+	if bytes.Contains(said, []byte("is invalid for APT::Default-Release")) {
+		return count{err: errNoRelease}
+	}
 	if code != 0 {
 		return count{err: stopped("apt-get", code, said)}
 	}
-	c := parseApt(out)
-	c.lists = lists
-	return c
+	return parseApt(out)
 }
 
 // stopped keeps the first complaint of a program for the log.
@@ -266,31 +298,43 @@ func aptClosed(said []byte) (list []string) {
 
 const aptLists = "/var/lib/apt/lists"
 
-// aptDate is the date that the most recent repository wrote in its list, so
-// the lists were downloaded after it. apt itself does not keep the date of a
-// download that worked. Ubuntu does.
-func (r *reader) aptDate() (last time.Time) {
+// aptDate is the date that the repository of the security updates wrote in its
+// list, so the list was downloaded after it. Without such a repository, it is
+// the most recent date. apt does not keep the date of a download that worked:
+// even the "update-success-stamp" of Ubuntu changes after a failure.
+func (r *reader) aptDate() time.Time {
+	var last, security time.Time
 	for _, path := range append(r.glob(aptLists+"/*_InRelease"), r.glob(aptLists+"/*_Release")...) {
 		raw, err := os.ReadFile(path) // #nosec G304 -- fixed folder
 		if err != nil {
 			continue
 		}
-		if m := releaseDate.FindSubmatch(raw); m != nil {
-			for _, layout := range []string{time.RFC1123, time.RFC1123Z, "Mon, _2 Jan 2006 15:04:05 MST"} {
-				if t, err := time.Parse(layout, string(bytes.TrimSpace(m[1]))); err == nil && t.After(last) {
-					last = t
-				}
+		m := releaseDate.FindSubmatch(raw)
+		if m == nil {
+			continue
+		}
+		for _, layout := range []string{time.RFC1123, time.RFC1123Z, "Mon, _2 Jan 2006 15:04:05 MST"} {
+			t, err := time.Parse(layout, string(bytes.TrimSpace(m[1])))
+			if err != nil {
+				continue
+			}
+			if t.After(last) {
+				last = t
+			}
+			if t.After(security) && releaseSecurity.Match(raw) {
+				security = t
 			}
 		}
 	}
-	if info, err := os.Stat(r.path("/var/lib/apt/periodic/update-success-stamp")); err == nil && !last.IsZero() && info.ModTime().After(last) {
-		last = info.ModTime()
+	if !security.IsZero() {
+		last = security
 	}
 	return last.UTC()
 }
 
 var (
-	releaseDate = regexp.MustCompile(`(?m)^Date: (.+)$`)
+	releaseDate     = regexp.MustCompile(`(?m)^Date: (.+)$`)
+	releaseSecurity = regexp.MustCompile(`(?m)^(?:Suite|Codename): .*-security\s*$`)
 	// Inst NAME [INSTALLED] (AVAILABLE ORIGIN, ORIGIN [ARCHITECTURE])
 	aptInstall = regexp.MustCompile(`^Inst (\S+) (?:\[([^\]]+)\] )?\((\S+) (.*) \[[^\]]*\]\)`)
 	aptSummary = regexp.MustCompile(`^(\d+) upgraded, (\d+) newly installed, (?:(\d+) reinstalled, )?(?:(\d+) downgraded, )?\d+ to remove and (\d+) not upgraded\.$`)
@@ -361,50 +405,69 @@ var dnfFiles = []string{
 // downloaded, which it does by itself every few hours. Nothing is downloaded.
 func (r *reader) dnf(ctx context.Context) count {
 	query := []string{"--quiet", "--cacheonly"}
-	cache := dnfCache
-	if five, _ := r.exists("/usr/bin/dnf5"); five {
-		// It would otherwise copy the lists, about 100 MB, each time.
-		query, cache = append(query, "--setopt=cachedir="+dnf5Cache), dnf5Cache
+	cache, everything := dnfCache, "--disableexcludes=all"
+	five, _ := r.exists("/usr/bin/dnf5")
+	if five {
+		// It would otherwise copy the lists, about 100 MB, each time. And after
+		// a download, dnf 5.4.6 gives up when it cannot write its cache there.
+		query, cache = append(query, "--setopt=cachedir="+dnf5Cache, "--setopt=build_cache=0"), dnf5Cache
+		everything = "--setopt=disable_excludes=*"
 	}
 	if closed := r.closed(append(slices.Clone(dnfFiles), cache+"/", cache+"/*/", cache+"/*/repodata/", cache+dnfLists)); len(closed) > 0 {
 		return count{closed: closed, err: errClosed}
 	}
-	c := count{}
-	for _, path := range r.glob(cache + dnfLists) {
-		// dnf sets this date each time it finds that a list is up to date.
-		if info, err := os.Stat(path); err == nil && info.ModTime().After(c.lists) {
-			c.lists = info.ModTime().UTC()
-		}
-	}
-	if c.lists.IsZero() {
+	if len(r.glob(cache+dnfLists)) == 0 {
 		return count{err: errNoLists}
 	}
-	query = append(query, "repoquery", "--upgrades", "--queryformat", dnfFormat)
-	ask := func(name string, args ...string) ([][]string, error) {
-		out, said, code, err := r.Run(ctx, name, args...)
+	ask := func(args ...string) ([]byte, error) {
+		out, said, code, err := r.Run(ctx, "dnf", append(slices.Clone(query), args...)...)
+		if err == nil && code != 0 {
+			err = stopped("dnf", code, said)
+		}
+		return out, err
+	}
+	enabled, err := ask("repolist", "--enabled")
+	if err != nil {
+		return count{err: err}
+	}
+	c := count{list: []update{}, lists: r.dnfDate(cache, enabled)}
+	waiting := func(options ...string) ([][]string, error) {
+		out, err := ask(append(options, "repoquery", "--upgrades", "--latest-limit=1", "--queryformat", dnfFormat)...)
 		if err != nil {
 			return nil, err
 		}
-		if code != 0 {
-			return nil, stopped(name, code, said)
-		}
 		return parseRPM(out)
 	}
-	list, err := ask("dnf", append(slices.Clone(query), "--latest-limit=1")...)
+	list, err := waiting()
 	if err != nil {
 		return count{err: err}
 	}
-	c.list = []update{}
+	// Those that the settings of dnf exclude are left out without a word.
+	all, err := waiting(everything)
+	if err != nil {
+		return count{err: err}
+	}
+	c.held = max(len(all)-len(list), 0)
 	if len(list) == 0 {
 		return c
 	}
-	fixes, err := ask("dnf", append(slices.Clone(query), "--security")...)
-	if err != nil {
-		return count{err: err}
-	}
 	security := map[string]bool{}
-	for _, f := range fixes {
-		security[f[0]] = true
+	if five {
+		out, err := ask("advisory", "list", "--security", "--updates", "--json")
+		if err == nil {
+			err = parseAdvisories(out, security)
+		}
+		if err != nil {
+			return count{err: err}
+		}
+	} else {
+		out, err := ask("updateinfo", "list", "--security", "--updates")
+		if err == nil {
+			err = parseUpdateinfo(out, security)
+		}
+		if err != nil {
+			return count{err: err}
+		}
 	}
 	names := []string{"--query", "--queryformat", rpmFormat, "--"}
 	for _, u := range list {
@@ -415,8 +478,9 @@ func (r *reader) dnf(ctx context.Context) count {
 		names = append(names, u[0])
 	}
 	// Without the versions in place, the rest is still right.
-	if installed, err := ask("rpm", names...); err == nil {
+	if out, _, code, err := r.Run(ctx, "rpm", names...); err == nil && code == 0 {
 		now := map[string]string{}
+		installed, _ := parseRPM(out)
 		for _, i := range installed {
 			if compareVersions(i[1], now[i[0]]) >= 0 { // several kernels can be installed
 				now[i[0]] = i[1]
@@ -428,6 +492,94 @@ func (r *reader) dnf(ctx context.Context) count {
 	}
 	sortUpdates(c.list)
 	return c
+}
+
+// dnfDate is when the oldest list with security updates was last checked: dnf
+// sets the date of the file each time it finds that a list is up to date. The
+// folders of repositories that are no longer enabled stay there, so the answer
+// of "dnf repolist" says which ones count.
+func (r *reader) dnfDate(cache string, enabled []byte) time.Time {
+	var last, oldest time.Time
+	for line := range strings.Lines(string(enabled)) {
+		id, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if id == "" || strings.ContainsAny(id, `/*?[\`) {
+			continue
+		}
+		var checked time.Time
+		security := false
+		for _, folder := range r.glob(cache + "/" + id + "-*/repodata") {
+			if !dnfFolder.MatchString(strings.TrimPrefix(filepath.Base(filepath.Dir(folder)), id)) {
+				continue // "updates-testing", which is not "updates"
+			}
+			for _, path := range r.glob(cache + "/" + filepath.Base(filepath.Dir(folder)) + "/repodata/*") {
+				security = security || strings.Contains(filepath.Base(path), "updateinfo")
+				if !strings.Contains(filepath.Base(path), "primary") {
+					continue
+				}
+				if info, err := os.Stat(path); err == nil && info.ModTime().After(checked) {
+					checked = info.ModTime().UTC()
+				}
+			}
+		}
+		if checked.After(last) {
+			last = checked
+		}
+		if security && !checked.IsZero() && (oldest.IsZero() || checked.Before(oldest)) {
+			oldest = checked
+		}
+	}
+	if oldest.IsZero() {
+		return last
+	}
+	return oldest
+}
+
+var (
+	dnfFolder = regexp.MustCompile(`^-[0-9a-f]+$`)
+	// NAME-EPOCH:VERSION-RELEASE.ARCHITECTURE, where a version has no hyphen
+	nevra = regexp.MustCompile(`^(\S+)-[^-\s]+-[^-\s]+\.([^.\s]+)$`)
+)
+
+var errAdvisories = errors.New("unknown answer of dnf about the security updates")
+
+// parseUpdateinfo reads what dnf 4 writes, one line for each package of each
+// advisory:
+//
+//	ALSA-2026:113917 Important/Sec. dbus-1:1.14.10-6.el10_3.1.x86_64
+func parseUpdateinfo(out []byte, security map[string]bool) error {
+	for line := range strings.Lines(string(out)) {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		m := nevra.FindStringSubmatch(f[len(f)-1])
+		if len(f) < 3 || m == nil {
+			return errAdvisories
+		}
+		security[m[1]+"."+m[2]] = true
+	}
+	return nil
+}
+
+// parseAdvisories reads the same from dnf 5, in JSON.
+func parseAdvisories(out []byte, security map[string]bool) error {
+	if len(bytes.TrimSpace(out)) == 0 {
+		return nil
+	}
+	var list []struct {
+		Nevra string `json:"nevra"`
+	}
+	if err := json.Unmarshal(out, &list); err != nil {
+		return errAdvisories
+	}
+	for _, one := range list {
+		m := nevra.FindStringSubmatch(one.Nevra)
+		if m == nil {
+			return errAdvisories
+		}
+		security[m[1]+"."+m[2]] = true
+	}
+	return nil
 }
 
 // parseRPM reads the lines of dnfFormat and rpmFormat.

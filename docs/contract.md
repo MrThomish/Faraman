@@ -36,22 +36,40 @@ Each module returns one document:
 ```
 
 - **Texts** hold one entry per language. English is mandatory and is used when a language is missing.
-- **`status`** is `ok`, `partial` (right but incomplete), `unavailable` (could not be read) or `unsupported` (unknown format). Any status but `ok` needs a message.
+- **`status`** is `ok`, `partial` (something is missing, or may be out of date), `unavailable` (could not be read) or `unsupported` (unknown format). A module gives a message with any status but `ok`. The interface does not refuse a document that has none.
 - **`data_at`** is when the service last wrote the data, or gave it when an agent keeps an answer for a few minutes. It is left out when unknown.
 - **`kind`** is `table`, or `facts` for a single row shown as labels and values.
-- **Rows** are lists of strings, in the order of the columns. An empty string means "not known". The first column names the row.
+- **Rows** are lists of strings, in the order of the columns. An empty string means that there is no value: the thing does not exist, or is not known. When the difference matters, a module says it with a state or a message. The first column names the row.
+- **`note`**, in a view, is a sentence shown above its table. It can be left out.
 - **`search`** makes a column part of the global search.
 
 | Type | Cell |
 | --- | --- |
-| `text` | Any text |
+| `text` | Any text, and numbers that only name something, such as a port: the interface would write `51,820` |
 | `ip` | IPv4 or IPv6 address |
 | `mac` | Lower case, with colons |
 | `time` | RFC 3339 |
 | `duration` | Whole seconds |
-| `bytes`, `number` | Whole number |
+| `bytes`, `number` | Whole number that counts or measures something |
 | `percent` | Whole number from 0 to 100 |
 | `state` | Key of `states`, which gives its label and its tone (`good`, `warning`, `bad`, `neutral`) |
+
+## Limits
+
+The interface refuses the whole answer of an agent that goes past one of them, and keeps the last data. They hold about 60,000 DHCP leases.
+
+| What | At most |
+| --- | --- |
+| Size of an answer | 16 MiB |
+| Objects in an answer, written between braces | 50,000 |
+| Values in an answer: cells, rows, lists and fields | 1,000,000 |
+| Documents in an answer, views in a document, columns in a view | 64, 32 and 32 |
+| Rows in a view | 200,000 |
+| Messages in a document, states in a column | 256 and 64 |
+| A cell, a message or a note | 16 KiB |
+| A title, a label, or the name and the version of a service | 512 bytes |
+
+Texts are in UTF-8.
 
 ## Changing the contract
 

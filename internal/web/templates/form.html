@@ -23,6 +23,7 @@
 {{with .Problem}}<p class="warn bad" role="alert" id="problem">{{template "tone" "bad"}} <span>{{.}}</span></p>{{end}}
 {{with .Text}}<p>{{.}}</p>{{end}}
 <form method="post" action="{{.Action}}" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
+{{with .Seen}}<input type="hidden" name="seen" value="{{.}}">{{end}}
 {{if eq .Name "user"}}
   {{if .NewUser}}<label for="name">{{$p.T "users.name"}}</label>
   <p class="hint" id="name-help">{{$p.T "users.name.help"}}</p>

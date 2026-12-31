@@ -69,6 +69,16 @@ func (f *fixture) refused(what string, got, want error) {
 	}
 }
 
+// seen is what the form of an account or of a group holds when it is opened.
+func (f *fixture) seen(name string) string {
+	all, err := f.Accounts()
+	f.must(err)
+	if u := all.User(name); u != nil {
+		return u.Seen()
+	}
+	return all.Group(name).Seen()
+}
+
 func (f *fixture) code(name string) string { c, _ := Code(f.secrets[name], f.clock); return c }
 
 func (f *fixture) later() { f.clock = f.clock.Add(time.Minute) }
@@ -189,6 +199,88 @@ func TestVisitorsCannotFillTheMemory(t *testing.T) {
 	}
 }
 
+// One machine usually chooses 64 bits of its IPv6 address as it likes.
+func TestIPv6AddressesOfOneMachine(t *testing.T) {
+	f := setup(t)
+	for i := range freeTriesPerAddress {
+		f.SignIn(fmt.Sprint("name", i), "wrong", "", fmt.Sprintf("2001:db8:1:2::%x", i+1), false)
+	}
+	if _, why := f.SignIn("alice", password, f.code("alice"), "2001:db8:1:2:ff::1", false); why != TooMany {
+		t.Errorf("from another address of the same machine: %q", why)
+	}
+	if _, why := f.SignIn("alice", password, f.code("alice"), "2001:db8:1:3::1", false); why != Accepted {
+		t.Errorf("from another network: %q", why)
+	}
+	for i := range asksPerAddress + 1 {
+		if ok := f.MayAsk(fmt.Sprint("name", i), fmt.Sprintf("2001:db8:1:2::%x", i+1)); ok != (i < asksPerAddress) {
+			t.Errorf("message %d: %v", i+1, ok)
+		}
+	}
+}
+
+// Too many names push out those who tried once, not those who insist.
+func TestWhoInsistsIsNotForgotten(t *testing.T) {
+	f := setup(t)
+	for range freeTriesPerAccount + 1 {
+		f.fail(map[string]int{"account admin": freeTriesPerAccount}, f.clock)
+	}
+	for i := range maxTracked + 100 {
+		f.fail(map[string]int{fmt.Sprint("address ", i): freeTriesPerAddress}, f.clock.Add(time.Duration(i)*time.Millisecond))
+	}
+	if len(f.failures) != maxTracked {
+		t.Errorf("%d names remembered", len(f.failures))
+	}
+	if !f.waiting(map[string]int{"account admin": 0}) {
+		t.Error("the account that was attacked has no delay any more")
+	}
+	if f.failures["address 0"] != nil || f.failures[fmt.Sprint("address ", maxTracked+99)] == nil {
+		t.Error("the oldest did not go first")
+	}
+}
+
+// Each password takes 32 MiB to check: one at a time, and nobody waits behind
+// hundreds of tries sent together by someone else.
+func TestQueueOfPasswords(t *testing.T) {
+	f := setup(t)
+	f.hashing <- struct{}{} // nothing moves
+	answers := make(chan Failure, 1000)
+	try := func(name, address string) {
+		_, why := f.SignIn(name, "wrong", "", address, false)
+		answers <- why
+	}
+	waiting := func(want int) {
+		t.Helper()
+		n := 0
+		for begin := time.Now(); time.Since(begin) < 30*time.Second; time.Sleep(time.Millisecond) {
+			f.mu.Lock()
+			n = f.queue[""]
+			f.mu.Unlock()
+			if n == want {
+				return
+			}
+		}
+		t.Fatalf("%d tries wait, want %d", n, want)
+	}
+	for i := range 3 * maxQueueEach {
+		go try(fmt.Sprint("name", i), "192.0.2.1")
+	}
+	waiting(maxQueueEach)
+	for range 2 * maxQueueEach {
+		if why := <-answers; why != TooMany {
+			t.Errorf("one try too many: %q", why)
+		}
+	}
+	for i := range 2 * maxQueue {
+		go try(fmt.Sprint("other", i), fmt.Sprint("198.51.100.", i))
+	}
+	waiting(maxQueue)
+	<-f.hashing
+	waiting(0)
+	if len(f.queue) != 0 {
+		t.Errorf("%d names left in the queue", len(f.queue))
+	}
+}
+
 // Nothing about a person stays in memory once it is of no use, even if nobody
 // signs in any more.
 func TestWhatIsOverIsForgotten(t *testing.T) {
@@ -231,6 +323,19 @@ func TestRepeatedFailuresAreSlowedDown(t *testing.T) {
 	if _, why := f.SignIn("alice", password, f.code("alice"), "a", false); why != Accepted {
 		t.Errorf("after the delay: %q", why)
 	}
+	// The delay doubles at each failure, up to a quarter of an hour.
+	keys := map[string]int{"account dave": 1}
+	for _, want := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute} {
+		f.fail(keys, f.clock)
+		f.clock = f.clock.Add(want - time.Second)
+		if !f.waiting(keys) {
+			t.Errorf("less than %s", want)
+		}
+		f.clock = f.clock.Add(2 * time.Second)
+		if f.waiting(keys) {
+			t.Errorf("more than %s", want)
+		}
+	}
 }
 
 func TestRights(t *testing.T) {
@@ -244,7 +349,7 @@ func TestRights(t *testing.T) {
 		t.Error("bob does not see what his group gives, and that only")
 	}
 	// A change applies to the open session.
-	_, err := f.SaveGroup("alice", Group{ID: "net", Name: "Network", Sources: []string{"vpn"}})
+	_, err := f.SaveGroup("alice", Group{ID: "net", Name: "Network", Sources: []string{"vpn"}}, f.seen("net"))
 	f.must(err)
 	if v, _ = f.Session(bob); v.Sees("dhcp") || !v.Sees("vpn") {
 		t.Error("the change of the group waits")
@@ -253,16 +358,68 @@ func TestRights(t *testing.T) {
 	if v, _ = f.Session(bob); v.Sees("dhcp") || v.Sees("vpn") || len(v.Groups) != 0 {
 		t.Error("the group still gives rights")
 	}
-	id, err := f.SaveGroup("alice", Group{Name: "All", Sources: []string{"x", Everything}})
+	id, err := f.SaveGroup("alice", Group{Name: "All", Sources: []string{"x", Everything}}, "")
 	f.must(err)
-	f.must(f.Update("alice", "bob", RoleUser, []string{id, "unknown"}, ""))
+	f.must(f.Update("alice", "bob", RoleUser, []string{id, "unknown"}, "", f.seen("bob")))
 	if v, _ = f.Session(bob); !v.Sees("added-later") {
 		t.Error("the group does not give everything")
 	}
-	_, err = f.SaveGroup("alice", Group{Name: "aLL"})
+	_, err = f.SaveGroup("alice", Group{Name: "aLL"}, "")
 	f.refused("same name", err, GroupTaken)
-	_, err = f.SaveGroup("alice", Group{Name: "a\nb"})
+	_, err = f.SaveGroup("alice", Group{Name: "a\nb"}, "")
 	f.refused("name on two lines", err, BadGroup)
+}
+
+// A form that stayed open does not give back what was taken away since.
+func TestOldForms(t *testing.T) {
+	f := setup(t)
+	account, group := f.seen("bob"), f.seen("net")
+	f.must(f.Update("admin", "bob", RoleUser, nil, "", account))
+	f.refused("account", f.Update("alice", "bob", RoleUser, []string{"net"}, "bob@example.org", account), Changed)
+	if all, _ := f.Accounts(); len(all.User("bob").Groups) != 0 || all.User("bob").Email != "" {
+		t.Error("the account was changed")
+	}
+	f.must(f.Update("alice", "bob", RoleUser, nil, "bob@example.org", f.seen("bob")))
+
+	_, err := f.SaveGroup("admin", Group{ID: "net", Name: "Network"}, group)
+	f.must(err)
+	_, err = f.SaveGroup("alice", Group{ID: "net", Name: "Networks", Sources: []string{"dhcp"}}, group)
+	f.refused("group", err, Changed)
+	_, err = f.SaveGroup("alice", Group{ID: "net", Name: "Networks"}, "")
+	f.refused("group, nothing seen", err, Changed)
+	if all, _ := f.Accounts(); all.Group("net").Name != "Network" || all.Group("net").Sources != nil {
+		t.Error("the group was changed")
+	}
+
+	// What is written, not its order.
+	a, b := &User{Groups: []string{"x", "y"}}, &User{Groups: []string{"y", "x"}}
+	if a.Seen() != b.Seen() || a.Seen() == (&User{Groups: []string{"x"}}).Seen() {
+		t.Error("the order of groups matters, or their number does not")
+	}
+}
+
+// While the accounts cannot be read, nobody is let in and nobody is signed out.
+func TestUnreadableAccounts(t *testing.T) {
+	f := setup(t)
+	token := f.in("bob")
+	raw, err := os.ReadFile(f.path)
+	f.must(err)
+	f.must(os.WriteFile(f.path, []byte(`{"users": [`), 0o600))
+	if f.who(token) != "" {
+		t.Error("a session is accepted without accounts")
+	}
+	if _, why := f.SignIn("bob", password, f.code("bob"), "b", false); why != Unavailable {
+		t.Errorf("sign-in without accounts: %q", why)
+	}
+	f.must(os.WriteFile(f.path, raw, 0o600))
+	if f.who(token) != "bob" {
+		t.Error("the session is lost")
+	}
+	f.clock = f.clock.Add(LongSession + time.Second)
+	f.must(os.WriteFile(f.path, []byte(`{"users": [`), 0o600))
+	if f.who(token) != "" || len(f.sessions) != 0 {
+		t.Error("an ended session is kept")
+	}
 }
 
 func TestOnlyAdministratorsManage(t *testing.T) {
@@ -270,8 +427,8 @@ func TestOnlyAdministratorsManage(t *testing.T) {
 	try := func(actor string) []error {
 		_, e1 := f.Create(actor, "carol", RoleAdmin, nil, "")
 		_, e2 := f.Reset(actor, "admin", true, true)
-		_, e3 := f.SaveGroup(actor, Group{Name: "Mine", Sources: []string{Everything}})
-		return []error{e1, e2, e3, f.Update(actor, "admin", RoleUser, nil, ""), f.Block(actor, "admin", true),
+		_, e3 := f.SaveGroup(actor, Group{Name: "Mine", Sources: []string{Everything}}, "")
+		return []error{e1, e2, e3, f.Update(actor, "admin", RoleUser, nil, "", f.seen("admin")), f.Block(actor, "admin", true),
 			f.Remove(actor, "admin"), f.RemoveGroup(actor, "net")}
 	}
 	for _, actor := range []string{"bob", "nobody", ""} {
@@ -289,11 +446,11 @@ func TestAdministratorsCannotLockThemselvesOut(t *testing.T) {
 	f := setup(t)
 	f.refused("block", f.Block("alice", "alice", true), Yourself)
 	f.refused("remove", f.Remove("alice", "alice"), Yourself)
-	f.refused("role", f.Update("alice", "alice", RoleUser, nil, ""), Yourself)
+	f.refused("role", f.Update("alice", "alice", RoleUser, nil, "", f.seen("alice")), Yourself)
 	_, err := f.Reset("alice", "alice", true, false)
 	f.refused("reset", err, Yourself)
-	f.must(f.Update("alice", "alice", RoleAdmin, nil, "new@example.org"))
-	f.refused("built-in role", f.Update("alice", "admin", RoleUser, nil, ""), KeepBuiltIn)
+	f.must(f.Update("alice", "alice", RoleAdmin, nil, "new@example.org", f.seen("alice")))
+	f.refused("built-in role", f.Update("alice", "admin", RoleUser, nil, "", f.seen("admin")), KeepBuiltIn)
 	f.refused("built-in removal", f.Remove("alice", "admin"), KeepBuiltIn)
 }
 
@@ -519,6 +676,38 @@ func TestConfirm(t *testing.T) {
 	}
 }
 
+// Another tab asks for a page while the password changes.
+func TestOwnPasswordWithAnotherTab(t *testing.T) {
+	f := setup(t)
+	token := f.in("bob")
+	f.later()
+	token, why := f.Confirm(token, password, f.code("bob"), "a")
+	if why != Accepted {
+		t.Fatal(why)
+	}
+	for i := range 5 {
+		done := make(chan struct{})
+		var tab sync.WaitGroup
+		tab.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					f.Session(token)
+				}
+			}
+		})
+		renewed, err := f.SetOwn(token, "another long password "+string(rune('a'+i)), "", "")
+		close(done)
+		tab.Wait()
+		if err != nil {
+			t.Fatalf("change %d: %v", i, err)
+		}
+		token = renewed
+	}
+}
+
 func TestAccountsFromBeforeRoles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "users.json")
 	secret := NewSecret()
@@ -621,7 +810,7 @@ func TestChangesAtTheSameTime(t *testing.T) {
 			if i%2 == 0 {
 				who = other
 			}
-			if _, err := who.SaveGroup("alice", Group{Name: "group " + string(rune('a'+i))}); err != nil {
+			if _, err := who.SaveGroup("alice", Group{Name: "group " + string(rune('a'+i))}, ""); err != nil {
 				t.Error(err)
 			}
 		})
@@ -630,6 +819,9 @@ func TestChangesAtTheSameTime(t *testing.T) {
 	if a, err := f.Accounts(); err != nil || len(a.Groups) != 21 {
 		t.Errorf("%d groups, %v", len(a.Groups), err)
 	}
+	// What a program stopped by a power cut left is swept.
+	f.must(os.WriteFile(filepath.Join(filepath.Dir(f.path), ".users-123"), []byte("{"), 0o600))
+	f.must(f.Block("alice", "bob", true))
 	left, _ := filepath.Glob(filepath.Join(filepath.Dir(f.path), ".users-*"))
 	if len(left) > 0 {
 		t.Errorf("left behind: %v", left)
@@ -653,6 +845,13 @@ func TestUsersFile(t *testing.T) {
 	for _, content := range []string{"", `{"users":[{"name":"a","password":"plain","totp":"x"}]}`,
 		`{"users":[{"name":"a","password":"$argon2id$v=19$m=99999999,t=2,p=1$AAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAA","totp":"x"}]}`,
 		`{"users":[{"name":"a","role":"root"}]}`,
+		// Rights that lost their role, by hand or otherwise, are not guessed.
+		`{"users":[{"name":"a","groups":["g"]}],"groups":[{"id":"g","name":"G"}]}`,
+		`{"users":[{"name":"a","groups":[]}]}`,
+		`{"users":[{"name":"a","blocked":true}]}`,
+		`{"users":[{"name":"a","built_in":true}]}`,
+		`{"users":[{"name":"a","role":"user"}]} {"users":[]}`,
+		`{"users":[{"name":"a","role":"user"}]} }`,
 		`{"users":[{"name":"a","role":"user"},{"name":"a","role":"user"}]}`,
 		`{"users":[{"name":"a","role":"user","groups":["unknown"]}]}`,
 		`{"users":[{"name":"a","role":"user","built_in":true}]}`,
@@ -793,7 +992,7 @@ func TestRecover(t *testing.T) {
 	// What ends a link that was not used.
 	for name, change := range map[string]func(){
 		"an hour":         func() { f.clock = f.clock.Add(RecoveryLife) },
-		"another address": func() { f.must(f.Update("alice", "bob", RoleUser, nil, "robert@example.org")) },
+		"another address": func() { f.must(f.Update("alice", "bob", RoleUser, nil, "robert@example.org", f.seen("bob"))) },
 		"a block":         func() { f.must(f.Block("alice", "bob", true)) },
 		"a reset":         func() { _, err := f.Reset("alice", "bob", true, false); f.must(err) },
 		"the terminal":    func() { f.must(f.users.Set("bob", HashPassword(password), secret, nil)) },

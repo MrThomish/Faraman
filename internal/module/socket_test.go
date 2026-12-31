@@ -42,3 +42,21 @@ func TestReadSocket(t *testing.T) {
 		t.Error(err, en, fr)
 	}
 }
+
+// A problem is checked less and less often, and never stops being checked.
+func TestDoubt(t *testing.T) {
+	k, now, asked := &Kept{}, time.Unix(1, 0), 0
+	for range 100 {
+		if _, _, err := k.Ask(now, 24*time.Hour, func() ([]byte, error) { asked++; return []byte("x"), nil }); err != nil {
+			t.Fatal(err)
+		}
+		k.Doubt()
+		if k.doubt < soon || k.doubt > longest {
+			t.Fatalf("after %d answers: %s", asked, k.doubt)
+		}
+		now = now.Add(longest)
+	}
+	if asked != 100 || k.doubt != longest {
+		t.Errorf("asked %d times, at the end every %s", asked, k.doubt)
+	}
+}

@@ -50,12 +50,12 @@ func when(t time.Time) string {
 
 // machineView is a summary: its states hold the numbers, so that an icon and
 // words say at once whether there is something to do.
-func machineView(m *machine, waiting *count) contract.View {
+func machineView(m *machine, waiting *count, now time.Time) contract.View {
 	v := contract.View{ID: "machine", Kind: contract.KindFacts,
 		Title: contract.Text{"en": "Machine", "fr": "Machine"},
 		Note: contract.Text{
-			"en": "The need to restart is known in two cases: a newer kernel is installed, or a package of Debian or Ubuntu asks for it. A service that still uses an old library is not seen. The date of the lists says how recent the updates can be: with apt it is when the last repository published its list, with dnf when the machine last checked them.",
-			"fr": "Le besoin de redémarrer est connu dans deux cas : un noyau plus récent est installé, ou un paquet de Debian ou d’Ubuntu le demande. Un service qui utilise encore une ancienne bibliothèque n’est pas vu. La date des listes dit jusqu’où vont les mises à jour connues : avec apt, c’est celle où le dernier dépôt a publié sa liste, avec dnf, celle où la machine les a vérifiées pour la dernière fois.",
+			"en": "The need to restart is known in two cases: a newer kernel is installed, or a package of Debian or Ubuntu asks for it. A service that still uses an old library is not seen. The date of the lists says how recent the updates can be: with apt it is when the repository of the security updates published its list, with dnf when the machine last checked the lists that hold them.",
+			"fr": "Le besoin de redémarrer est connu dans deux cas : un noyau plus récent est installé, ou un paquet de Debian ou d’Ubuntu le demande. Un service qui utilise encore une ancienne bibliothèque n’est pas vu. La date des listes dit jusqu’où vont les mises à jour connues : avec apt, c’est celle où le dépôt des mises à jour de sécurité a publié sa liste, avec dnf, celle où la machine a vérifié pour la dernière fois les listes qui les contiennent.",
 		}}
 	updates, updatesKey := map[string]contract.State{"none": view.State(contract.ToneGood, "None", "Aucune")}, ""
 	var lists, held string
@@ -73,6 +73,13 @@ func machineView(m *machine, waiting *count) contract.View {
 		} else if n > 0 {
 			updatesKey = "some"
 			updates[updatesKey] = view.State(contract.ToneNeutral, strconv.Itoa(n), strconv.Itoa(n))
+		} else if waiting.held > 0 { // which may be security updates
+			updates[updatesKey] = view.State(contract.ToneNeutral, fmt.Sprintf("None to install, %d held back", waiting.held), fmt.Sprintf("Aucune à installer, %d retenues", waiting.held))
+			if waiting.held == 1 {
+				updates[updatesKey].Label["fr"] = "Aucune à installer, 1 retenue"
+			}
+		} else if waiting.old(now) { // none that these lists know
+			updates[updatesKey] = view.State(contract.ToneNeutral, "None", "Aucune")
 		}
 	}
 	services, servicesKey := map[string]contract.State{"none": view.State(contract.ToneGood, "None", "Aucun")}, ""
@@ -102,8 +109,8 @@ func updatesView(list []update) contract.View {
 	v := contract.View{ID: "updates",
 		Title: contract.Text{"en": "Updates waiting", "fr": "Mises à jour en attente"},
 		Note: contract.Text{
-			"en": "What an update would install now, according to the lists already on the machine. Packages held back are only counted, on the page “Machine”.",
-			"fr": "Ce qu’une mise à jour installerait maintenant, d’après les listes déjà présentes sur la machine. Les paquets retenus sont seulement comptés, sur la page « Machine ».",
+			"en": "What an update would install now, according to the lists already on the machine. Packages held back or excluded by a setting are only counted, on the page “Machine”. A security update is one that the system marks as such, or that includes one.",
+			"fr": "Ce qu’une mise à jour installerait maintenant, d’après les listes déjà présentes sur la machine. Les paquets retenus ou exclus par un réglage sont seulement comptés, sur la page « Machine ». Une mise à jour de sécurité est signalée comme telle par le système, ou en contient une.",
 		}}
 	view.Fill(&v, list, []view.Field[update]{
 		{Column: view.Searched(view.Column("package", contract.TypeText, "Package", "Paquet")), Cell: func(u update) string { return u.name }},
@@ -140,11 +147,11 @@ func disksView(disks []disk) contract.View {
 	v := contract.View{ID: "disks",
 		Title: contract.Text{"en": "Disks", "fr": "Disques"},
 		Note: contract.Text{
-			"en": "Each file system of the machine is listed once. Those on the network or in memory are left out. The share is the one that the command df gives: the free space leaves out what is kept for root. No space is shown for a folder that the agent is not allowed to reach, such as /boot/efi on a hardened machine.",
-			"fr": "Chaque système de fichiers de la machine est listé une fois. Ceux du réseau ou en mémoire sont laissés de côté. La part est celle que donne la commande df : l’espace libre ne compte pas ce qui est réservé à root. Aucun espace n’est affiché pour un dossier que l’agent n’a pas le droit d’atteindre, comme /boot/efi sur une machine durcie.",
+			"en": "Each file system of the machine is listed once. Those on the network or in memory are left out. The share is the one that the command df gives: the free space leaves out what is kept for root. Sizes are rounded to the nearest value, where df -h always rounds them up. Inodes are the places for files: when none is left, no file can be created, even with space left. No space is shown for a folder that the agent is not allowed to reach, such as /boot/efi on a hardened machine.",
+			"fr": "Chaque système de fichiers de la machine est listé une fois. Ceux du réseau ou en mémoire sont laissés de côté. La part est celle que donne la commande df : l’espace libre ne compte pas ce qui est réservé à root. Les tailles sont arrondies au plus proche, alors que df -h arrondit toujours au-dessus. Les inodes sont les emplacements de fichiers : quand il n’en reste plus, aucun fichier ne peut être créé, même s’il reste de l’espace. Aucun espace n’est affiché pour un dossier que l’agent n’a pas le droit d’atteindre, comme /boot/efi sur une machine durcie.",
 		}}
 	size := func(d disk, n uint64) string {
-		if d.closed {
+		if d.closed || d.broken {
 			return ""
 		}
 		return strconv.FormatUint(n, 10)
@@ -154,6 +161,7 @@ func disksView(disks []disk) contract.View {
 		{Column: view.Column("used", contract.TypePercent, "Used", "Utilisé"), Cell: func(d disk) string { return d.used() }},
 		{Column: view.Column("free", contract.TypeBytes, "Free space", "Espace libre"), Cell: func(d disk) string { return size(d, d.Available) }},
 		{Column: view.Column("size", contract.TypeBytes, "Total space", "Espace total"), Cell: func(d disk) string { return size(d, d.Size) }},
+		{Column: view.Column("inodes", contract.TypePercent, "Inodes used", "Inodes utilisés"), Cell: func(d disk) string { return d.slots() }},
 		{Column: view.Column("type", contract.TypeText, "Type", "Type"), Cell: func(d disk) string { return d.kind }},
 	})
 	return v
@@ -163,8 +171,8 @@ func certificatesView(list []certificate, now time.Time) contract.View {
 	v := contract.View{ID: "certificates",
 		Title: contract.Text{"en": "Certificates", "fr": "Certificats"},
 		Note: contract.Text{
-			"en": "Only the files and addresses given to the agent are read. “Expires soon” means under 30 days, or under a quarter of its life for a shorter certificate.",
-			"fr": "Seuls les fichiers et les adresses donnés à l’agent sont lus. « Expire bientôt » veut dire moins de 30 jours, ou moins d’un quart de sa durée de vie pour un certificat plus court.",
+			"en": "Only the files and addresses given to the agent are read. When a file or a service gives several certificates, the first one is shown, that of the service: the date of the authorities that follow is not checked. “Expires soon” means under 30 days, or under a quarter of its life for a shorter certificate.",
+			"fr": "Seuls les fichiers et les adresses donnés à l’agent sont lus. Quand un fichier ou un service donne plusieurs certificats, c’est le premier qui est affiché, celui du service : la date des autorités qui suivent n’est pas vérifiée. « Expire bientôt » veut dire moins de 30 jours, ou moins d’un quart de sa durée de vie pour un certificat plus court.",
 		}}
 	view.Fill(&v, list, []view.Field[certificate]{
 		{Column: view.Searched(view.Column("place", contract.TypeText, "File or address", "Fichier ou adresse")), Cell: func(c certificate) string { return c.place }},

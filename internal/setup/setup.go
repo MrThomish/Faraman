@@ -48,17 +48,17 @@ type kind struct {
 	module string // its name in the configuration
 	label  string // in the questions
 	id     string // identifier, when it is free
-	name   string // proposed name in the interface
+	name   string // proposed name in the interface, the same in all its languages
 	agent  bool   // read by an agent, on the machine of the service
 }
 
 var kinds = []kind{
-	{"kea-dhcp4", "Kea DHCP", "dhcp", "DHCP server", true},
-	{"openvpn", "OpenVPN", "vpn", "VPN gateway", true},
+	{"kea-dhcp4", "Kea DHCP", "dhcp", "DHCP", true},
+	{"openvpn", "OpenVPN", "vpn", "OpenVPN", true},
 	{"proxmox", "Proxmox VE", "pve", "Proxmox VE", false},
-	{"linux", "Linux itself: updates, services, disks, certificates", "linux", "Linux machine", true},
-	{"chrony", "chrony, the time server", "time", "Time server", true},
-	{"wireguard", "WireGuard", "wireguard", "WireGuard VPN", true},
+	{"linux", "Linux itself: updates, services, disks, certificates", "linux", "Linux", true},
+	{"chrony", "chrony, the time server", "time", "NTP", true},
+	{"wireguard", "WireGuard", "wireguard", "WireGuard", true},
 }
 
 func kindOf(module string) *kind {

@@ -10,9 +10,13 @@
 | `internal/module/chrony`, `internal/module/kea`, `internal/module/linux`, `internal/module/openvpn`, `internal/module/proxmox`, `internal/module/wireguard` | The modules, which share `internal/module/view` |
 | `internal/modules` | List of the modules built in |
 | `internal/agent` | Serves the documents of the modules |
+| `internal/limit` | Bounds what strangers, agents and services can take of the memory |
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
 | `internal/auth` | Accounts, groups, second factor, sessions |
 | `internal/pki` | Certificates between interface and agents |
+| `internal/config`, `internal/jsonc` | Configuration files, and the form of JSON with comments that they use |
+| `internal/mail` | Messages about lost access, sent to a mail server |
+| `internal/qr` | QR code of the second factor |
 | `internal/setup` | Assistant that configures a machine, `faraman setup` |
 | `internal/web` | Pages, texts and styles |
 | `internal/demo` | Made-up services for the demonstration |
@@ -25,7 +29,7 @@ The interface depends on the contract only. It contains nothing about DHCP, VPN 
 2. The agent runs its modules at the same time, each with a time limit. A module that crashes or hangs gives an "unreachable" document; the others are not affected.
 3. The collector checks every cell against the contract. It refuses a doubtful answer as a whole.
    A service that is read over the network has no agent: the collector runs its module itself, with the same limits and checks.
-4. Pages are built from memory. If a reading fails, the last data stays visible and is marked as old.
+4. Pages are built from memory. If a reading fails, the last data stays visible and is marked as old. What was good in it is then shown as neutral, because nobody knows whether it still is. A problem stays one.
 
 The agent also gives the version of its program. The overview shows it apart from the state of the data, because they are two different things: an agent of another version can give data that is complete and up to date. A difference is said in words, and is not counted among the sources that need attention. The interface and the agents can be updated in any order as long as they speak the same version of the [contract](contract.md).
 
@@ -38,14 +42,15 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out. The accounts are one file, replaced as a whole at each change.
 - **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
 - **An assistant, not a second way to install.** `faraman setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
-- **A port below 1024 without root.** Linux reserves these ports. When port 443 is chosen, systemd gives the service of the interface the right to open them, `CAP_NET_BIND_SERVICE`, and no other: it still runs as the user `faraman`. The right is in a file of its own, `faraman.service.d/setup.conf`, which does not exist for another port.
+- **A port below 1024 without root.** Linux reserves these ports. When port 443 is chosen, systemd gives the service of the interface the right to open them, `CAP_NET_BIND_SERVICE`, and no other: it still runs as an ordinary user. The right is in a file of its own, `faraman.service.d/setup.conf`, which does not exist for another port.
 - **The interface alone in the image.** It only needs the network and three folders. An agent needs the files of a service and the groups of its machine, which a container would have to be given one by one: it would be longer to install, and no better kept apart than by systemd. The image starts from nothing and adds the program and the public authorities, so it has no system to update.
+- **Two users.** The interface runs as `faraman`, and an agent as `faraman-agent`, in the group `faraman` that opens the configuration to both. On a machine that has the two, someone who takes over the agent reaches neither the accounts nor the keys and passwords of the interface: systemd hides these files from the agent, and the other user keeps it out of the memory and the open files of the interface.
 - **Files rather than control sockets.** The sockets of Kea and OpenVPN also accept commands that change the service. For WireGuard, chrony and the state of a Linux machine, files do not say everything: see [below](#reading-wireguard).
 
 ## Accounts and rights
 
 - **Rights by group.** A group holds sources; an account sees those of its groups. An administrator sees everything and manages the accounts. What an account may not see does not exist for it: the menu, the search, the pages, the exports and the overview never name it, and its address answers "not found". The filter is in one place, `Server.states`, and a test refuses a page that goes round it.
-- **Hidden by default.** A new account and a new source are given to nobody but the administrators.
+- **Hidden by default.** A new account sees nothing. A new source is seen by the administrators, and by the groups to which an administrator gave all sources, those to come included.
 - **Read at each request.** A change of rights, a block or a removal applies to the open sessions at once.
 - **An account for emergencies.** The first administrator comes from the command line. It cannot be removed, only blocked, and the block has no effect while no other administrator can sign in. This is computed at each sign-in, not written, so nothing can be forgotten.
 - **Nobody knows the password of someone else.** An administrator gives a link instead, which works once, for 24 hours at most. Only its hash is kept. After a reset of the password alone, the link also asks for the second factor, and the other way round.
@@ -78,7 +83,7 @@ OpenVPN rewrites its status file in place. The module reads it until two reading
 
 WireGuard writes no file about its sessions, and the kernel answers [the same right](https://github.com/torvalds/linux/blob/v6.12/drivers/net/wireguard/netlink.c), `CAP_NET_ADMIN`, for reading and for changing. Its answer holds the private key. An agent with this right could change the addresses, the routes and the firewall of the machine, so it does not get it:
 
-- **A service that only answers.** systemd listens on a socket reserved to the group `faraman`, and starts for each connection `packaging/faraman-wireguard@.service`. It runs `wg show` with fixed arguments, as a user that exists only during the answer, with this single right. Nothing sent to the socket is read.
+- **A service that only answers.** systemd listens on a socket reserved to the group `faraman`, and starts for each connection the service `faraman-wireguard@`, which comes with the package. It runs `wg show` with fixed arguments, as a user that exists only during the answer, with this single right. Nothing sent to the socket is read.
 - **One command for each answer.** A shell runs the questions one after the other, from a text written in the service. With one command for each, systemd prepares the limits of the service as many times: on a machine slowed down to a tenth of a processor, the answer of chrony took 2.8 seconds instead of 0.4.
 - **An answer serves for a few minutes.** systemd starts a service for each connection, and the Linux audit system writes it down each time. The agent keeps the last answer, 2 minutes for WireGuard and 5 for chrony, and says how old it is, in `data_at`. An answer that shows a problem serves for 20 seconds, then twice as long each time that the problem is still there, up to the usual time: a service that has just started is soon seen right, and one that stays stopped does not fill the log.
 - **Two barriers against the network.** `RestrictAddressFamilies` leaves netlink only to the service of WireGuard, but the [manual of systemd](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html) says that it only covers one way to open a socket, and not `io_uring`. `IPAddressDeny=any` stays for this reason, although it doubles the lines of the audit log.
@@ -115,17 +120,17 @@ Files give the name of the system, the kernels, the disks and the certificates. 
 | Program | What for | Why it changes nothing |
 | --- | --- | --- |
 | `systemctl show` | Start of the machine, services that failed | It only prints properties |
-| `apt-get --simulate dist-upgrade` | Updates that wait | A [simulation](https://manpages.debian.org/trixie/apt/apt-get.8.en.html), open to any user, which takes no lock |
-| `dnf --cacheonly repoquery`, `rpm --query` | The same on AlmaLinux and Fedora | Queries, in the lists that the machine has already downloaded |
+| `apt-get --simulate dist-upgrade` | Updates that wait. Asked a second time with the repositories of security alone, because a package can hold a correction that another repository gives in a later version | A [simulation](https://manpages.debian.org/trixie/apt/apt-get.8.en.html), open to any user, which takes no lock |
+| `dnf --cacheonly` with `repolist`, `repoquery` and `updateinfo list` or `advisory list`, `rpm --query` | The same on AlmaLinux and Fedora | Queries, in the lists that the machine has already downloaded |
 
-The agent runs as an ordinary user, whom systemd, apt and dnf let read and refuse the rest. This does not depend on the care of the module: the user `faraman` has no right to install or restart anything, and the service cannot gain any (`NoNewPrivileges`).
+The agent runs as an ordinary user, whom systemd, apt and dnf let read and refuse the rest. This does not depend on the care of the module: the user `faraman-agent` has no right to install or restart anything, and the service cannot gain any (`NoNewPrivileges`).
 
 - **Three more rights for the service.** `packaging/agent-linux.conf` opens local sockets, without which `systemctl` cannot reach systemd, shows `/home` in reading only, so that a disk mounted there can be measured, and raises the limit of memory, because apt and dnf need up to 164 MB for a moment. An agent that does not read the state of its machine does not get them.
 - **An unknown state has no table.** An empty table would say that nothing failed or that no update waits. When systemd or the package manager does not answer, the table is left out, and the document says why.
 - **All or nothing for the updates.** The number of lines read must match the one that apt announces. An unknown line makes the whole count unknown.
 - **Counted once an hour,** and when a package or a list changes, because it takes a second or two of processor time. The date of the lists says how far this count goes.
 - **A setting that cannot be read.** `apt` then leaves a repository out with a mere warning, dnf 4 without a word, and both give a count that looks right. The module reads the warnings of `apt`, tries by itself to open the settings and the lists of dnf, and shows no count but the name of the file. It takes no right for this: the administrator decides.
-- **Restart.** Debian and Ubuntu name packages that need one in `/run/reboot-required`. On every system, the running kernel is compared with those in `/boot` that have the same flavour. Where only root can enter `/boot`, the lists of files that `dpkg` keeps for each package name them too. The modules of the kernels, in `/usr/lib/modules`, would say it on every system, but the service of the agent hides this folder. In a container, where the kernel is that of the host, nothing is said.
+- **Restart.** Debian and Ubuntu create the file `/run/reboot-required` when a package needs one. On every system, the running kernel is compared with those in `/boot` that have the same flavour. Where only root can enter `/boot`, the lists of files that `dpkg` keeps for each package name them too. The modules of the kernels, in `/usr/lib/modules`, would say it on every system, but the service of the agent hides this folder. In a container, where the kernel is that of the host, nothing is said.
 - **Certificates.** The agent reads the files it was given, and never sends a private key that would be beside the certificate. It can also ask a service for its certificate, then closes the connection without sending anything. It reads such a certificate without trusting it, since an expired one must be shown too.
 - **Disks.** The network ones are left out: a server that is off would block the reading. One that the agent cannot reach is listed without its space, and named in a message, except under `/boot`: closing it is a usual protection, not a fault.
 
@@ -133,7 +138,7 @@ The agent runs as an ordinary user, whom systemd, apt and dnf let read and refus
 
 Three requests give everything but the settings of the guests: `/version`, `/access/permissions` and `/cluster/resources`. One more per guest reads its settings, for its network cards and its start with the host.
 
-- **Only reading.** The API can also change everything. The module sends `GET` requests only, and refuses a token that holds any right other than the `.Audit` ones, which is what the role `PVEAuditor` gives.
+- **Only reading.** The API can also change everything. The module sends `GET` requests only, and refuses a token that holds any right other than the `.Audit` ones, which is what the role `PVEAuditor` gives. One of them, `VM.GuestAgent.Audit`, lets the token ask the guest agent of a machine for its state: Faraman never does.
 - **No silent gap.** Proxmox VE leaves out what a token may not see, without an error. The module checks that the token can read everything under `/nodes`, `/storage` and `/vms`, and says what is missing. One case escapes it: an exception with the role `NoAccess` on a single guest, host or storage. Proxmox VE lists it nowhere, and what it hides is then missing without a message.
 - **No guest agent.** It would give the IP addresses, but its requests are run inside the guests. The MAC address links a guest to its DHCP lease instead.
 - **Running time.** For a virtual machine, Proxmox VE gives the [age of the QEMU process](https://github.com/proxmox/qemu-server/blob/master/src/PVE/QemuServer.pm), in `vmstatus`. A restart from inside the machine, or the button "Reset", keeps this process. A stop and start, the button "Reboot" and a live migration make a new one. A container has no such gap: Proxmox VE starts it again even when the restart was asked from inside. The real age of the system of a virtual machine is known to that system only.
@@ -145,16 +150,19 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | Threat | Answer |
 | --- | --- |
 | Someone reads an agent | Mutual TLS 1.3. The agent requires a certificate from the private authority, valid for a client and named `faraman-interface`. |
-| An agent is compromised | Its certificate identifies a server only: it cannot read other agents. Its answers are checked and escaped. |
+| An agent is compromised | Its certificate identifies a server only: it cannot read other agents. Its answers are checked and escaped. On the machine of the interface, it runs as another user, from whom the keys and the accounts are hidden. |
 | The interface is compromised | The attacker sees what it shows, can read the agents, and can change the accounts of Faraman. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
 | The token of Proxmox VE is stolen | It can read the settings of the guests and of the hosts, not change them. It is kept in a file of its own, sent only to a server whose certificate is trusted, and can be revoked in Proxmox VE. |
 | A secret of the configuration leaks | The module decodes only the fields it shows, and error messages never quote the file. Values of DHCP options are shown: do not store a secret there. |
-| A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. |
+| A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. An IPv6 address counts with its whole network, `/64`, because one machine can usually take any address of it ([RFC 8981](https://www.rfc-editor.org/rfc/rfc8981)). |
+| Someone without an account floods the interface or an agent | 400 connections at most for the interface, 50 for an agent: whoever has the most loses the oldest of theirs, so that the others still get in. Passwords are checked one at a time, and the queue is short: past it, the answer is to try again later. HTTP/2 is not offered, because one connection could then ask for a hundred pages and read none. Forms of more than 16 KiB are refused. |
+| An agent or a Proxmox VE gives endless answers | [Limits](contract.md#limits) on the answer of an agent, checked before it is decoded, one answer at a time. The same for the API of Proxmox VE. An answer that is too large is refused as a whole, and the last data stays. |
+| An account asks for many large pages | 12 at a time for an account, 24 in all, then the page says to try again. A page shows 2,000 rows at most and is sent as it is written, as the CSV files are. |
 | A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. It does not suffice to change an account, and an administrator can end it. |
 | The accounts file leaks, for example in a backup | Passwords are hashed, second factors and e-mail addresses are encrypted. The key is not in the same folder. |
 | An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
 | Someone reads the mailbox of an account | A link sent by e-mail also asks for the other factor. Each change is announced to the address in place before it. |
-| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Faraman forget the others. |
+| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address or an IPv6 network. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Faraman forget the others. |
 | The mail server is listened to or imitated | TLS is mandatory and the certificate is checked, unless the server is on the same machine. The password of the mailbox is in a file of its own and is never sent without TLS. |
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
@@ -170,4 +178,6 @@ Known limits:
 - The link of a new account is not sent by e-mail: it would open the account alone. An administrator hands it over by another means.
 - Messages are not kept: those that wait when the interface stops, or that the mail server refuses, are lost. The log says so for refused ones.
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
+- Behind a reverse proxy, Faraman sees one address only, and the limits by address apply to everybody together: do not put it behind one for now.
+- Many machines together, each with a few connections, can still make the interface slow or keep people out while it lasts. A firewall in front of it, or a VPN, is the answer to that.
 - An expired certificate is reported only once it has expired.

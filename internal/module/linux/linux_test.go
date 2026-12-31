@@ -28,11 +28,16 @@ import (
 var now = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
 
 const (
-	repoquery = "dnf --quiet --cacheonly repoquery --upgrades --queryformat " + dnfFormat
+	dnf4      = "dnf --quiet --cacheonly "
+	dnf5      = "dnf --quiet --cacheonly --setopt=cachedir=/var/cache/libdnf5 --setopt=build_cache=0 "
+	repoquery = "repoquery --upgrades --latest-limit=1 --queryformat " + dnfFormat
+	allowed4  = "--disableexcludes=all "
+	allowed5  = "--setopt=disable_excludes=* "
 	installed = "rpm --query --queryformat " + rpmFormat + " --"
 	manager   = "systemctl show --timestamp=unix --property=Version,UserspaceTimestamp"
 	failed    = "systemctl show --timestamp=unix --state=failed --property=Id,Description,Result,StateChangeTimestamp *"
 	simulate  = "apt-get --simulate dist-upgrade"
+	corrected = "apt-get --simulate --target-release /-security$/ dist-upgrade"
 )
 
 // fake is a machine made of files and of recorded answers.
@@ -80,18 +85,19 @@ func debian(t *testing.T) *fake {
 func rpmSystem(t *testing.T, id, version, name string, five bool) *fake {
 	f := debian(t)
 	delete(f.answers, simulate)
-	query := repoquery
-	lists := "var/cache/dnf/baseos-1/repodata/x-primary.xml.gz"
+	query, allowed, fixes, enabled, folder := dnf4, allowed4, "updateinfo list --security --updates", "baseos", "var/cache/dnf/baseos-0123456789abcdef/repodata/"
 	if five {
-		query = strings.Replace(query, "--cacheonly", "--cacheonly --setopt=cachedir=/var/cache/libdnf5", 1)
-		lists = "var/cache/libdnf5/updates-1/repodata/x-primary.xml.zck"
+		query, allowed, fixes, enabled, folder = dnf5, allowed5, "advisory list --security --updates --json", "updates", "var/cache/libdnf5/updates-0123456789abcdef/repodata/"
 		f.put("usr/bin/dnf5", "", now)
 	}
-	f.put(lists, "", now.Add(-2*time.Hour))
+	f.put(folder+"x-primary.xml.gz", "", now.Add(-2*time.Hour))
+	f.put(folder+"y-updateinfo.xml.gz", "", now.Add(-30*24*time.Hour))
 	f.put("etc/os-release", fmt.Sprintf("NAME=%q\nVERSION=%q\nID=%s\n", name, version, id), now)
 	base := "dnf-" + strings.ToLower(strings.Fields(name)[0]) + "-" + version
-	f.answers[query+" --latest-limit=1"] = recorded(t, base+"-upgrades.txt")
-	f.answers[query+" --security"] = recorded(t, base+"-security.txt")
+	f.answers[query+"repolist --enabled"] = "repo id               repo name\n" + enabled + "               The system\nextras    More\n"
+	f.answers[query+repoquery] = recorded(t, base+"-upgrades.txt")
+	f.answers[query+allowed+repoquery] = recorded(t, base+"-upgrades.txt")
+	f.answers[query+fixes] = recorded(t, base+"-security.txt")
 	var names []string
 	for line := range strings.Lines(recorded(t, base+"-upgrades.txt")) {
 		if n, _, ok := strings.Cut(line, "|"); ok {
@@ -110,6 +116,12 @@ func (f *fake) module(settings string) *reader {
 		Space: func(path string) (Space, error) {
 			if s, ok := f.spaces[path]; ok {
 				return s, nil
+			}
+			switch path {
+			case "/faulty":
+				return Space{}, errors.New("input/output error")
+			case "/gone":
+				return Space{}, os.ErrNotExist
 			}
 			return Space{}, os.ErrPermission
 		},
@@ -218,12 +230,110 @@ func TestDebian(t *testing.T) {
 func TestUbuntu(t *testing.T) {
 	f := debian(t)
 	f.put("etc/os-release", "ID=ubuntu\nID_LIKE=debian\nNAME=Ubuntu\n", now)
+	// apt touches this file even when nothing could be downloaded.
 	f.put("var/lib/apt/periodic/update-success-stamp", "", now.Add(-time.Hour))
-	f.answers[simulate] = recorded(t, "apt-ubuntu-24.04.txt")
-	f.expect(f.read(nothing), map[string]string{
-		"machine/0/updates": "6, of which 6 for security", "machine/0/lists": "2026-12-29T11:00:00Z",
-		"updates/3/package": "login", "updates/3/installed": "1:4.13+dfsg1-4ubuntu3.2", "updates/3/available": "1:4.13+dfsg1-4ubuntu3.4",
-	})
+	// "gpgv" would come from noble-updates, which holds a later version than
+	// noble-security.
+	f.answers[simulate], f.answers[corrected] = recorded(t, "apt-ubuntu-24.04.txt"), recorded(t, "apt-ubuntu-24.04-security.txt")
+	d := f.read(nothing)
+	f.expect(d, map[string]string{"machine/0/updates": "67, of which 46 for security", "machine/0/lists": "2026-12-28T21:18:05Z"})
+	for i, r := range d.Views[1].Rows {
+		if r[0] == "gpgv" {
+			f.expect(d, map[string]string{fmt.Sprintf("updates/%d/security", i): "Yes", fmt.Sprintf("updates/%d/installed", i): "2.4.4-2ubuntu17",
+				fmt.Sprintf("updates/%d/available", i): "2.4.4-2ubuntu17.7", fmt.Sprintf("updates/%d/origin", i): "Ubuntu:24.04/noble-updates"})
+		}
+		if r[0] == "base-files" {
+			f.expect(d, map[string]string{fmt.Sprintf("updates/%d/security", i): "Not marked as such"})
+		}
+	}
+
+	// Without a security repository, nothing is marked, and that is no fault.
+	f.answers[corrected] = "!x"
+	f.said = "E: The value '/-security$/' is invalid for APT::Default-Release as such a release is not available in the sources\n"
+	f.answers[simulate] = strings.ReplaceAll(f.answers[simulate], "noble-security", "noble-other")
+	if d := f.module(nothing).simulate(t.Context(), "dist-upgrade"); !errors.Is(d.err, errNoRelease) {
+		t.Fatalf("unexpected error: %v", d.err)
+	}
+}
+
+// The only question that fails is the second one.
+func TestNoSecurityRepository(t *testing.T) {
+	for said, want := range map[string]string{
+		"E: The value '/-security$/' is invalid for APT::Default-Release as such a release is not available in the sources\n": "67",
+		"E: Unmet dependencies.\n": "",
+	} {
+		f := debian(t)
+		f.answers[simulate] = strings.ReplaceAll(recorded(t, "apt-ubuntu-24.04.txt"), "noble-security", "noble-other")
+		m := f.module(nothing)
+		run := m.Run
+		m.Run = func(ctx context.Context, name string, args ...string) ([]byte, []byte, int, error) {
+			if slices.Contains(args, "--target-release") {
+				return nil, []byte(said), 100, nil
+			}
+			return run(ctx, name, args...)
+		}
+		if got := cell(t, check(t, m.Read(t.Context())), "machine", 0, "updates"); got != want {
+			t.Errorf("%q instead of %q after %s", got, want, said)
+		}
+	}
+}
+
+// The date is that of the list of security updates, whatever the others say.
+func TestOldSecurityList(t *testing.T) {
+	f := debian(t)
+	f.put("var/lib/apt/lists/a_InRelease", "Suite: stable-updates\nDate: Mon, 28 Dec 2026 21:18:05 UTC\n", now)
+	f.put("var/lib/apt/lists/s_InRelease", "Suite: stable-security\nDate: Mon, 09 Nov 2026 21:18:05 UTC\n", now)
+	d := f.read(nothing)
+	f.expect(d, map[string]string{"machine/0/lists": "2026-11-09T21:18:05Z"})
+	if d.Status != contract.StatusPartial || !strings.Contains(fmt.Sprint(d.Messages), "49 days old") {
+		t.Errorf("%s %v", d.Status, d.Messages)
+	}
+
+	// dnf: the repository "extras" has no security update, and the folder of
+	// one that was removed stays there.
+	f = rpmSystem(t, "fedora", "45", "Fedora Linux", true)
+	f.put("var/cache/libdnf5/extras-0123456789abcdef/repodata/x-primary.xml.zck", "", now)
+	f.put("var/cache/libdnf5/removed-0123456789abcdef/repodata/x-primary.xml.zck", "", now.Add(-90*24*time.Hour))
+	f.put("var/cache/libdnf5/removed-0123456789abcdef/repodata/x-updateinfo.xml.zck", "", now)
+	f.put("var/cache/libdnf5/updates-testing-0123456789abcdef/repodata/x-primary.xml.zck", "", now)
+	d = f.read(nothing)
+	f.expect(d, map[string]string{"machine/0/lists": "2026-12-29T10:00:00Z"})
+	if d.Status != contract.StatusOK {
+		t.Errorf("%s %v", d.Status, d.Messages)
+	}
+	f.put("var/cache/libdnf5/updates-0123456789abcdef/repodata/x-primary.xml.gz", "", now.Add(-10*24*time.Hour))
+	if d = f.read(nothing); d.Status != contract.StatusPartial || !strings.Contains(fmt.Sprint(d.Messages), "10 days old") {
+		t.Errorf("%s %v", d.Status, d.Messages)
+	}
+}
+
+// An update that is held back or excluded is not "none".
+func TestHeldBack(t *testing.T) {
+	tone := func(d contract.Document) contract.Tone {
+		v := d.Views[0]
+		for i, c := range v.Columns {
+			if c.ID == "updates" {
+				return c.States[v.Rows[0][i]].Tone
+			}
+		}
+		return ""
+	}
+	f := debian(t)
+	f.answers[simulate] = "0 upgraded, 0 newly installed, 0 to remove and 3 not upgraded.\n"
+	d := f.read(nothing)
+	f.expect(d, map[string]string{"machine/0/updates": "None to install, 3 held back", "machine/0/held": "3"})
+	if got := tone(d); got != contract.ToneNeutral {
+		t.Errorf("unexpected tone: %s", got)
+	}
+
+	f = rpmSystem(t, "almalinux\nID_LIKE=\"rhel centos fedora\"", "10", "AlmaLinux", false)
+	f.answers[dnf4+allowed4+repoquery] = f.answers[dnf4+repoquery]
+	f.answers[dnf4+repoquery] = ""
+	d = f.read(nothing)
+	f.expect(d, map[string]string{"machine/0/updates": "None to install, 31 held back", "machine/0/held": "31"})
+	if got := tone(d); got != contract.ToneNeutral {
+		t.Errorf("unexpected tone: %s", got)
+	}
 }
 
 func TestAlmaLinuxAndFedora(t *testing.T) {
@@ -233,13 +343,13 @@ func TestAlmaLinuxAndFedora(t *testing.T) {
 		t.Errorf("unexpected status: %s %v", d.Status, d.Messages)
 	}
 	f.expect(d, map[string]string{
-		"machine/0/updates": "23, of which 23 for security", "machine/0/lists": "2026-12-29T10:00:00Z",
+		"machine/0/updates": "31, of which 27 for security", "machine/0/lists": "2026-12-29T10:00:00Z",
 		"updates/0/package": "curl.x86_64", "updates/0/installed": "8.12.1-6.el10", "updates/0/available": "8.12.1-9.el10_3", "updates/0/origin": "baseos",
 	})
 	f = rpmSystem(t, "fedora", "45", "Fedora Linux", true)
 	d = f.read(nothing)
 	f.expect(d, map[string]string{
-		"machine/0/updates": "41, of which 19 for security",
+		"machine/0/updates": "45, of which 20 for security",
 		"updates/0/package": "audit-libs.x86_64", "updates/0/security": "Not marked as such", "updates/0/installed": "4.2.1-2.fc45", "updates/0/available": "4.2.2-2.fc45",
 	})
 }
@@ -253,6 +363,24 @@ func TestNothingToDo(t *testing.T) {
 		t.Errorf("unexpected document: %+v", d)
 	}
 	f.expect(d, map[string]string{"machine/0/updates": "None", "machine/0/services": "None"})
+	tone := func(d contract.Document) contract.Tone {
+		for _, c := range d.Views[0].Columns {
+			if c.ID == "updates" {
+				return c.States["none"].Tone
+			}
+		}
+		return ""
+	}
+	if got := tone(d); got != contract.ToneGood {
+		t.Errorf("no update waits: %q", got)
+	}
+	// "None" is worth little when the lists are old.
+	f.put("var/lib/apt/lists/a_InRelease", "Date: Mon, 09 Nov 2026 21:18:05 UTC\n", now)
+	d = f.read(nothing)
+	f.expect(d, map[string]string{"machine/0/updates": "None"})
+	if got := tone(d); got != contract.ToneNeutral {
+		t.Errorf("no update waits in old lists: %q", got)
+	}
 }
 
 // What is not known is never shown as "none".
@@ -269,8 +397,12 @@ func TestUnknown(t *testing.T) {
 		"no dnf lists":        {func(f *fake) { f.put("etc/os-release", "ID=fedora\n", now) }, "updates", "no list of packages yet"},
 		"old lists":           {func(f *fake) { f.put("var/lib/apt/lists/a_InRelease", "Date: Mon, 09 Nov 2026 21:18:05 UTC\n", now) }, "", "38 days old"},
 		"apt fails":           {func(f *fake) { f.answers[simulate] = "!" + strings.Repeat("x", 100) }, "updates", "does not give the updates"},
-		"apt is missing":      {func(f *fake) { delete(f.answers, simulate) }, "updates", "does not give the updates"},
-		"apt cut short":       {func(f *fake) { f.answers[simulate] = f.answers[simulate][:900] }, "updates", "does not give the updates"},
+		"apt has no security update": {func(f *fake) {
+			f.answers[simulate] = recorded(f.t, "apt-ubuntu-24.04.txt")
+			delete(f.answers, corrected)
+		}, "updates", "does not give the updates"},
+		"apt is missing": {func(f *fake) { delete(f.answers, simulate) }, "updates", "does not give the updates"},
+		"apt cut short":  {func(f *fake) { f.answers[simulate] = f.answers[simulate][:900] }, "updates", "does not give the updates"},
 		"apt has another form": {func(f *fake) {
 			f.answers[simulate] = strings.Replace(f.answers[simulate], "Inst libzstd1 [", "Inst libzstd1 from [", 1)
 		}, "updates", "does not give the updates"},
@@ -349,7 +481,7 @@ func TestClosedWithoutAWord(t *testing.T) {
 	}
 	for path, machine := range map[string]func(*testing.T) *fake{
 		"/var/lib/apt/lists": debian, "/var/lib/apt": debian,
-		"/etc/yum.repos.d/almalinux-baseos.repo": alma, "/etc/yum.repos.d": alma, "/var/cache/dnf": alma, "/var/cache/dnf/baseos-1": alma,
+		"/etc/yum.repos.d/almalinux-baseos.repo": alma, "/etc/yum.repos.d": alma, "/var/cache/dnf": alma, "/var/cache/dnf/baseos-0123456789abcdef": alma,
 	} {
 		f := machine(t)
 		m, full := f.module(nothing), filepath.Join(f.root, path)
@@ -463,7 +595,10 @@ func TestCompareVersions(t *testing.T) {
 func TestDisks(t *testing.T) {
 	f := debian(t)
 	f.put("proc/self/mountinfo", strings.Join([]string{
+		"28 29 253:16 /shared /a/part rw - xfs /dev/vdb rw", // one of its folders, elsewhere
 		"29 1 253:0 / / rw shared:1 - ext4 /dev/vda1 rw",
+		"43 29 253:49 / /faulty rw - ext4 /dev/vdg rw",
+		"44 29 253:50 / /gone rw - ext4 /dev/vdh rw",
 		"30 29 253:0 /var/log /var/log rw shared:1 - ext4 /dev/vda1 rw", // the same one again
 		`31 29 253:16 / /srv/my\040files rw - xfs /dev/vdb rw`,
 		"32 29 0:25 / /run rw shared:4 - tmpfs tmpfs rw",
@@ -479,7 +614,8 @@ func TestDisks(t *testing.T) {
 		"42 29 253:33 / /boot/efi rw - vfat /dev/vda15 rw",
 		"cut",
 	}, "\n"), now)
-	f.spaces["/srv/my files"] = Space{Size: 10, Free: 10, Available: 10, Device: "253:16", Folder: true}
+	f.spaces["/a/part"] = Space{Size: 10, Free: 10, Available: 10, Device: "253:16", Folder: true}
+	f.spaces["/srv/my files"] = Space{Size: 10, Inodes: 200, FreeInodes: 1, Free: 10, Available: 10, Device: "253:16", Folder: true}
 	f.spaces["/data"] = Space{Size: 3, Free: 1, Available: 1, Device: "0:41", Folder: true}
 	f.spaces["/etc/hosts"] = Space{Size: 3, Free: 1, Available: 1, Device: "254:0"}
 	d := f.read(nothing)
@@ -488,11 +624,12 @@ func TestDisks(t *testing.T) {
 	for _, r := range v.Rows {
 		got = append(got, r[0]+" "+r[1])
 	}
-	if strings.Join(got, ", ") != "/ 64, /boot/efi , /data 67, /secret/disk , /srv/my files 0" {
+	if strings.Join(got, ", ") != "/ 64, /boot/efi , /data 67, /faulty , /secret/disk , /srv/my files 0" {
 		t.Errorf("unexpected disks: %v", got)
 	}
-	f.expect(d, map[string]string{"disks/1/free": "", "disks/1/size": "", "disks/1/type": "vfat", "disks/3/free": "", "disks/3/size": ""})
-	if says := fmt.Sprint(d.Messages); d.Status != contract.StatusPartial || !strings.Contains(says, "reach /secret/disk,") || !strings.Contains(says, "hides /home") || strings.Contains(says, "covered") || strings.Contains(says, "/boot") {
+	f.expect(d, map[string]string{"disks/1/free": "", "disks/1/size": "", "disks/1/type": "vfat", "disks/3/free": "", "disks/4/free": "", "disks/4/size": "",
+		"disks/2/inodes": "", "disks/5/inodes": "100"})
+	if says := fmt.Sprint(d.Messages); d.Status != contract.StatusPartial || !strings.Contains(says, "reach /secret/disk,") || !strings.Contains(says, "space of /faulty.") || strings.Contains(says, "/gone") || !strings.Contains(says, "hides /home") || strings.Contains(says, "covered") || strings.Contains(says, "/boot") {
 		t.Errorf("unexpected messages: %v", says)
 	}
 
@@ -597,6 +734,42 @@ func TestCertificates(t *testing.T) {
 	}
 }
 
+// Old services, and those that ask for a certificate of ours and hang up,
+// have one that expires like the others.
+func TestCertificateOfDifficultServices(t *testing.T) {
+	cert, key := certified(t, "served.example.org", now.Add(-time.Hour), now.Add(60*24*time.Hour))
+	pair, err := tls.X509KeyPair(cert, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]*tls.Config{
+		"asks for a certificate": {MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12, ClientAuth: tls.RequireAnyClientCert},
+		"the same with TLS 1.3":  {MinVersion: tls.VersionTLS13, ClientAuth: tls.RequireAnyClientCert},
+		"TLS 1.0":                {MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS10}, // #nosec G402
+	} {
+		c.Certificates = []tls.Certificate{pair}
+		l, err := tls.Listen("tcp", "127.0.0.1:0", c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for {
+				one, err := l.Accept()
+				if err != nil {
+					return
+				}
+				_ = one.(*tls.Conn).Handshake()
+				_ = one.Close()
+			}
+		}()
+		got, err := servedCertificate(t.Context(), l.Addr().String())
+		if err != nil || got.state(now) != "valid" {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+		_ = l.Close()
+	}
+}
+
 func TestSettings(t *testing.T) {
 	for _, bad := range []string{`{"certificates": ["relative.pem"]}`, `{"certificates": ["example.org"]}`, `{"certificates": [":443"]}`,
 		`{"certificates": ["/etc/[.pem"]}`, `{"certificats": []}`, `{"certificates": [""]}`} {
@@ -683,7 +856,7 @@ func TestPrepare(t *testing.T) {
 }
 
 func FuzzAnswers(f *testing.F) {
-	for _, name := range []string{"apt-debian-13.txt", "apt-ubuntu-24.04.txt", "dnf-fedora-45-upgrades.txt", "failed-257.txt", "os-release-debian-13"} {
+	for _, name := range []string{"apt-debian-13.txt", "apt-ubuntu-24.04.txt", "dnf-fedora-45-upgrades.txt", "dnf-fedora-45-security.txt", "dnf-almalinux-10-security.txt", "failed-257.txt", "os-release-debian-13"} {
 		b, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
 			f.Fatal(err)
@@ -694,6 +867,8 @@ func FuzzAnswers(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) {
 		c := parseApt(b)
 		aptClosed(b)
+		_ = parseUpdateinfo(b, map[string]bool{})
+		_ = parseAdvisories(b, map[string]bool{})
 		for _, m := range parseMounts(b) {
 			splitKernel(m.path)
 			compareVersions(m.path, m.root)
@@ -705,7 +880,7 @@ func FuzzAnswers(f *testing.F) {
 		}}}
 		var about machine
 		_ = m.systemd(t.Context(), &about)
-		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c), updatesView(c.list), servicesView(about.failed)}}
+		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c, now), updatesView(c.list), servicesView(about.failed)}}
 		check(t, d)
 	})
 }

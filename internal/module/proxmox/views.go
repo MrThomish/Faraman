@@ -47,6 +47,11 @@ var (
 		"yes": view.State(contract.ToneNeutral, "Yes", "Oui"),
 		"no":  view.State(contract.ToneNeutral, "No", "Non"),
 	}
+	starts = map[string]contract.State{
+		"yes": yesNo["yes"],
+		"no":  yesNo["no"],
+		"ha":  view.State(contract.ToneNeutral, "Managed by HA", "Géré par la haute disponibilité"),
+	}
 	links = map[string]contract.State{
 		"up":   view.State(contract.ToneGood, "Connected", "Connectée"),
 		"down": view.State(contract.ToneWarning, "Disconnected", "Déconnectée"),
@@ -120,8 +125,11 @@ func guestsView(inv *inventory) contract.View {
 			Cell: func(g *guest) string { return g.MaxDisk.size() }},
 		{Column: view.Column("uptime", contract.TypeDuration, "Running for", "En marche depuis"),
 			Cell: live(func(g *guest) string { return g.Uptime.size() })},
-		{Column: view.States("on-boot", "Starts with the host", "Démarre avec l’hôte", yesNo),
+		{Column: view.States("on-boot", "Starts with the host", "Démarre avec l’hôte", starts),
 			Cell: func(g *guest) string {
+				if g.highlyAvailable() {
+					return "ha"
+				}
 				if !g.read || g.Template == "1" {
 					return ""
 				}
@@ -206,8 +214,8 @@ func networkView(inv *inventory) contract.View {
 	v := contract.View{ID: "network",
 		Title: contract.Text{"en": "Network cards", "fr": "Cartes réseau"},
 		Note: contract.Text{
-			"en": "These are the settings of Proxmox VE. The address that a machine really uses is known to the machine, or to the DHCP server: search for its MAC address. The firewall option of a card has an effect only if the firewall is also on for the machine and for the datacenter.",
-			"fr": "Ce sont les réglages de Proxmox VE. L’adresse IP réellement utilisée est connue de la machine, ou du serveur DHCP : cherchez son adresse MAC. L’option pare-feu d’une carte n’a d’effet que si le pare-feu est aussi actif pour la machine et pour le centre de données.",
+			"en": "These are the settings of Proxmox VE. The address that a machine really uses is known to the machine, or to the DHCP server: search for its MAC address. A bridge can also be a virtual network (VNet) of the cluster: its VLAN is then set there, and not shown here. The firewall option of a card has an effect only if the firewall is also on for the machine and for the datacenter.",
+			"fr": "Ce sont les réglages de Proxmox VE. L’adresse IP réellement utilisée est connue de la machine, ou du serveur DHCP : cherchez son adresse MAC. Un pont peut aussi être un réseau virtuel (VNet) du cluster : son VLAN y est alors réglé, et n’est pas affiché ici. L’option pare-feu d’une carte n’a d’effet que si le pare-feu est aussi actif pour la machine et pour le centre de données.",
 		}}
 	type item struct {
 		*guest
@@ -232,6 +240,8 @@ func networkView(inv *inventory) contract.View {
 			Hidden: !slices.ContainsFunc(items, func(i item) bool { return i.ip != "" })},
 		{Column: view.Column("bridge", contract.TypeText, "Bridge", "Pont"), Cell: func(i item) string { return i.bridge }},
 		{Column: view.States("vlan", "VLAN", "VLAN", vlans), Cell: func(i item) string { return cmp.Or(i.vlan, "none") }},
+		{Column: view.Column("trunks", contract.TypeText, "Other VLANs let through", "Autres VLAN transmis"), Cell: func(i item) string { return i.trunks },
+			Hidden: !slices.ContainsFunc(items, func(i item) bool { return i.trunks != "" })},
 		{Column: view.States("link", "Link", "Liaison", links), Cell: func(i item) string {
 			if i.unlinked {
 				return "down"

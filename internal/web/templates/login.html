@@ -4,6 +4,7 @@
 <p class="lead">{{$p.T "tagline"}}</p>
 {{with .Problem}}<p class="warn bad" role="alert" id="problem">{{template "tone" "bad"}} <span>{{$p.T .}}</span></p>{{end}}
 {{if .Ready}}<p class="saved" role="status">{{template "tone" "good"}} {{$p.T "login.ready"}}</p>{{end}}
+{{if .Ended}}<p class="warn" role="status">{{template "tone" "warning"}} <span>{{$p.T "login.ended"}}</span></p>{{end}}
 {{if .SignedOut}}<p role="status">{{$p.T "login.signed-out"}}</p>{{end}}
 <form method="post" action="/login" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
   <input type="hidden" name="next" value="{{.Next}}">
@@ -15,7 +16,7 @@
   <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
   <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>
   <label for="duration">{{$p.T "login.duration"}}</label>
-  <select id="duration" name="duration"><option value="short">{{$p.T "login.short"}}</option><option value="long">{{$p.T "login.long"}}</option></select>
+  <select id="duration" name="duration"><option value="short">{{$p.T "login.short"}}</option><option value="long"{{if .Long}} selected{{end}}>{{$p.T "login.long"}}</option></select>
   <button>{{$p.T "login.button"}}</button>
   <p class="hint">{{$p.T "login.recorded"}} <a href="/privacy">{{$p.T "privacy.title"}}</a></p>
 </form>

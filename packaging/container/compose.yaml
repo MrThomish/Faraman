@@ -16,6 +16,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
+    environment:
+      GOMEMLIMIT: 200MiB # Go cleans its memory before the limit, rather than being stopped there
     # The log names people. Docker limits its size, not its age: see
     # docs/container.md.
     logging:

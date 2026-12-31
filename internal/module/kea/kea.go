@@ -10,7 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/netip"
+	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,7 +107,14 @@ func (r *reader) leases(ctx context.Context, conf *config, doc *contract.Documen
 				"en": "Kea does not write its leases to a file, so Faraman cannot show them.",
 				"fr": "Kea n’écrit pas ses baux dans un fichier : Faraman ne peut pas les afficher.",
 			})
-			return nil, formatError{"no lease file"}
+			return nil, formatError{"no lease file", "pas de fichier de baux"}
+		}
+		if db.Name != "" && !sameFile(db.Name, r.LeaseFile) {
+			doc.Status = contract.StatusPartial
+			doc.Messages = append(doc.Messages, contract.Text{
+				"en": fmt.Sprintf("Kea writes its leases to %s, but the agent reads %s, so they may be old. Correct lease_file in the configuration of the agent.", db.Name, r.LeaseFile),
+				"fr": fmt.Sprintf("Kea écrit ses baux dans %s, mais l’agent lit %s : ils sont peut-être anciens. Le réglage lease_file de l’agent est à corriger.", db.Name, r.LeaseFile),
+			})
 		}
 	}
 	set, err := readLeases(ctx, r.LeaseFile)
@@ -116,10 +124,14 @@ func (r *reader) leases(ctx context.Context, conf *config, doc *contract.Documen
 	}
 	if set.skipped > 0 {
 		doc.Status = contract.StatusPartial
-		doc.Messages = append(doc.Messages, contract.Text{
-			"en": fmt.Sprintf("%d unreadable line(s) of the lease file were left out.", set.skipped),
-			"fr": fmt.Sprintf("%d ligne(s) illisible(s) du fichier de baux ont été écartées.", set.skipped),
-		})
+		said := contract.Text{
+			"en": fmt.Sprintf("%d unreadable lines of the lease file were left out.", set.skipped),
+			"fr": fmt.Sprintf("%d lignes illisibles du fichier de baux ont été écartées.", set.skipped),
+		}
+		if set.skipped == 1 {
+			said = contract.Text{"en": "One unreadable line of the lease file was left out.", "fr": "Une ligne illisible du fichier de baux a été écartée."}
+		}
+		doc.Messages = append(doc.Messages, said)
 	}
 	if set.extra {
 		doc.Status = contract.StatusPartial
@@ -137,13 +149,28 @@ func isFormat(err error) bool {
 }
 
 func explain(path string, err error) contract.Text {
-	if isFormat(err) {
+	var f formatError
+	if errors.As(err, &f) {
 		return contract.Text{
-			"en": fmt.Sprintf("The content of %s is not recognised: %s.", path, err),
-			"fr": fmt.Sprintf("Le contenu de %s n’est pas reconnu (%s).", path, err),
+			"en": fmt.Sprintf("The content of %s is not recognised: %s.", path, f.en),
+			"fr": fmt.Sprintf("Le contenu de %s n’est pas reconnu : %s.", path, f.fr),
 		}
 	}
 	return module.FileError(path, err)
+}
+
+// sameFile compares the file named in the configuration of Kea with the one
+// that is read. Kea can name it without its folder.
+func sameFile(named, read string) bool {
+	if !filepath.IsAbs(named) {
+		return filepath.Base(named) == filepath.Base(read)
+	}
+	if filepath.Clean(named) == filepath.Clean(read) {
+		return true
+	}
+	a, err1 := os.Stat(named)
+	b, err2 := os.Stat(read)
+	return err1 == nil && err2 == nil && os.SameFile(a, b)
 }
 
 // present tells whether a database setting is really filled in.
@@ -199,15 +226,15 @@ func subnetsView(c *config, set *leaseSet, now time.Time) contract.View {
 		ID: "subnets", Kind: contract.KindTable,
 		Title: contract.Text{"en": "Subnets", "fr": "Étendues"},
 		Note: contract.Text{
-			"en": "Usage compares the addresses in use inside the pools with the size of the pools.",
-			"fr": "L’occupation compare les adresses utilisées dans les plages à la taille des plages.",
+			"en": "Usage compares the addresses in use inside the pools with the size of the pools. The gateway is not given when it depends on the pool or on the class of the device. Leases that never expire have no lease time.",
+			"fr": "L’occupation compare les adresses utilisées dans les plages à la taille des plages. La passerelle n’est pas donnée quand elle dépend de la plage ou de la classe de la machine. Les baux sans expiration n’ont pas de durée.",
 		},
 		Columns: []contract.Column{
 			{ID: "subnet", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Subnet", "fr": "Étendue"}},
-			{ID: "id", Type: contract.TypeNumber, Title: contract.Text{"en": "Identifier", "fr": "Identifiant"}},
+			{ID: "id", Type: contract.TypeText, Title: contract.Text{"en": "Identifier", "fr": "Identifiant"}},
 			{ID: "pools", Type: contract.TypeText, Title: contract.Text{"en": "Pools", "fr": "Plages"}},
 			{ID: "gateway", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Gateway", "fr": "Passerelle"}},
-			{ID: "size", Type: contract.TypeNumber, Title: contract.Text{"en": "Pool size", "fr": "Taille"}},
+			{ID: "size", Type: contract.TypeNumber, Title: contract.Text{"en": "Pool size", "fr": "Taille des plages"}},
 			{ID: "used", Type: contract.TypeNumber, Title: contract.Text{"en": "In use", "fr": "Utilisées"}},
 			{ID: "usage", Type: contract.TypePercent, Title: contract.Text{"en": "Usage", "fr": "Occupation"}},
 			{ID: "lifetime", Type: contract.TypeDuration, Title: contract.Text{"en": "Lease time", "fr": "Durée des baux"}},
@@ -251,8 +278,8 @@ func subnetsView(c *config, set *leaseSet, now time.Time) contract.View {
 				row[6] = strconv.FormatUint(min(100, (used[s]*100+size/2)/size), 10)
 			}
 		}
-		if s.lifetime != nil {
-			row[7] = strconv.FormatUint(uint64(*s.lifetime), 10)
+		if s.lifetime != infinite {
+			row[7] = strconv.FormatUint(uint64(s.lifetime), 10)
 		}
 		if len(c.SharedNetworks) > 0 {
 			row = append(row, s.network)
@@ -277,29 +304,29 @@ func leasesView(c *config, set *leaseSet, now time.Time) contract.View {
 		},
 		Rows: [][]string{},
 	}
-	var reserved map[string]bool
+	var reserved *reservations
 	if c != nil {
-		reserved = map[string]bool{}
-		for _, r := range c.reservations() {
-			if r.addr.IsValid() {
-				reserved[r.addr.String()] = true
-			}
-			if r.mac != "" {
-				reserved[r.scope+" "+r.mac] = true
-			}
+		reserved = c.reservations()
+		v.Note = contract.Text{
+			"en": "The reservation compares the address and the device with those of the configuration. It is not known when the reservation names the device in a way that the lease file does not hold.",
+			"fr": "La réservation compare l’adresse et la machine à celles de la configuration. Elle n’est pas connue quand la réservation désigne la machine d’une façon absente du fichier de baux.",
 		}
 		v.Columns = append(v.Columns, contract.Column{
 			ID: "reserved", Type: contract.TypeState, Title: contract.Text{"en": "Reservation", "fr": "Réservation"},
 			States: map[string]contract.State{
-				"yes": {Tone: contract.ToneNeutral, Label: contract.Text{"en": "Reserved", "fr": "Réservée"}},
-				"no":  {Tone: contract.ToneNeutral, Label: contract.Text{"en": "Dynamic", "fr": "Dynamique"}},
+				"yes":    {Tone: contract.ToneNeutral, Label: contract.Text{"en": "Reserved", "fr": "Réservée"}},
+				"no":     {Tone: contract.ToneNeutral, Label: contract.Text{"en": "Dynamic", "fr": "Dynamique"}},
+				"device": {Tone: contract.ToneNeutral, Label: contract.Text{"en": "Dynamic, device has a reservation without address", "fr": "Dynamique, la machine a une réservation sans adresse"}},
+				"moved":  {Tone: contract.ToneNeutral, Label: contract.Text{"en": "Another address is reserved for this device", "fr": "Une autre adresse est réservée à cette machine"}},
+				"other":  {Tone: contract.ToneWarning, Label: contract.Text{"en": "Reserved for another device", "fr": "Réservée à une autre machine"}},
 			},
 		})
 	}
 	for _, l := range set.sorted() {
 		subnetName := ""
+		var s *subnet
 		if c != nil {
-			if s := c.find(l.subnet, l.addr); s != nil {
+			if s = c.find(l.subnet, l.addr); s != nil {
 				subnetName = s.prefix.String()
 			}
 		}
@@ -309,11 +336,7 @@ func leasesView(c *config, set *leaseSet, now time.Time) contract.View {
 			row[4] = ""
 		}
 		if c != nil {
-			kind := "no"
-			if reserved[l.addr.String()] || l.mac != "" && (reserved[subnetName+" "+l.mac] || reserved[" "+l.mac]) {
-				kind = "yes"
-			}
-			row = append(row, kind)
+			row = append(row, reserved.of(l, s))
 		}
 		v.Rows = append(v.Rows, row)
 	}
@@ -329,89 +352,13 @@ func (set *leaseSet) sorted() []lease {
 	return list
 }
 
-type host struct {
-	reservation
-	addr  netip.Addr
-	mac   string
-	scope string // subnet, or empty for a global reservation
-}
-
-func (c *config) reservations() []host {
-	var out []host
-	add := func(list []reservation, scope string) {
-		for _, r := range list {
-			h := host{reservation: r, scope: scope}
-			h.addr, _ = netip.ParseAddr(r.Address)
-			h.mac, _ = normalMAC(r.MAC)
-			out = append(out, h)
-		}
-	}
-	add(c.Reservations, "")
-	for _, s := range c.subnets {
-		add(s.Reservations, s.prefix.String())
-	}
-	return out
-}
-
-func reservationsView(c *config, set *leaseSet, now time.Time) contract.View {
-	v := contract.View{
-		ID: "reservations", Kind: contract.KindTable,
-		Title: contract.Text{"en": "Reservations", "fr": "Réservations"},
-		Columns: []contract.Column{
-			{ID: "name", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Name", "fr": "Nom"}},
-			{ID: "ip", Type: contract.TypeIP, Search: true, Title: contract.Text{"en": "Reserved address", "fr": "Adresse réservée"}},
-			{ID: "mac", Type: contract.TypeMAC, Search: true, Title: contract.Text{"en": "MAC address", "fr": "Adresse MAC"}},
-			{ID: "other", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Other identifier", "fr": "Autre identifiant"}},
-			{ID: "subnet", Type: contract.TypeText, Title: contract.Text{"en": "Subnet", "fr": "Étendue"}},
-		},
-		Rows: [][]string{},
-	}
-	if set != nil {
-		v.Columns = append(v.Columns, contract.Column{
-			ID: "lease", Type: contract.TypeState, Title: contract.Text{"en": "Current lease", "fr": "Bail en cours"},
-			States: map[string]contract.State{
-				"yes": {Tone: contract.ToneGood, Label: contract.Text{"en": "Active", "fr": "Actif"}},
-				"no":  {Tone: contract.ToneNeutral, Label: contract.Text{"en": "None", "fr": "Aucun"}},
-			},
-		})
-	}
-	for _, h := range c.reservations() {
-		row := []string{h.Hostname, "", h.mac, "", h.scope}
-		if h.addr.IsValid() {
-			row[1] = h.addr.String()
-		}
-		for _, id := range [][2]string{{"client-id", h.ClientID}, {"duid", h.DUID}, {"circuit-id", h.CircuitID}, {"flex-id", h.FlexID}} {
-			if id[1] != "" {
-				row[3] = id[0] + " " + id[1]
-			}
-		}
-		if set != nil {
-			row = append(row, "no")
-			if h.addr.IsValid() {
-				if l, ok := set.leases[h.addr]; ok && leaseState(l, now) != "declined" && holds(l, now) {
-					row[5] = "yes"
-				}
-			} else if h.mac != "" {
-				for _, l := range set.leases {
-					if l.mac == h.mac && holds(l, now) {
-						row[5] = "yes"
-						break
-					}
-				}
-			}
-		}
-		v.Rows = append(v.Rows, row)
-	}
-	return v
-}
-
 func optionsView(c *config) contract.View {
 	v := contract.View{
 		ID: "options", Kind: contract.KindTable,
 		Title: contract.Text{"en": "Options", "fr": "Options"},
 		Note: contract.Text{
-			"en": "When an option is set at several levels, the most precise one wins: reservation, pool, subnet, shared network, then all networks.",
-			"fr": "Quand une option est définie à plusieurs niveaux, le plus précis l’emporte : réservation, plage, étendue, réseau partagé, puis tous les réseaux.",
+			"en": "When an option is set at several levels, the most precise one wins: reservation, pool, subnet, shared network, client class, then all networks.",
+			"fr": "Quand une option est définie à plusieurs niveaux, le plus précis l’emporte : réservation, plage, étendue, réseau partagé, classe de clients, puis tous les réseaux.",
 		},
 		Columns: []contract.Column{
 			{ID: "name", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Option", "fr": "Option"}},
@@ -444,7 +391,11 @@ func optionsView(c *config) contract.View {
 					}
 				}
 			}
-			row := []string{name, "", o.Data, level, scope}
+			where := scope
+			if len(o.Classes) > 0 {
+				where = strings.TrimSpace(scope + " (" + strings.Join(o.Classes, ", ") + ")")
+			}
+			row := []string{name, "", o.Data, level, where}
 			if code != nil {
 				row[1] = strconv.FormatUint(uint64(*code), 10)
 			}
@@ -467,7 +418,7 @@ func optionsView(c *config) contract.View {
 			add(p.Options, "pool", s.pools[i].first.String()+" – "+s.pools[i].last.String())
 		}
 	}
-	for _, h := range c.reservations() {
+	for _, h := range c.reservations().list {
 		scope := h.Hostname
 		if scope == "" {
 			scope = h.Address

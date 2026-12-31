@@ -20,24 +20,7 @@ var ThirdParty string
 //go:embed packaging/agent-linux.conf
 var AgentLinux []byte
 
-// AgentSocket gives it the right to open the sockets below.
+// AgentSocket gives it the right to open the sockets of chrony and WireGuard.
 //
 //go:embed packaging/agent-socket.conf
 var AgentSocket []byte
-
-// The socket that gives the clients of chrony, and the service that answers on
-// it.
-//
-//go:embed packaging/faraman-chrony.socket
-var ChronySocket []byte
-
-//go:embed packaging/faraman-chrony@.service
-var ChronyService []byte
-
-// The same for the peers of WireGuard.
-//
-//go:embed packaging/faraman-wireguard.socket
-var WireGuardSocket []byte
-
-//go:embed packaging/faraman-wireguard@.service
-var WireGuardService []byte

@@ -156,6 +156,8 @@ func (s *Server) accountState(all *auth.Accounts, u *auth.User) string {
 		return "active"
 	case u.Link != nil && time.Now().Before(u.Link.Until):
 		return "waiting"
+	case u.Link == nil:
+		return "no-link"
 	}
 	return "expired"
 }
@@ -172,7 +174,7 @@ var (
 	roleStates = states("role.", map[string]contract.Tone{
 		"admin": contract.ToneNeutral, "user": contract.ToneNeutral, "built-in": contract.ToneNeutral})
 	accountStates = states("state.", map[string]contract.Tone{
-		"active": contract.ToneGood, "blocked": contract.ToneBad, "waiting": contract.ToneNeutral, "expired": contract.ToneWarning})
+		"active": contract.ToneGood, "blocked": contract.ToneBad, "waiting": contract.ToneNeutral, "expired": contract.ToneWarning, "no-link": contract.ToneWarning})
 )
 
 func (s *Server) users(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +318,7 @@ func (s *Server) facts(l locale, all *auth.Accounts, u *auth.User) []fact {
 		{l.T("users.state"), l.T("state." + state), accountStates[state].Tone},
 		{l.T("users.role"), l.T("role." + role(u)), ""},
 		{l.T("groups.title"), none(l.groupNames(all, u.Groups)), ""},
-		{l.T("groups.sources"), none(s.sourceNames(l, all.Sources(u))), ""},
+		{l.T("groups.sources"), cmp.Or(s.sourceNames(l, all.Sources(u)), l.T("sources.none")), ""},
 		{l.T("users.email"), none(u.Email), ""},
 	}
 	if state == "waiting" {
@@ -424,6 +426,7 @@ type formPage struct {
 	All          bool // a group sees every source
 	Members      string
 	Delete       string
+	Seen         string // what the form was made from, see auth.User.Seen
 
 	Key                    string // of an access link
 	NeedPassword, NeedCode bool
@@ -468,6 +471,11 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request) (problem string
 	v := viewer(r)
 	if v.Confirmed {
 		return ""
+	}
+	if _ = r.PostFormValue("current-password"); !r.PostForm.Has("current-password") {
+		// The page did not ask for them: the last confirmation was still valid
+		// when it was made. Nothing was tried, so that nothing is counted.
+		return s.locale(r).T("confirm.again")
 	}
 	token, why := s.Auth.Confirm(who(r).token, r.PostFormValue("current-password"), r.PostFormValue("current-code"), address(r))
 	if why != auth.Accepted {
@@ -517,11 +525,12 @@ func (s *Server) editUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	chosenRole, groups, email := u.Role, u.Groups, u.Email
-	p.User = u.Name
+	p.User, p.Seen = u.Name, u.Seen()
 	if r.Method == http.MethodPost {
 		p.User = cmp.Or(name, strings.ToLower(strings.TrimSpace(r.PostFormValue("name"))))
 		email = strings.TrimSpace(r.PostFormValue("email"))
 		groups = r.PostForm["group"]
+		p.Seen = r.PostFormValue("seen")
 		if p.RoleFixed == "" {
 			chosenRole = auth.RoleUser
 			if r.PostFormValue("role") == string(auth.RoleAdmin) {
@@ -529,12 +538,15 @@ func (s *Server) editUser(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		var link string
+		changed := false
 		p.Problem = s.submit(w, r, func() (err error) {
 			if name == "" {
 				link, err = s.Auth.Create(viewer(r).Name, p.User, chosenRole, groups, email)
 				return err
 			}
-			return s.Auth.Update(viewer(r).Name, name, chosenRole, groups, email)
+			err = s.Auth.Update(viewer(r).Name, name, chosenRole, groups, email, p.Seen)
+			changed = errors.Is(err, auth.Changed)
+			return err
 		})
 		if p.Problem == "" {
 			if name == "" {
@@ -549,6 +561,18 @@ func (s *Server) editUser(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, p.Cancel+"?done=saved", http.StatusSeeOther)
 			return
 		}
+		if changed {
+			// The form shows the account as it is now, to be changed again.
+			if all, err = s.Auth.Accounts(); err != nil {
+				s.failed(w, r, err)
+				return
+			}
+			if u = all.User(name); u == nil {
+				s.message(w, r, http.StatusNotFound, "notfound")
+				return
+			}
+			chosenRole, groups, email, p.Seen = u.Role, u.Groups, u.Email, u.Seen()
+		}
 	}
 	p.Email = email
 	for _, one := range []auth.Role{auth.RoleUser, auth.RoleAdmin} {
@@ -556,7 +580,7 @@ func (s *Server) editUser(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range all.Groups {
 		g := &all.Groups[i]
-		p.Boxes = append(p.Boxes, choice{g.ID, l.groupName(g) + " (" + cmp.Or(s.sourceNames(l, g.Sources), l.T("none")) + ")", slices.Contains(groups, g.ID)})
+		p.Boxes = append(p.Boxes, choice{g.ID, l.groupName(g) + " (" + cmp.Or(s.sourceNames(l, g.Sources), l.T("sources.none")) + ")", slices.Contains(groups, g.ID)})
 	}
 	s.form(w, r, p)
 }
@@ -580,12 +604,24 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 	if action == "reset" {
 		// What the person has not chosen yet is missing in any case.
 		what := cmp.Or(r.PostFormValue("what"), "password")
-		if u.Ready() {
-			for _, one := range []string{"password", "code", "both"} {
-				p.Roles = append(p.Roles, choice{one, l.T("reset." + one), one == what})
-			}
-		} else {
+		choices := []string{"password", "code", "both"}
+		if !u.Ready() {
 			p.Text, p.Button = l.T("reset.again"), l.T("link.new")
+			// The person may lack the other one too: the wrong one was reset.
+			switch {
+			case u.TOTP != "":
+				choices = []string{"password", "both"}
+			case u.Password != "":
+				choices = []string{"code", "both"}
+			default:
+				choices = nil
+			}
+			if choices != nil && !slices.Contains(choices, what) {
+				what = choices[0]
+			}
+		}
+		for _, one := range choices {
+			p.Roles = append(p.Roles, choice{one, l.T("reset." + one), one == what})
 		}
 	}
 	if r.Method == http.MethodPost {
@@ -636,7 +672,7 @@ func (s *Server) editGroup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		g = *old
-		g.Name = l.groupName(old)
+		g.Name, p.Seen = l.groupName(old), old.Seen()
 		p.Heading, p.Button, p.Delete = l.T("edit.title", "name", g.Name), l.T("save"), "/admin/groups/"+id+"/delete"
 		p.Members = cmp.Or(strings.Join(members(all, id), ", "), l.T("none"))
 	}
@@ -650,14 +686,30 @@ func (s *Server) editGroup(w http.ResponseWriter, r *http.Request) {
 				g.Sources = append(g.Sources, one.Value)
 			}
 		}
+		p.Seen = r.PostFormValue("seen")
+		changed := false
 		p.Problem = s.submit(w, r, func() error {
-			_, err := s.Auth.SaveGroup(viewer(r).Name, g)
+			_, err := s.Auth.SaveGroup(viewer(r).Name, g, p.Seen)
+			changed = errors.Is(err, auth.Changed)
 			return err
 		})
 		if p.Problem == "" {
 			record(r, "save group", g.Name)
 			http.Redirect(w, r, "/admin/groups?done=saved", http.StatusSeeOther)
 			return
+		}
+		if changed {
+			if all, err = s.Auth.Accounts(); err != nil {
+				s.failed(w, r, err)
+				return
+			}
+			now := all.Group(id)
+			if now == nil {
+				s.message(w, r, http.StatusNotFound, "notfound")
+				return
+			}
+			g = *now
+			g.Name, p.Seen = l.groupName(now), now.Seen()
 		}
 	}
 	p.User, p.All = g.Name, slices.Contains(g.Sources, auth.Everything)
@@ -699,8 +751,11 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	l := s.locale(r)
 	name := l.groupName(g)
-	p := formPage{Name: "delete-group", Heading: l.T("delete.title", "name", name), Text: l.T("groups.delete.text", "n", len(members(all, id))),
+	p := formPage{Name: "delete-group", Heading: l.T("delete.title", "name", name), Text: l.T("groups.delete.text.none"),
 		Button: l.T("delete"), Danger: true, Cancel: "/admin/groups/" + id}
+	if n := len(members(all, id)); n > 0 {
+		p.Text = l.T("groups.delete.text", "n", n)
+	}
 	if r.Method == http.MethodPost {
 		p.Problem = s.submit(w, r, func() error { return s.Auth.RemoveGroup(viewer(r).Name, id) })
 		if p.Problem == "" {
@@ -762,10 +817,19 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request) {
 	s.showAccess(w, r, r.URL.Query().Get("key"), "", "")
 }
 
+// badLink does not blame the link when the accounts cannot be read.
+func (s *Server) badLink(w http.ResponseWriter, r *http.Request, err error) {
+	if !errors.Is(err, auth.BadLink) {
+		s.failed(w, r, err)
+		return
+	}
+	s.message(w, r, http.StatusNotFound, "bad-link")
+}
+
 func (s *Server) showAccess(w http.ResponseWriter, r *http.Request, key, sealed, problem string) {
 	u, err := s.Auth.Linked(key)
 	if err != nil {
-		s.message(w, r, http.StatusNotFound, "bad-link")
+		s.badLink(w, r, err)
 		return
 	}
 	l := s.locale(r)
@@ -812,7 +876,7 @@ func (s *Server) useAccess(w http.ResponseWriter, r *http.Request) {
 	key, sealed := r.PostFormValue("key"), r.PostFormValue("sealed")
 	u, err := s.Auth.Linked(key)
 	if err != nil {
-		s.message(w, r, http.StatusNotFound, "bad-link")
+		s.badLink(w, r, err)
 		return
 	}
 	password := r.PostFormValue("new-password")

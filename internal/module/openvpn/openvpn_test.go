@@ -83,6 +83,10 @@ func TestStoppedServiceIsReported(t *testing.T) {
 	if d.Status != contract.StatusPartial || len(d.Messages) != 1 {
 		t.Fatalf("status %s, messages %v", d.Status, d.Messages)
 	}
+	// These sessions may be over: they are still listed, but not as good.
+	if s := d.Views[0].Columns[1].States["connected"]; len(d.Views[0].Rows) == 0 || s.Tone != contract.ToneNeutral || s.Label["en"] != "Connected" {
+		t.Errorf("unexpected state: %+v", s)
+	}
 }
 
 func TestSpecialSessions(t *testing.T) {
@@ -105,6 +109,51 @@ func TestSpecialSessions(t *testing.T) {
 	}
 	if !pending || !tablet {
 		t.Errorf("rows = %v", rows)
+	}
+}
+
+// A device that the server refuses has a name, a cipher and no address, like
+// one that is about to be accepted.
+func TestAcceptedOrNot(t *testing.T) {
+	v2 := func(clients, routes string) string {
+		return "TITLE,OpenVPN 2.6.14 x86_64-pc-linux-gnu\nTIME,2026-12-28 13:49:38,1798465778\n" +
+			"HEADER,CLIENT_LIST,Common Name,Real Address,Virtual Address,Virtual IPv6 Address,Bytes Received,Bytes Sent,Connected Since,Connected Since (time_t),Username,Client ID,Peer ID,Data Channel Cipher\n" +
+			clients + "HEADER,ROUTING_TABLE,Virtual Address,Common Name,Real Address,Last Ref,Last Ref (time_t)\n" + routes + "END\n"
+	}
+	client := func(name, real, virtual, virtual6, user string) string {
+		return "CLIENT_LIST," + name + "," + real + "," + virtual + "," + virtual6 + ",1,2,2026-12-28 13:49:33,1798465773," + user + ",0,0,AES-256-GCM\n"
+	}
+	d := read(t, v2(
+		client("a refused", "203.0.113.24:1000", "", "", "alice")+
+			client("b tap", "203.0.113.24:1001", "", "", "UNDEF")+
+			client("c six", "203.0.113.24:1002", "", "2001:db8:1::9", "UNDEF")+
+			client("UNDEF", "203.0.113.24:1003", "10.8.0.9", "", "bob")+
+			client("UNDEF", "203.0.113.24:1004", "", "", "UNDEF"),
+		"ROUTING_TABLE,00:00:5e:00:53:01@0,b tap,203.0.113.24:1001,2026-12-28 13:49:33,1798465773\n"), time.Unix(1798465780, 0))
+	var got []string
+	for _, r := range d.Views[0].Rows {
+		got = append(got, strings.Join([]string{r[0], r[1], r[7], r[9]}, "/"))
+	}
+	want := "a refused/pending/alice/, b tap/connected//AES-256-GCM, c six/connected//AES-256-GCM, /connected/bob/AES-256-GCM, /pending//"
+	if strings.Join(got, ", ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, ", "), want)
+	}
+}
+
+// Two devices with one name behind one router, and machines behind them.
+func TestRoutesOfFormat1(t *testing.T) {
+	d := read(t, "OpenVPN CLIENT LIST\nUpdated,2026-12-28 13:49:38\nCommon Name,Real Address,Bytes Received,Bytes Sent,Connected Since\n"+
+		"box,203.0.113.24:1000,1,2,2026-12-28 13:49:33\nbox,203.0.113.24:1001,3,4,2026-12-28 13:49:33\nbox,203.0.113.24:1002,5,6,2026-12-28 13:49:33\n"+
+		"ROUTING TABLE\nVirtual Address,Common Name,Real Address,Last Ref\n"+
+		"192.0.2.77C,box,203.0.113.24:1000,2026-12-28 13:49:33\n192.0.2.0/24,box,203.0.113.24:1000,2026-12-28 13:49:33\n"+
+		"10.8.0.2,box,203.0.113.24:1000,2026-12-28 13:49:33\n10.8.0.3,box,203.0.113.24:1001,2026-12-28 13:49:33\n2001:db8:1::3,box,203.0.113.24:1001,2026-12-28 13:49:33\n"+
+		"GLOBAL STATS\nMax bcast/mcast queue length,0\nEND\n", time.Unix(1798465780, 0))
+	var got []string
+	for _, r := range d.Views[0].Rows {
+		got = append(got, strings.Join([]string{r[1], r[2], r[5], r[7]}, " "))
+	}
+	if want := "connected 10.8.0.2 1 , connected 10.8.0.3 3 2001:db8:1::3, pending  5 "; strings.Join(got, ", ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, ", "), want)
 	}
 }
 
@@ -162,7 +211,7 @@ func FuzzParse(f *testing.F) {
 			return
 		}
 		d := contract.Document{Contract: contract.Version, ID: "x", Title: contract.Text{"en": "x"},
-			Status: contract.StatusOK, ReadAt: time.Unix(1, 0), Views: []contract.View{sessionsView(st)}}
+			Status: contract.StatusOK, ReadAt: time.Unix(1, 0), Views: []contract.View{sessionsView(st, contract.ToneGood)}}
 		if err := d.Validate(); err != nil {
 			t.Fatal(err)
 		}

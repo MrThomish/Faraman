@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,12 +69,12 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		doc.Messages = []contract.Text{module.FileError(r.path, err)}
 		return doc
 	}
-	st, err := parse(raw)
-	if err != nil {
+	st, wrong := parse(raw)
+	if wrong != nil {
 		doc.Status = contract.StatusUnsupported
 		doc.Messages = []contract.Text{{
-			"en": "The format of the OpenVPN status file is not recognised: " + err.Error() + ".",
-			"fr": "Le format du fichier d’état d’OpenVPN n’est pas reconnu (" + err.Error() + ").",
+			"en": "The format of the OpenVPN status file is not recognised: " + wrong.en + ".",
+			"fr": "Le format du fichier d’état d’OpenVPN n’est pas reconnu : " + wrong.fr + ".",
 		}}
 		return doc
 	}
@@ -84,19 +85,25 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	doc.Status = contract.StatusOK
 	if st.skipped > 0 {
 		doc.Status = contract.StatusPartial
-		doc.Messages = append(doc.Messages, contract.Text{
-			"en": fmt.Sprintf("%d unreadable line(s) were left out.", st.skipped),
-			"fr": fmt.Sprintf("%d ligne(s) illisible(s) ont été écartées.", st.skipped),
-		})
+		said := contract.Text{
+			"en": fmt.Sprintf("%d unreadable lines were left out.", st.skipped),
+			"fr": fmt.Sprintf("%d lignes illisibles ont été écartées.", st.skipped),
+		}
+		if st.skipped == 1 {
+			said = contract.Text{"en": "One unreadable line was left out.", "fr": "Une ligne illisible a été écartée."}
+		}
+		doc.Messages = append(doc.Messages, said)
 	}
+	connected := contract.ToneGood
 	if age := doc.ReadAt.Sub(updated); age > r.staleAfter {
+		connected = contract.ToneNeutral // nobody knows
 		doc.Status = contract.StatusPartial
 		doc.Messages = append(doc.Messages, contract.Text{
 			"en": "OpenVPN no longer updates its status file. The service may be stopped, and these sessions may be over.",
 			"fr": "OpenVPN ne met plus à jour son fichier d’état. Le service est peut-être arrêté, et ces sessions sont peut-être terminées.",
 		})
 	}
-	doc.Views = []contract.View{sessionsView(st)}
+	doc.Views = []contract.View{sessionsView(st, connected)}
 	return doc
 }
 
@@ -140,7 +147,24 @@ type session struct {
 	name, user, real, virtual, virtual6, cipher string
 	received, sent                              string
 	since                                       time.Time
+	// peer is the real address as it is written, with its port: two devices
+	// behind the same router only differ by it.
+	peer string
+	// routed: OpenVPN sends something of the tunnel to this device.
+	routed bool
 }
+
+// accepted tells that the server let the device in. Its address in the tunnel
+// is given after that, and also a route when the tunnel carries Ethernet, where
+// the server may give no address (option --dev tap).
+func (s *session) accepted() bool { return s.virtual != "" || s.virtual6 != "" || s.routed }
+
+// formatError gives its reason in both languages.
+type formatError struct{ en, fr string }
+
+func (e *formatError) Error() string { return e.en }
+
+func unknown(en, fr string) *formatError { return &formatError{en, fr} }
 
 type status struct {
 	format   int
@@ -152,14 +176,14 @@ type status struct {
 
 const localTime = "2006-01-02 15:04:05"
 
-func parse(raw []byte) (*status, error) {
+func parse(raw []byte) (*status, *formatError) {
 	text := strings.ReplaceAll(strings.ToValidUTF8(string(raw), "\uFFFD"), "\r\n", "\n")
 	if strings.TrimSpace(text) == "" {
-		return nil, errors.New("empty file")
+		return nil, unknown("empty file", "fichier vide")
 	}
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	var st *status
-	var err error
+	var err *formatError
 	switch {
 	case lines[0] == "OpenVPN CLIENT LIST":
 		st, err = parseV1(lines)
@@ -168,7 +192,7 @@ func parse(raw []byte) (*status, error) {
 	case strings.HasPrefix(lines[0], "TITLE\t"):
 		st, err = parseV2(lines, "\t", 3)
 	default:
-		return nil, errors.New("unknown first line")
+		return nil, unknown("unknown first line", "première ligne inconnue")
 	}
 	if err != nil {
 		return nil, err
@@ -181,19 +205,19 @@ func parse(raw []byte) (*status, error) {
 
 // parseV1 reads the oldest format. Its dates have no time zone: they are in
 // the local time of the server, on which the agent runs.
-func parseV1(lines []string) (*status, error) {
+func parseV1(lines []string) (*status, *formatError) {
 	const (
 		clients = "Common Name,Real Address,Bytes Received,Bytes Sent,Connected Since"
 		routes  = "Virtual Address,Common Name,Real Address,Last Ref"
 	)
 	st := &status{format: 1}
 	if len(lines) < 3 || lines[2] != clients {
-		return nil, errors.New("unknown columns")
+		return nil, unknown("unknown columns", "colonnes inconnues")
 	}
 	date, ok := strings.CutPrefix(lines[1], "Updated,")
 	updated, err := time.ParseInLocation(localTime, date, time.Local)
 	if !ok || err != nil {
-		return nil, errors.New("unknown date format")
+		return nil, unknown("unknown date format", "format de date inconnu")
 	}
 	st.updated = updated
 	i, end := 3, false
@@ -211,7 +235,7 @@ func parseV1(lines []string) (*status, error) {
 		st.add(session{name: f[0], real: f[1], received: f[2], sent: f[3], since: since})
 	}
 	if i+1 >= len(lines) || lines[i+1] != routes {
-		return nil, errors.New("routing table is missing")
+		return nil, unknown("routing table is missing", "table de routage absente")
 	}
 	// The address of the tunnel is only in the routing table.
 	for i += 2; i < len(lines) && lines[i] != "GLOBAL STATS"; i++ {
@@ -220,18 +244,18 @@ func parseV1(lines []string) (*status, error) {
 			st.skipped++
 			continue
 		}
-		addr, err := netip.ParseAddr(strings.TrimSuffix(f[0], "C"))
-		if err != nil {
-			continue // a network behind the client, not its own address
-		}
+		// Something behind the client, not its own address: a network, or a
+		// machine seen lately, which ends with C.
+		addr, err := netip.ParseAddr(f[0])
 		for n := range st.sessions {
 			s := &st.sessions[n]
-			if s.name != f[1] || s.real != realAddress(f[2]) {
+			if s.name != f[1] || s.peer != f[2] {
 				continue
 			}
-			if addr.Is4() && s.virtual == "" {
+			s.routed = true
+			if err == nil && addr.Is4() && s.virtual == "" {
 				s.virtual = addr.String()
-			} else if addr.Is6() && s.virtual6 == "" {
+			} else if err == nil && addr.Is6() && s.virtual6 == "" {
 				s.virtual6 = addr.String()
 			}
 		}
@@ -240,19 +264,20 @@ func parseV1(lines []string) (*status, error) {
 		end = end || lines[i] == "END"
 	}
 	if !end {
-		return nil, errors.New("the file is cut short")
+		return nil, unknown("the file is cut short", "fichier incomplet")
 	}
 	return st, nil
 }
 
 // parseV2 reads formats 2 and 3, which only differ by their separator.
 // Columns are found by name, because newer versions add some.
-func parseV2(lines []string, sep string, format int) (*status, error) {
+func parseV2(lines []string, sep string, format int) (*status, *formatError) {
 	st := &status{format: format}
 	if m := versionPattern.FindStringSubmatch(lines[0]); m != nil {
 		st.version = m[1]
 	}
 	var columns map[string]int
+	routed, peers := map[string]bool{}, 0 // peers: the column of the real address
 	end := false
 	for _, line := range lines[1:] {
 		f := strings.Split(line, sep)
@@ -260,7 +285,7 @@ func parseV2(lines []string, sep string, format int) (*status, error) {
 		case f[0] == "TIME" && len(f) == 3:
 			updated, ok := module.UnixTime(f[2])
 			if !ok {
-				return nil, errors.New("unknown date format")
+				return nil, unknown("unknown date format", "format de date inconnu")
 			}
 			st.updated = updated
 		case f[0] == "HEADER" && len(f) > 2 && f[1] == "CLIENT_LIST":
@@ -269,17 +294,17 @@ func parseV2(lines []string, sep string, format int) (*status, error) {
 				columns[name] = i + 1
 			}
 			if len(columns) != len(f)-2 {
-				return nil, errors.New("a column appears twice")
+				return nil, unknown("a column appears twice", "une colonne apparaît deux fois")
 			}
 			for _, name := range []string{"Common Name", "Real Address", "Virtual Address",
 				"Bytes Received", "Bytes Sent", "Connected Since (time_t)"} {
 				if columns[name] == 0 {
-					return nil, fmt.Errorf("column %q is missing", name)
+					return nil, unknown(fmt.Sprintf("column %q is missing", name), fmt.Sprintf("colonne « %s » absente", name))
 				}
 			}
 		case f[0] == "CLIENT_LIST":
 			if columns == nil {
-				return nil, errors.New("header is missing")
+				return nil, unknown("header is missing", "en-tête absent")
 			}
 			if len(f) != len(columns)+1 {
 				st.skipped++
@@ -302,17 +327,24 @@ func parseV2(lines []string, sep string, format int) (*status, error) {
 				received: get("Bytes Received"), sent: get("Bytes Sent"),
 				since: since, cipher: get("Data Channel Cipher"),
 			})
+		case f[0] == "HEADER" && len(f) > 2 && f[1] == "ROUTING_TABLE":
+			peers = slices.Index(f, "Real Address") - 1
+		case f[0] == "ROUTING_TABLE" && peers > 0 && peers < len(f):
+			routed[f[peers]] = true
 		case line == "END":
 			end = true
 		}
 	}
+	for i := range st.sessions {
+		st.sessions[i].routed = routed[st.sessions[i].peer]
+	}
 	switch {
 	case !end:
-		return nil, errors.New("the file is cut short")
+		return nil, unknown("the file is cut short", "fichier incomplet")
 	case st.updated.IsZero():
-		return nil, errors.New("update time is missing")
+		return nil, unknown("update time is missing", "date de mise à jour absente")
 	case columns == nil:
-		return nil, errors.New("header is missing")
+		return nil, unknown("header is missing", "en-tête absent")
 	}
 	return st, nil
 }
@@ -324,7 +356,7 @@ func (st *status) add(s session) {
 		st.skipped++
 		return
 	}
-	s.real = realAddress(s.real)
+	s.peer, s.real = s.real, realAddress(s.real)
 	st.sessions = append(st.sessions, s)
 }
 
@@ -350,23 +382,23 @@ func realAddress(s string) string {
 	return address(s)
 }
 
-func sessionsView(st *status) contract.View {
+func sessionsView(st *status, connected contract.Tone) contract.View {
 	view := contract.View{
 		ID: "sessions", Kind: contract.KindTable,
 		Title: contract.Text{"en": "Sessions", "fr": "Sessions"},
 		Note: contract.Text{
-			"en": "Volumes are seen from the server: “Received” is what the device sent.",
-			"fr": "Les volumes sont vus du serveur : « Reçu » est ce que l’appareil a envoyé.",
+			"en": "Volumes are seen from the server: “Received” is what the device sent. A device is connected once the server has given it an address or a route in the tunnel. OpenVPN keeps one that it refuses for a moment.",
+			"fr": "Les volumes sont vus du serveur : « Reçu » est ce que l’appareil a envoyé. Un appareil est connecté quand le serveur lui a donné une adresse ou une route dans le tunnel. OpenVPN garde un moment celui qu’il refuse.",
 		},
 		Columns: []contract.Column{
 			{ID: "device", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Device", "fr": "Appareil"}},
 			{ID: "state", Type: contract.TypeState, Title: contract.Text{"en": "State", "fr": "État"}, States: map[string]contract.State{
-				"connected": {Tone: contract.ToneGood, Label: contract.Text{"en": "Connected", "fr": "Connecté"}},
-				"pending":   {Tone: contract.ToneWarning, Label: contract.Text{"en": "Authenticating", "fr": "Authentification en cours"}},
+				"connected": {Tone: connected, Label: contract.Text{"en": "Connected", "fr": "Connecté"}},
+				"pending":   {Tone: contract.ToneWarning, Label: contract.Text{"en": "Not accepted yet, or refused", "fr": "Pas encore accepté, ou refusé"}},
 			}},
 			{ID: "tunnel-ip", Type: contract.TypeIP, Search: true, Title: contract.Text{"en": "Tunnel address", "fr": "Adresse du tunnel"}},
 			{ID: "real-ip", Type: contract.TypeIP, Search: true, Title: contract.Text{"en": "Real address", "fr": "Adresse réelle"}},
-			{ID: "since", Type: contract.TypeTime, Title: contract.Text{"en": "Connected since", "fr": "Connecté depuis"}},
+			{ID: "since", Type: contract.TypeTime, Title: contract.Text{"en": "Since", "fr": "Depuis"}},
 			{ID: "received", Type: contract.TypeBytes, Title: contract.Text{"en": "Received", "fr": "Reçu"}},
 			{ID: "sent", Type: contract.TypeBytes, Title: contract.Text{"en": "Sent", "fr": "Envoyé"}},
 		},
@@ -377,7 +409,7 @@ func sessionsView(st *status) contract.View {
 	for _, s := range st.sessions {
 		user = user || (s.user != "" && s.user != undefined)
 		v6 = v6 || s.virtual6 != ""
-		cipher = cipher || s.cipher != ""
+		cipher = cipher || s.cipher != "" && s.accepted()
 	}
 	if user {
 		view.Columns = append(view.Columns, contract.Column{ID: "user", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "User", "fr": "Utilisateur"}})
@@ -390,8 +422,12 @@ func sessionsView(st *status) contract.View {
 	}
 	for _, s := range st.sessions {
 		state := "connected"
+		if !s.accepted() {
+			// The cipher written here is a default, not one agreed upon.
+			state, s.cipher = "pending", ""
+		}
 		if s.name == undefined {
-			state, s.name = "pending", ""
+			s.name = "" // the server does not ask devices for a certificate, or not yet
 		}
 		if s.user == undefined {
 			s.user = ""

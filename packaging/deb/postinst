@@ -17,10 +17,15 @@ if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
 fi
 
+if [ ! -e /etc/systemd/journald@faraman.conf ]; then
+  # dpkg does not put back a setting that someone deleted.
+  echo "faraman: /etc/systemd/journald@faraman.conf was deleted, so the log of sign-ins has no time limit. To put it back: apt install --reinstall -o Dpkg::Options::=--force-confmiss faraman"
+fi
+
 if [ -e /usr/local/bin/faraman ] || grep -qs /usr/local/bin/faraman /etc/systemd/system/faraman*.service; then
   # A program installed by hand comes first: leave it alone, and say so.
   echo "faraman: the program installed by hand is still the one in use. To switch to this package, see \"From a manual installation\" in /usr/share/doc/faraman/install.md"
 elif [ -n "$2" ] && [ -d /run/systemd/system ]; then
   # On an update, restart what was running. Nothing is started otherwise.
-  deb-systemd-invoke try-restart faraman.service faraman-agent.service || true
+  deb-systemd-invoke try-restart faraman-chrony.socket faraman-wireguard.socket faraman-agent.service faraman.service || true
 fi

@@ -93,7 +93,7 @@ func (d *Demo) start(ctx context.Context, version string) error {
 	if err := d.write("kea-leases4.csv", d.world.leaseFile()); err != nil {
 		return err
 	}
-	if err := d.write("status.log", d.world.status(time.Now(), time.Now())); err != nil {
+	if err := d.write("status.log", d.world.status(time.Now())); err != nil {
 		return err
 	}
 
@@ -243,7 +243,7 @@ func (d *Demo) live(ctx context.Context) {
 		}
 		d.world.transfer()
 		if d.sources[1].situation == ok {
-			_ = d.write("status.log", d.world.status(now, now))
+			_ = d.write("status.log", d.world.status(now))
 		}
 		d.mu.Unlock()
 	}
@@ -360,9 +360,9 @@ func (d *Demo) Apply(id, situation string) error {
 	case unknown:
 		return d.write("status.log", "OPENVPN STATUS 9\n")
 	case stopped:
-		return d.write("status.log", d.world.status(now.Add(-12*time.Minute), now))
+		return d.write("status.log", d.world.status(now.Add(-12*time.Minute)))
 	}
-	return d.write("status.log", d.world.status(now, now))
+	return d.write("status.log", d.world.status(now))
 }
 
 // --- made-up services --------------------------------------------------------
@@ -462,7 +462,7 @@ func (w *world) transfer() {
 	}
 }
 
-func (w *world) status(written, now time.Time) string {
+func (w *world) status(written time.Time) string {
 	const layout = "2006-01-02 15:04:05"
 	var b strings.Builder
 	b.WriteString("TITLE,OpenVPN 2.6.14 x86_64-pc-linux-gnu [SSL (OpenSSL)] [LZO] [LZ4] [EPOLL] [PKCS11] [MH/PKTINFO] [AEAD] [DCO]\n")
@@ -470,7 +470,10 @@ func (w *world) status(written, now time.Time) string {
 	b.WriteString("HEADER,CLIENT_LIST,Common Name,Real Address,Virtual Address,Virtual IPv6 Address,Bytes Received,Bytes Sent,Connected Since,Connected Since (time_t),Username,Client ID,Peer ID,Data Channel Cipher\n")
 	for i, c := range w.clients {
 		if c.name == "UNDEF" {
-			c.since = now.Unix() - 6
+			c.since = written.Unix() - 6
+		}
+		if c.since > written.Unix() {
+			continue // it came after the file was last written
 		}
 		fmt.Fprintf(&b, "CLIENT_LIST,%s,%s,%s,,%d,%d,%s,%d,UNDEF,%d,%d,AES-256-GCM\n",
 			c.name, c.real, c.virtual, c.received, c.sent, time.Unix(c.since, 0).Format(layout), c.since, i, i)

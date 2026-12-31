@@ -132,6 +132,16 @@ func TestStates(t *testing.T) {
 	if got := table(t, doc, "interfaces"); got != "wg0|3|1|51820|"+other+"\n" {
 		t.Error(got)
 	}
+
+	// Handshakes a little after now, which was read before asking, and well
+	// after it, when the clock of the machine went back.
+	at := time.Unix(1798541120, 0).UTC()
+	for ahead, want := range map[time.Duration]string{0: "open", 5 * time.Second: "open", time.Minute: "", -180 * time.Second: "open", -181 * time.Second: "closed"} {
+		p := &peer{}
+		if p.handshake(uint64(at.Add(ahead).Unix()), at); p.state != want || p.last.IsZero() {
+			t.Errorf("%s: %q", ahead, p.state)
+		}
+	}
 }
 
 // Up to 2021, wg names an interface once, and does not end the line of one that

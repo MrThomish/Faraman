@@ -44,5 +44,6 @@ func space(path string) (Space, error) {
 		unit = uint64(max(f.Bsize, 0)) // #nosec G115 -- not negative
 	}
 	out.Size, out.Free, out.Available = f.Blocks*unit, f.Bfree*unit, f.Bavail*unit
+	out.Inodes, out.FreeInodes = f.Files, f.Ffree
 	return out, nil
 }

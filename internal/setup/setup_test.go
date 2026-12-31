@@ -88,6 +88,18 @@ func (m *machine) put(path, content string, mode fs.FileMode) {
 	}
 }
 
+// units puts the sockets of the package on the machine.
+func (m *machine) units(user string) {
+	m.t.Helper()
+	for _, name := range []string{"faraman-chrony.socket", "faraman-chrony@.service", "faraman-wireguard.socket", "faraman-wireguard@.service"} {
+		b, err := os.ReadFile("../../packaging/" + name)
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		m.put("/usr/lib/systemd/system/"+name, strings.Replace(string(b), "\nUser=_chrony\n", "\nUser="+user+"\n", 1), 0o644)
+	}
+}
+
 func (m *machine) read(path string) string {
 	m.t.Helper()
 	b, err := os.ReadFile(m.at(path))
@@ -177,7 +189,7 @@ func TestInterfaceAndAgent(t *testing.T) {
 	if c.Listen != ":8443" || c.Timezone != "Europe/Paris" || c.Mail != nil || c.Privacy != nil || c.Support != "" || m.admins != 1 {
 		t.Errorf("unexpected configuration: %+v", c)
 	}
-	if len(c.Sources) != 2 || c.Sources[0].ID != "dhcp" || c.Sources[0].Name != "DHCP server" || c.Sources[0].URL != "https://127.0.0.1:9443" ||
+	if len(c.Sources) != 2 || c.Sources[0].ID != "dhcp" || c.Sources[0].Name != "DHCP" || c.Sources[0].URL != "https://127.0.0.1:9443" ||
 		c.Sources[1].ID != "vpn" || c.Sources[1].Name != "Gate & door" || c.Sources[1].URL != "https://vpn.example.org:9443" {
 		t.Errorf("unexpected sources: %+v", c.Sources)
 	}
@@ -223,8 +235,8 @@ func TestInterfaceAndAgent(t *testing.T) {
 	if strings.Contains(a.out.String(), "9443 of this machine") {
 		t.Error("a port that nobody uses from outside must be opened")
 	}
-	contains(t, a.read(dropIn), "[Service]\nSupplementaryGroups=_kea\n")
-	contains(t, strings.Join(a.commands, "\n"), "systemctl daemon-reload\nrunuser -u faraman -g faraman -G _kea -- /usr/bin/faraman agent -config /etc/faraman/agent.json -check\nsystemctl enable --now faraman-agent")
+	contains(t, a.read(dropIn), "\n[Service]\n", "\nSupplementaryGroups=_kea\n")
+	contains(t, strings.Join(a.commands, "\n"), "systemctl daemon-reload\nrunuser -u faraman-agent -g faraman -G _kea -- /usr/bin/faraman agent -config /etc/faraman/agent.json -check\nsystemctl enable --now faraman-agent")
 	if _, err := os.Stat(a.at("/root/dhcp.faraman")); err == nil {
 		t.Error("the file of the agent is still there")
 	}
@@ -284,7 +296,7 @@ func TestOptions(t *testing.T) {
 	const token = "faraman@pve!web=00000000-0000-4000-8000-000000000000"
 	m.passwords = []string{"not a secret", token, "mail secret"}
 	err = m.run("",
-		"1", "faraman.example.org,192.0.2.1", "0", "8444", "9000", "Mars/Olympus", "Europe/Paris",
+		"1", "faraman.example.org,192.0.2.1", "0", "+443", "8444", "9000", "Mars/Olympus", "Europe/Paris",
 		"1,3", "3", "192.0.2.30", "/nowhere", m.at("/root/pve.pem"), "web", token, "", "", "",
 		"y", "mail.example.org", "none", "tls", "not an address", "faraman@example.org", "faraman", // mail
 		"yes", "Example Company", "privacy@example.org",
@@ -354,6 +366,76 @@ func TestLowPort(t *testing.T) {
 	}
 }
 
+// Everything that is read on one machine goes to its only agent.
+func TestSameMachineTwice(t *testing.T) {
+	m := newMachine(t)
+	if err := m.run("", "1", "faraman.example.org", "", "UTC", "1", "gate.example.org", "", "y", "2", "Gate.example.org", "y", "1,5", "gate.example.org", "", "", "", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	if c := m.web(); len(c.Sources) != 1 || c.Sources[0].ID != "dhcp" {
+		t.Errorf("unexpected sources: %+v", c.Sources)
+	}
+	i, err := readInvitation(m.at("/root/faraman-authority/dhcp.faraman"), time.Now())
+	if err != nil || strings.Join(i.Modules, " ") != "kea-dhcp4 openvpn chrony" {
+		t.Errorf("unexpected agent: %+v %v", i, err)
+	}
+	contains(t, m.out.String(), "Gate.example.org was already given")
+}
+
+// Both roles on one machine: the agent never sees what only the interface needs.
+func TestInterfaceHiddenFromAgent(t *testing.T) {
+	unit, err := os.ReadFile("../../packaging/faraman-agent.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(unit), "\nUser="+agentUser+"\nGroup=faraman\n", "-/etc/faraman/users.key", "-/etc/faraman/web.key", "-/etc/faraman/faraman-interface.key",
+		"-/etc/faraman/pve-token", "-"+mailPassword)
+	users, err := os.ReadFile("../../packaging/sysusers.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(users), "\nu "+agentUser+" -")
+	m := newMachine(t)
+	m.put("/etc/faraman/pve-token", "x", 0o640)
+	m.put("/etc/faraman/pve-2-token", "x", 0o640)
+	if err := m.run(invite(t, func(i *invitation) { i.Host = "localhost" }, "linux"), "", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	if got := m.read(dropIn); !strings.HasSuffix(got, "\nInaccessiblePaths=-/etc/faraman/pve-2-token\n") || strings.Contains(got, "pve-token") {
+		t.Errorf("unexpected rights: %s", got)
+	}
+	contains(t, m.read("/etc/faraman/agent.json"), `"listen": "127.0.0.1:9443"`)
+}
+
+// The folder of the configuration, once deleted, comes back closed.
+func TestFolderDeleted(t *testing.T) {
+	m := newMachine(t)
+	if err := m.run(invite(t, func(*invitation) {}, "linux"), "", "", "", ""); err != nil {
+		t.Fatalf("%v\n%s", err, m.out)
+	}
+	if info, err := os.Stat(m.at("/etc/faraman")); err != nil || info.Mode().Perm() != 0o750 {
+		t.Errorf("%v %v", info, err)
+	}
+}
+
+// A command that fails says which ones are left: the assistant refuses to start
+// again on this machine.
+func TestCommandsLeft(t *testing.T) {
+	m := newMachine(t)
+	m.units("_chrony")
+	m.put("/usr/bin/wg", "", 0o755)
+	m.fail = func(c string) error {
+		if strings.Contains(c, "faraman-wireguard.socket") {
+			return errors.New("refused")
+		}
+		return nil
+	}
+	if err := m.run(invite(t, func(*invitation) {}, "wireguard"), ""); err == nil || err.Error() != "refused" {
+		t.Errorf("unexpected error: %v", err)
+	}
+	contains(t, m.out.String(), "then run, as root:\n  systemctl enable --now faraman-wireguard.socket\n  systemctl enable --now faraman-agent\n")
+}
+
 // Giving up, or stopping in the middle, leaves nothing behind.
 func TestNothingWritten(t *testing.T) {
 	answers := []string{"1", "faraman.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "n"}
@@ -371,14 +453,41 @@ func TestNothingWritten(t *testing.T) {
 func TestNeverReplaces(t *testing.T) {
 	yes := []string{"1", "faraman.example.org", "", "UTC", "1", "192.0.2.10", "", "", "", "", "", "y", "y"}
 	for _, path := range []string{"/etc/faraman/faraman.json", "/etc/faraman/web.key", "/etc/faraman/ca.crt", "/root/faraman-authority/dhcp.faraman"} {
-		m := newMachine(t)
-		m.put(path, "mine", 0o600)
-		if err := m.run("", yes...); err == nil || !strings.Contains(err.Error(), path) {
-			t.Errorf("%s: %v", path, err)
+		for _, content := range []string{"mine", ""} {
+			m := newMachine(t)
+			m.put(path, content, 0o600)
+			if err := m.run("", yes...); err == nil || !strings.Contains(err.Error(), path) {
+				t.Errorf("%s: %v", path, err)
+			}
+			if left := m.files(); len(left) != 1 || m.read(path) != content {
+				t.Errorf("%s: %v", path, left)
+			}
 		}
-		if left := m.files(); len(left) != 1 || m.read(path) != "mine" {
-			t.Errorf("%s: %v", path, left)
-		}
+	}
+	// What was typed must not be lost: the question comes after the check.
+	m := newMachine(t)
+	m.put("/etc/faraman/pve-token", "mine", 0o600)
+	if err := m.run("", "1", "faraman.example.org", "", "UTC", "3"); err == nil || !strings.Contains(err.Error(), "pve-token already exists") {
+		t.Errorf("unexpected error: %v", err)
+	}
+	m = newMachine(t)
+	m.put("/etc/faraman/both.key", "mine", 0o600)
+	if err := m.run(invite(t, func(*invitation) {}, "openvpn")); err == nil || !strings.Contains(err.Error(), "both.key already exists") {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+// A disk that fills up, or a folder that cannot be made, leaves nothing half
+// written: the assistant can be started again.
+func TestAllTheFilesOrNone(t *testing.T) {
+	m := newMachine(t)
+	at := func(path string) file { return file{path: filepath.Join(m.Root, path), data: []byte("x"), mode: 0o600} }
+	// Nothing is wrong when the files are compared with what is there.
+	if err := m.write([]file{at("etc/a"), at("etc/b"), at("etc/a/c")}); err == nil {
+		t.Fatal("a file is made inside another one")
+	}
+	if left := m.files(); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }
 
@@ -498,7 +607,7 @@ func TestLinux(t *testing.T) {
 	for _, source := range w.web().Sources {
 		names = append(names, source.ID+": "+source.Name)
 	}
-	if got := strings.Join(names, "; "); got != "dhcp-linux: DHCP server, Linux machine; linux: files; linux-2: Linux machine" {
+	if got := strings.Join(names, "; "); got != "dhcp-linux: DHCP, Linux; linux: files; linux-2: Linux" {
 		t.Errorf("unexpected sources: %s", got)
 	}
 
@@ -545,15 +654,24 @@ func TestChrony(t *testing.T) {
 	for _, user := range []string{"_chrony", "chrony"} {
 		m = newMachine(t)
 		m.put("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\n"+user+":x:101:103:Chrony daemon,,,:/var/lib/chrony:/usr/sbin/nologin\n", 0o644)
+		if err := m.run(invite(t, func(*invitation) {}, "chrony"), "y"); err == nil || !strings.Contains(err.Error(), "does not have faraman-chrony.socket") {
+			t.Errorf("a socket that systemd does not have: %v", err)
+		}
+		m.units("someone")
+		if err := m.run(invite(t, func(*invitation) {}, "chrony"), "y"); err == nil || !strings.Contains(err.Error(), "as the user "+user+" here") {
+			t.Errorf("a service with another user than chrony: %v", err)
+		}
+		m.units(user)
+		m.out.Reset()
 		if err := m.run(invite(t, func(*invitation) {}, "chrony"), "y", "", "", ""); err != nil {
 			t.Fatalf("%v\n%s", err, m.out)
 		}
-		service := m.read(unitFolder + "faraman-chrony@.service")
-		contains(t, service, "\nUser="+user+"\n", "chronyc -c -n -m clients activity; ")
+		service := m.read("/usr/lib/systemd/system/faraman-chrony@.service")
+		contains(t, service, "chronyc -c -n -m clients activity; ")
 		if strings.Count(service, "\nUser=") != 1 || m.read(socketDropIn) != string(faraman.AgentSocket) {
 			t.Errorf("unexpected service: %s", service)
 		}
-		contains(t, m.read(unitFolder+"faraman-chrony.socket"), "\nListenStream="+chronySocket+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
+		contains(t, m.read("/usr/lib/systemd/system/faraman-chrony.socket"), "\nListenStream="+chronySocket+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
 		contains(t, m.read("/etc/faraman/agent.json"), `"clients": true`, `"socket": "`+chronySocket+`"`)
 		contains(t, m.out.String(), chronySocket)
 		if strings.Contains(m.out.String(), "cmdport") {
@@ -564,6 +682,7 @@ func TestChrony(t *testing.T) {
 
 	m = newMachine(t)
 	m.ChronyClosed = func() bool { return true }
+	m.units("_chrony")
 	m.put("/etc/passwd", "_chrony:x:101:103::/var/lib/chrony:/usr/sbin/nologin\n", 0o644)
 	if err := m.run(invite(t, func(*invitation) {}, "chrony"), "", "", "", ""); err != nil {
 		t.Fatalf("%v\n%s", err, m.out)
@@ -579,6 +698,7 @@ func TestChrony(t *testing.T) {
 	}
 
 	m = newMachine(t)
+	m.units("_chrony")
 	m.put("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\n", 0o644)
 	if err := m.run(invite(t, func(*invitation) {}, "chrony"), "y", "", "", ""); err == nil || !strings.Contains(err.Error(), "not installed") {
 		t.Errorf("the clients of an absent chrony are accepted: %v", err)
@@ -590,6 +710,7 @@ func TestChrony(t *testing.T) {
 
 func TestWireGuard(t *testing.T) {
 	m := newMachine(t)
+	m.units("_chrony")
 	file := invite(t, func(*invitation) {}, "chrony", "wireguard")
 	m.put("/etc/passwd", "_chrony:x:101:103::/var/lib/chrony:/usr/sbin/nologin\n", 0o644)
 	if err := m.run(file, "y", "", "", ""); err == nil || !strings.Contains(err.Error(), "wireguard-tools") || len(m.commands) != 0 {
@@ -603,8 +724,8 @@ func TestWireGuard(t *testing.T) {
 	if err != nil || len(got.Runners) != 2 || got.Runners[1].Type != "wireguard" || got.Runners[1].ID != "wireguard" {
 		t.Errorf("unexpected agent: %+v %v", got, err)
 	}
-	contains(t, m.read(unitFolder+"faraman-wireguard.socket"), "\nListenStream="+wgPeers+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
-	if m.read(unitFolder+"faraman-wireguard@.service") != string(faraman.WireGuardService) || m.read(socketDropIn) != string(faraman.AgentSocket) {
+	contains(t, m.read("/usr/lib/systemd/system/faraman-wireguard.socket"), "\nListenStream="+wgPeers+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
+	if m.read(socketDropIn) != string(faraman.AgentSocket) {
 		t.Error("the files of WireGuard are not those of the package")
 	}
 	contains(t, m.out.String(), wgPeers)
@@ -714,7 +835,7 @@ func TestContainer(t *testing.T) {
 		t.Error("the authority of Proxmox VE was not copied")
 	}
 	contains(t, m.out.String(), "https://faraman.example.org and sign in", `replace "8443:8443" with "443:8443"`, "docker compose up -d",
-		"  config/faraman.json\n", "scp authority/dhcp.faraman root@192.0.2.10:/root/", "import config/ca.crt")
+		"  config/faraman.json\n", "scp authority/dhcp.faraman root@192.0.2.10:/root/", "only import config/ca.crt", "copy of config and data")
 	if _, end, _ := strings.Cut(m.out.String(), "== Summary"); strings.Contains(m.out.String(), "systemctl") || strings.Contains(end, m.Root) {
 		t.Errorf("this only makes sense outside a container:\n%s", m.out)
 	}

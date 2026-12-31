@@ -39,7 +39,7 @@ func TestLostPassword(t *testing.T) {
 	if resp.Request.URL.String() != s.url+"/forgot?sent" || !strings.HasPrefix(known, strings.SplitAfter(unknown, "<h2>")[0]) {
 		t.Error("the answer tells which accounts exist")
 	}
-	if m[0] != "guest@example.org" || m[1] != "Faraman : choisissez un nouveau mot de passe" {
+	if m[0] != "guest@example.org" || plain.Replace(m[1]) != "Faraman : choisissez un nouveau mot de passe" {
 		t.Errorf("to %s: %s", m[0], m[1])
 	}
 	s.has(m[2], "Bonjour guest", "127.0.0.1", "Ce n’était pas vous")
@@ -81,15 +81,17 @@ func TestLostSecondFactor(t *testing.T) {
 func TestChangesAreAnnounced(t *testing.T) {
 	s := admin(t)
 	s.send("POST", "/admin/users/guest/reset", url.Values{"what": {"code"}})
-	if m := s.mailbox(1)[0]; m[0] != "guest@example.org" || !strings.Contains(m[1], "réinitialisé") || mailedLink.MatchString(m[2]) || strings.Contains(m[2], "depuis") {
+	// The language of the person is not known: only that of the administrator is.
+	if m := s.mailbox(1)[0]; m[0] != "guest@example.org" || !strings.Contains(m[1], "réinitialisé") || !strings.Contains(m[1], "reset your access") ||
+		!strings.Contains(m[2], "Bonjour guest") || !strings.Contains(m[2], "Hello guest") || mailedLink.MatchString(m[2]) || strings.Contains(m[2], "depuis") {
 		t.Errorf("reset: %v", m)
 	}
-	s.send("POST", "/admin/users/guest/edit", url.Values{"role": {"user"}, "email": {"new@example.org"}})
+	s.send("POST", "/admin/users/guest/edit", url.Values{"seen": {field(s.get("/admin/users/guest/edit"), "seen")}, "role": {"user"}, "email": {"new@example.org"}})
 	if m := s.mailbox(2)[0]; m[0] != "guest@example.org" || strings.Contains(m[2], "new@example.org") || !strings.Contains(m[1], "un administrateur") || strings.Contains(m[2], "depuis") {
 		t.Errorf("address: %v", m)
 	}
 	s.send("POST", "/account/email", url.Values{"email": {""}})
-	if m := s.mailbox(3)[0]; m[0] != "demo@example.org" {
+	if m := s.mailbox(3)[0]; m[0] != "demo@example.org" || strings.Contains(m[2], "Hello") {
 		t.Errorf("own address: %v", m)
 	}
 	s.has(s.get("/account"), "seul un administrateur pourra vous aider")

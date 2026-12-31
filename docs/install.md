@@ -1,6 +1,6 @@
 # Installation
 
-> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. The interface, the Kea and OpenVPN agents and the Proxmox VE module have also been tried on [one real installation](testing.md#real-installation), on Debian 13, configured with the assistant. The state of Linux machines, chrony and WireGuard have not.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. Earlier versions were also tried on [one real installation](testing.md#real-installation), on Debian 13, within the limits written there.
 
 You need one machine for the interface, and an agent on each machine where Kea, OpenVPN, WireGuard or chrony runs, or whose own state you want to see. In short:
 
@@ -9,7 +9,7 @@ You need one machine for the interface, and an agent on each machine where Kea, 
 
 The interface can also run [in a container](container.md), for those who already use Docker or Podman.
 
-Everything after that is for those who prefer to do it by hand, or who change something later. Commands below are run as root unless stated otherwise.
+Everything after that is for those who prefer to do it by hand, or who change something later. If something does not work, see [Troubleshooting](#troubleshooting). Commands below are run as root unless stated otherwise.
 
 ## 1. Install the program
 
@@ -17,11 +17,12 @@ It is the same on every machine, for Linux on a 64-bit Intel or AMD processor. D
 
 ### With apt
 
-For Debian and Ubuntu. As long as the repository is private, `apt` cannot read it: use [a downloaded package](#with-a-downloaded-package).
+For Debian and Ubuntu.
 
 ```sh
 apt install ca-certificates curl          # what the next command needs
 curl -fsSLo /etc/apt/sources.list.d/faraman.sources https://github.com/MrThomish/Faraman/releases/latest/download/faraman.sources
+chmod 644 /etc/apt/sources.list.d/faraman.sources    # apt reads it as another user, whatever the umask of root
 apt update                                # reads the last version, and checks its signature
 apt install faraman
 faraman version                           # must answer: faraman, then the number of the last version
@@ -37,7 +38,7 @@ The machine must be able to open `github.com` and `release-assets.githubusercont
 
 ### With a downloaded package
 
-For AlmaLinux and Fedora, and for a Debian or Ubuntu machine that cannot reach GitHub. Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. As long as the repository is private, you must be signed in to GitHub with an account that can read it. Download `SHA256SUMS` and the package of your system, and copy both to `/tmp` on each machine. The number of the version may differ from the one written here.
+For AlmaLinux and Fedora, and for a Debian or Ubuntu machine that cannot reach GitHub. Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. Download `SHA256SUMS` and the package of your system, and copy both to `/tmp` on each machine. The number of the version may differ from the one written here.
 
 On Debian and Ubuntu:
 
@@ -47,6 +48,8 @@ sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman_0.5.0_a
 apt install ./faraman_0.5.0_amd64.deb             # the ./ matters: it says that this is a file
 faraman version                                   # must answer: faraman 0.5.0
 ```
+
+`apt` may add the notice "Download is performed unsandboxed as root". The package is installed all the same: the user `_apt`, which `apt` uses to read files, could not open this one, so root read it instead. This happens when the file, or its folder, is closed to other users, as on a machine where root creates files with the umask 027.
 
 On AlmaLinux and Fedora:
 
@@ -75,10 +78,11 @@ The package creates:
 | What | Where |
 | --- | --- |
 | The program | `/usr/bin/faraman` |
-| The user that runs it, without a password | `faraman` |
+| The users that run it, without a password | `faraman` for the interface, `faraman-agent` for an agent |
 | The folder of the configuration, still empty | `/etc/faraman` |
 | The folder of the accounts, used by the interface only | `/var/lib/faraman` |
 | Two services, disabled: the interface and the agent | `faraman` and `faraman-agent` |
+| Two sockets, disabled, for agents that read [chrony](#chrony) or [WireGuard](#wireguard) | `faraman-chrony.socket` and `faraman-wireguard.socket` |
 | How long the log of sign-ins is kept: 180 days | `/etc/systemd/journald@faraman.conf` |
 | Examples of configuration | `/usr/share/faraman` |
 
@@ -95,13 +99,15 @@ faraman version                                                    # must answer
 Then create what the package would have created, from the folder of the source code:
 
 ```sh
-useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin faraman
+useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin faraman          # runs the interface
+useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin faraman-agent    # runs an agent
 install -d -m 750 -o root -g faraman /etc/faraman
 install -d -m 700 -o faraman -g faraman /var/lib/faraman
-install -m 644 packaging/faraman.service packaging/faraman-agent.service /etc/systemd/system/
+install -m 644 packaging/faraman*.service packaging/faraman*.socket /etc/systemd/system/
 install -m 644 packaging/journald@faraman.conf /etc/systemd/
 install -d /usr/share/faraman
-install -m 644 packaging/*.json packaging/agent-*.conf packaging/faraman-chrony* packaging/faraman-wireguard* /usr/share/faraman/
+install -m 644 packaging/*.json packaging/agent-*.conf /usr/share/faraman/
+id -u _chrony > /dev/null 2>&1 || sed -i 's/^User=_chrony/User=chrony/' /etc/systemd/system/faraman-chrony@.service    # its user has this name outside Debian
 systemctl daemon-reload
 ```
 
@@ -170,16 +176,19 @@ Then open TCP port 9443 of this machine to the interface only.
 
 ### To finish
 
-- **Put the authority away.** Move the folder `/root/faraman-authority` to a safe place, away from the machine of the interface. Its file `ca.key` can create access to all agents. You need it to add an agent, or to renew the certificates after 825 days.
+- **Put the authority away.** Move the folder `/root/faraman-authority` to a safe place, away from the machine of the interface. Its file `ca.key` can create access to all agents. You need it to add an agent, and to [renew the certificates](#renew-the-certificates) before their end, after 825 days.
+- **Keep a copy** of `/etc/faraman` and of `/var/lib/faraman`, on the machine of the interface, **in two different places**. The second one holds the accounts, which cannot be read without the key that is in the first one.
 - **Create your own account.** See [Accounts, in the browser](#accounts-in-the-browser).
 - **Tell your browser about the certificate**, or it warns you at each visit. Either:
   - use a certificate from an authority that it already trusts: replace `/etc/faraman/web.crt` and `/etc/faraman/web.key`;
   - or accept the warning, after comparing the SHA-256 fingerprint that the browser shows with that of `openssl x509 -in /etc/faraman/web.crt -noout -fingerprint -sha256`;
   - or import `/etc/faraman/ca.crt`. **This authority is not limited to Faraman**: whoever gets its `ca.key` can then imitate any site for this browser. Only import it once `ca.key` is in a safe place.
 
+**Memory.** `systemctl status faraman-agent` can show 70 MB or more for a program that uses 10 to 20: systemd also counts the files that Linux keeps in memory for this service, to read them again faster. Linux gives this memory back when something needs it, and [before it stops anything](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) for reaching the limit of the service. The usual limits were enough for [60,000 DHCP leases](testing.md#before-050), about the most that the interface [accepts from an agent](contract.md#limits).
+
 ### To add a machine later
 
-The assistant does not change an existing configuration. To read one more thing on a machine that already has an agent, see [Linux machines](#linux-machines), [chrony](#chrony) and [WireGuard](#wireguard). For a new machine, with the folder of the authority at hand, create the certificate of the new agent as in section 3, configure its machine as in sections 4 and 5, and add it to `sources` in `/etc/faraman/faraman.json`. If the interface had no agent until then, it also needs its own certificate and the section `agent_tls` of the example. Then check and restart, as in section 7.
+The assistant does not change an existing configuration. To read one more thing on a machine that already has an agent, see [Linux machines](#linux-machines), [chrony](#chrony) and [WireGuard](#wireguard). For a new machine, with the folder of the authority at hand, create the certificate of the new agent as in section 3, configure its machine as in sections 4 and 5, and add it to `sources` in `/etc/faraman/faraman.json`. If the interface had no agent until then, it also needs its own certificate and the section `agent_tls` of the example. Then check and restart, as in section 7. A new source is seen by the administrators, and by the groups that see everything: give it to the others in **Administration**, **Groups**.
 
 ## 3. By hand: the certificates
 
@@ -205,25 +214,33 @@ faraman pki agent     -dir pki -name vpn  -hosts 192.0.2.20
 
 ## 4. By hand: on every machine
 
-After copying the files, let Faraman read them, and nobody else:
+After copying the files, and again after each file that you add there, let Faraman read them, and nobody else:
 
 ```sh
 chown root:faraman /etc/faraman/*
 chmod 640 /etc/faraman/*
 ```
 
+An agent on the machine of the interface has another user, and its service hides the files that only the interface needs, under the names used in this guide: `users.key`, `web.key`, `faraman-interface.key`, `pve-token` and `mail-password`. If you give one of them another name, hide it as well: run `systemctl edit faraman-agent`, and write `InaccessiblePaths=-/etc/faraman/NAME` under a line `[Service]`.
+
 ## 5. By hand: the agents
 
-Copy one of the examples, then replace its addresses with yours. An agent can read several things: put them in the same list `modules`.
+Copy the example that fits, then replace its addresses with yours:
+
+| The agent reads | Example, in `/usr/share/faraman` |
+| --- | --- |
+| Kea | `agent-dhcp.json` |
+| OpenVPN | `agent-vpn.json` |
+| The state of a Linux machine | `agent-linux.json` |
+| chrony | `agent-chrony.json` |
+| WireGuard | `agent-wireguard.json` |
 
 ```sh
-cp /usr/share/faraman/agent-dhcp.json /etc/faraman/agent.json     # beside Kea
-cp /usr/share/faraman/agent-vpn.json /etc/faraman/agent.json      # beside OpenVPN
-cp /usr/share/faraman/agent-linux.json /etc/faraman/agent.json    # for the state of a Linux machine
-cp /usr/share/faraman/agent-chrony.json /etc/faraman/agent.json   # beside chrony
-cp /usr/share/faraman/agent-wireguard.json /etc/faraman/agent.json    # beside WireGuard
+install -m 640 -o root -g faraman /usr/share/faraman/agent-dhcp.json /etc/faraman/agent.json    # here, beside Kea
 nano /etc/faraman/agent.json
 ```
+
+A machine has a single agent. If it reads several things, copy one example, and put the modules of the others in the same list `modules`.
 
 The agent must be allowed to read the files of the service, and nothing else. For the state of a [Linux machine](#linux-machines), for [chrony](#chrony) and for [WireGuard](#wireguard), see below.
 
@@ -248,8 +265,8 @@ Apply it with `systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf
 Check, as the user of the agent, then start. For Kea, replace `_kea` if its group has another name:
 
 ```sh
-runuser -u faraman -g faraman -G _kea -- faraman agent -config /etc/faraman/agent.json -check   # Kea
-runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check           # OpenVPN, Linux machines, chrony, WireGuard
+runuser -u faraman-agent -g faraman -G _kea -- faraman agent -config /etc/faraman/agent.json -check   # Kea
+runuser -u faraman-agent -g faraman -- faraman agent -config /etc/faraman/agent.json -check           # OpenVPN, Linux machines, chrony, WireGuard
 systemctl daemon-reload
 systemctl enable --now faraman-agent
 ```
@@ -258,7 +275,7 @@ Open TCP port 9443 of the agent to the interface only.
 
 ### Linux machines
 
-An agent can also show the state of the machine on which it runs: updates that wait, restart needed, services that failed, space on the disks, certificates about to expire. It installs nothing, downloads nothing and restarts nothing: this remains yours to do. It has been tried on Debian 13, Ubuntu 24.04 and 26.04, AlmaLinux 10 and Fedora 45.
+An agent can also show the state of the machine on which it runs: updates that wait, restart needed, services that failed, space on the disks, certificates about to expire. It installs nothing, downloads nothing and restarts nothing: this remains yours to do. It has been tried on all the [supported systems](../README.md#supported-systems).
 
 **On a machine that already has an agent**, for example beside Kea. The first command gives the service of the agent three more rights, which the file itself explains. The second one opens the configuration: add this line to the list `modules`, after a comma.
 
@@ -274,12 +291,12 @@ nano /etc/faraman/agent.json
 Then check, and restart the agent. Nothing changes on the machine of the interface.
 
 ```sh
-runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "linux: ok"
+runuser -u faraman-agent -g faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "linux: ok"
 systemctl daemon-reload
 systemctl restart faraman-agent
 ```
 
-With Kea, this check says that its files cannot be read, unless you add `-g faraman -G _kea` after `-u faraman`, as above. Whoever sees this source in Faraman then also sees the state of its machine, since rights are given by source.
+Beside Kea, this check says that its files cannot be read, unless you add `-G _kea` after `-g faraman`, as above. Whoever sees this source in Faraman then also sees the state of its machine, since rights are given by source.
 
 **On a new machine**, run the first command as well, with the example `agent-linux.json`. The assistant does it by itself.
 
@@ -295,6 +312,7 @@ Prefer an address when the agent cannot open the file, as with the folder of cer
 
 ```sh
 echo 'APT::Periodic::Update-Package-Lists "1";' > /etc/apt/apt.conf.d/10periodic
+chmod 644 /etc/apt/apt.conf.d/10periodic      # apt reads it as another user, whatever the umask of root
 ```
 
 The agent must be able to read the settings of `apt` or `dnf`, as any user can by default. Otherwise they leave out the repositories that they cannot read, so Faraman says "Not known" and names the file, rather than giving a wrong number. Files created by root with the umask 027 are in this case. Open the file, unless it holds a password:
@@ -307,11 +325,13 @@ With `apt`, the password of a repository or of a proxy belongs in a file of [`/e
 
 **A hardened machine.** Where only root can enter `/boot`, as the [guide of ANSSI](https://messervices.cyber.gouv.fr/documents-guides/linux_configuration-en-v2.pdf) advises (R29), Debian, Ubuntu and Proxmox VE still tell whether a newer kernel waits for a restart, because the agent finds the kernels in the lists of the packages. On AlmaLinux and Fedora, it is then "Not known". The space of `/boot/efi` is not known either. Neither is a reason to open `/boot`.
 
+**What is held back.** Updates that `apt-mark hold` or `excludepkgs=` keep away are counted apart, and never shown as "None". One case escapes it: on AlmaLinux, the versions locked with `dnf versionlock` are counted as updates that wait, because dnf 4 does not name them in its answers.
+
 **What it does not see:** a service that still uses the old version of a library after an update, a repository whose list was never downloaded, the updates of Flatpak, Snap or containers, the disks of the network, and the health of the disks themselves.
 
 ### chrony
 
-An agent beside the time server chrony shows whether the clock of its machine is right, by how much it can be wrong, and the sources that chrony follows. If you want it, it also shows the machines that ask chrony for the time. It has been tried with chrony 4.5, 4.6.1, 4.8 and 4.9, on Ubuntu 24.04, Debian 13, AlmaLinux 10 and Fedora 45.
+An agent beside the time server chrony shows whether the clock of its machine is right, by how much it can be wrong, and the sources that chrony follows. If you want it, it also shows the machines that ask chrony for the time. It has been tried with chrony 4.3, 4.5, 4.6.1, 4.8 and 4.9, which come with Debian 12, Ubuntu 24.04, Debian 13, AlmaLinux 9 and 10, and Fedora 45.
 
 **On a machine that already has an agent,** add this line to the list `modules` of `/etc/faraman/agent.json`, after a comma. The clock and the sources need no right, unless [the local port of chrony is closed](#when-the-local-port-is-closed-or-to-see-who-asks-for-the-time).
 
@@ -322,7 +342,7 @@ An agent beside the time server chrony shows whether the clock of its machine is
 Then check, and restart the agent. Nothing changes on the machine of the interface.
 
 ```sh
-runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "time: ok"
+runuser -u faraman-agent -g faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "time: ok"
 systemctl restart faraman-agent
 ```
 
@@ -333,10 +353,7 @@ The agent asks chrony through a port that only this machine can reach, UDP 323. 
 chrony also has a socket of its own, but who can open that one can change the clock, so the agent does not get it. Instead, systemd opens another socket to the group `faraman`: whoever connects gets the state of the clock, the sources and the clients, and nothing else can be asked. chrony is neither changed nor restarted, and `cmdport 0` can stay. The assistant does all this by itself.
 
 ```sh
-cd /usr/share/faraman
-install -m 644 faraman-chrony.socket faraman-chrony@.service /etc/systemd/system/
-id -u _chrony > /dev/null 2>&1 || sed -i 's/^User=_chrony/User=chrony/' /etc/systemd/system/faraman-chrony@.service    # another name on AlmaLinux and Fedora
-install -D -m 644 agent-socket.conf /etc/systemd/system/faraman-agent.service.d/socket.conf    # lets the agent open a socket
+install -D -m 644 /usr/share/faraman/agent-socket.conf /etc/systemd/system/faraman-agent.service.d/socket.conf    # lets the agent open a socket
 systemctl daemon-reload
 systemctl enable --now faraman-chrony.socket
 ```
@@ -355,13 +372,7 @@ Then give the socket to the module, check and restart as above:
 
 chrony keeps this list in memory: it starts again from nothing when chrony restarts, and holds [up to 4,096 addresses](https://chrony-project.org/doc/4.8/chrony.conf.html) by default. With the setting `noclientlog`, there is none.
 
-To go back to the local port, take both settings away, restart the agent, then:
-
-```sh
-systemctl disable --now faraman-chrony.socket
-rm /etc/systemd/system/faraman-chrony.socket /etc/systemd/system/faraman-chrony@.service
-systemctl daemon-reload
-```
+To go back to the local port, take both settings away, restart the agent, then run `systemctl disable --now faraman-chrony.socket`.
 
 ### WireGuard
 
@@ -370,10 +381,8 @@ An agent on the machine of a WireGuard server shows its peers: who has a session
 Linux gives these figures only to programs that can also change the network, and with them the private key. So the agent does not ask by itself. systemd opens a socket to the group `faraman`: whoever connects gets the answers to a few fixed questions, none of them about a private or preshared key. WireGuard is neither changed nor restarted.
 
 ```sh
-apt install wireguard-tools                                                                    # AlmaLinux, Fedora: dnf install wireguard-tools
-cd /usr/share/faraman
-install -m 644 faraman-wireguard.socket faraman-wireguard@.service /etc/systemd/system/
-install -D -m 644 agent-socket.conf /etc/systemd/system/faraman-agent.service.d/socket.conf    # lets the agent open a socket
+apt install wireguard-tools                                                                                       # AlmaLinux, Fedora: dnf install wireguard-tools
+install -D -m 644 /usr/share/faraman/agent-socket.conf /etc/systemd/system/faraman-agent.service.d/socket.conf    # lets the agent open a socket
 systemctl daemon-reload
 systemctl enable --now faraman-wireguard.socket
 ```
@@ -387,7 +396,7 @@ systemctl enable --now faraman-wireguard.socket
 Then check, and restart the agent. Nothing changes on the machine of the interface.
 
 ```sh
-runuser -u faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "wireguard: ok"
+runuser -u faraman-agent -g faraman -- faraman agent -config /etc/faraman/agent.json -check     # must say "wireguard: ok"
 systemctl restart faraman-agent
 ```
 
@@ -397,19 +406,15 @@ systemctl restart faraman-agent
 "settings": { "names": { "public key of the laptop": "laptop-alice", "public key of the phone": "phone-bob" } }
 ```
 
+**Keys in a CSV file.** A public key can start with `+`, about one in 64 does. In a table saved as CSV, it then has an apostrophe in front, `'+`: take it away before you use the key. Faraman adds it to any text that starts with a sign such as `=`, `+`, `-` or `@`, because a spreadsheet [could run it as a formula](https://owasp.org/www-community/attacks/CSV_Injection), and the devices choose some of these texts themselves.
+
 **How recent it is.** The agent keeps each answer of this socket for 2 minutes, and that of the socket of chrony for 5 minutes. Faraman shows its age. An answer that shows a problem, such as a WireGuard that is stopped or a chrony that has just started, is asked again after 30 seconds, then less and less often.
 
 **On a machine that has `auditd`,** systemd starts a service for each answer, and the log of `auditd` receives lines each time: about 5,600 a day for WireGuard (0.6 MB) and 1,130 for chrony (0.2 MB). They say that a service started and stopped, and that systemd loaded then removed the filters that keep it away from the network and the devices (`type=BPF`). This was measured on Debian 13.
 
 **What it does not see:** a WireGuard that runs in a container, such as wg-easy, or outside the kernel, such as `wireguard-go`.
 
-To stop, take the module away from `/etc/faraman/agent.json`, restart the agent, then:
-
-```sh
-systemctl disable --now faraman-wireguard.socket
-rm /etc/systemd/system/faraman-wireguard.socket /etc/systemd/system/faraman-wireguard@.service
-systemctl daemon-reload
-```
+To stop, take the module away from `/etc/faraman/agent.json`, restart the agent, then run `systemctl disable --now faraman-wireguard.socket`.
 
 ## 6. Proxmox VE
 
@@ -423,7 +428,7 @@ pveum acl modify / --tokens 'faraman@pve!web' --roles PVEAuditor
 pveum user token permissions faraman@pve web
 ```
 
-The user has no password, so nobody can sign in with it. The token has its own rights, which can never exceed those of the user: both need the role. The third command shows the secret **once**. The last one must list only rights that end with `.Audit`: Faraman refuses a token that has any other.
+The user has no password, so nobody can sign in with it. The token has its own rights, which can never exceed those of the user: both need the role. The third command shows the secret **once**. The last one must list only rights that end with `.Audit`: Faraman refuses a token that has any other. Do not give `NoAccess` to this token or this user on a single guest, host or storage: Proxmox VE then leaves it out without a word, and Faraman cannot tell you.
 
 The assistant asks for the token ID, `faraman@pve!web` here, then for this secret, and for a copy of the certificate below. By hand, on the machine of the interface, write the token in `/etc/faraman/pve-token`, on one line, without leaving it in the history of the shell:
 
@@ -432,7 +437,7 @@ install -m 640 -o root -g faraman /dev/null /etc/faraman/pve-token
 nano /etc/faraman/pve-token     # faraman@pve!web=THE-SECRET
 ```
 
-Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/faraman/pve-root-ca.pem`. For the assistant, put this copy anywhere on the machine of the interface, for example with `scp root@192.0.2.30:/etc/pve/pve-root-ca.pem /root/`, and give its place when it asks. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
+Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/faraman/pve-root-ca.pem`, then run `chown root:faraman /etc/faraman/pve-root-ca.pem && chmod 640 /etc/faraman/pve-root-ca.pem`. For the assistant, put this copy anywhere on the machine of the interface, for example with `scp root@192.0.2.30:/etc/pve/pve-root-ca.pem /root/`, and give its place when it asks. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
 
 Open TCP port 8006 of Proxmox VE to the interface.
 
@@ -467,7 +472,7 @@ systemctl enable --now faraman
 
 To read the log of the interface, for example since yesterday: `journalctl --namespace=faraman --since yesterday`. Without `--namespace=faraman`, only starts and stops appear.
 
-The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
+The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins and connections are counted by address, and all readers would share that of the proxy.
 
 ### The port
 
@@ -482,6 +487,13 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ```
 
 Then `systemctl restart faraman`, and open the new port in your firewall instead of the old one. If you let people replace a [lost access by e-mail](#lost-access-by-e-mail-optional), change the port in the setting `url` of the section `mail` too.
+
+### A browser that refuses
+
+Faraman asks browsers to open it [over HTTPS only](https://www.rfc-editor.org/rfc/rfc6797), for a year. They remember it once they have opened it with a certificate that they trust. Two things follow, for the name of the machine and all its ports:
+
+- **Another certificate, that the browser does not trust, is refused** [without a button to go on](https://www.rfc-editor.org/rfc/rfc6797#section-12.1). This happens for example when you replace the certificate of a known authority with the one of the assistant. Import `/etc/faraman/ca.crt`, see [To finish](#to-finish), or open Faraman with the IP address of its machine: this rule [does not apply to addresses](https://www.rfc-editor.org/rfc/rfc6797#section-8.1.1), and the browser lets you go on after its warning.
+- **Another service of the same name, without HTTPS, is no longer opened** by these browsers, for example `http://server.example.org:3000`. If the machine has such services, give Faraman a name of its own, such as `faraman.example.org`.
 
 ### Accounts, in the browser
 
@@ -498,7 +510,7 @@ An account that belongs to no group sees nothing. A source added to the configur
 
 ### Lost access, by e-mail (optional)
 
-With a mail server, people who gave an e-mail address can replace a forgotten password or a lost second factor by themselves. The link also asks for the factor they still have. They also receive a message each time their access changes. Without a mail server, the page "Lost access" tells them to ask an administrator, who resets the account in **Administration**.
+With a mail server, people who gave an e-mail address can replace a forgotten password or a lost second factor by themselves. The link also asks for the factor they still have. They also receive a message when their password, their second factor or their e-mail address changes. Without a mail server, the page "Lost access" tells them to ask an administrator, who resets the account in **Administration**.
 
 Use a mailbox made for this, not a personal one. Write its password in a file that only the interface reads:
 
@@ -565,7 +577,7 @@ aide --config=/etc/aide/aide.conf --config-check     # says nothing when the rul
 
 AIDE no longer looks at the content of the log of the interface, but still reports a change of its owner or its mode, and any unknown file in its folder.
 
-The next report lists the files that are no longer watched as removed, once. Read the whole report, because the next command accepts everything in it, not only what is about Faraman. It makes the state of the last daily check the new reference:
+The next report lists the files that are no longer watched as removed, once. Read the whole report, because the next command accepts everything in it, not only what is about Faraman. It makes the state of the last daily check the new reference. Do not run it during this check, which is writing the first of these two files:
 
 ```sh
 cp -p /var/lib/aide/aide.db.new /var/lib/aide/aide.db
@@ -574,6 +586,72 @@ cp -p /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 Two things still appear, on purpose: `/var/lib/faraman/users.json` when an account changes, and the program and its services when you update Faraman.
 
 These rules use names that Debian 13 defines. On another system, exclude the same files in the way of its own configuration.
+
+## Settings and options
+
+The examples in `/usr/share/faraman` explain most of the settings. These can be left out, and then have the value given here:
+
+| File | Setting | Value when left out | What it does |
+| --- | --- | --- | --- |
+| `faraman.json` | `listen` | `:8443` | [Port](#the-port) of the interface, with an address in front to listen on this one only |
+| | `timezone` | `UTC` | Time zone of the pages, such as `Europe/Paris` |
+| | `refresh` | `30s` | Time between two readings of the agents, 5 seconds at least |
+| | `users_key` | none | File of the key that encrypts the second factors and the e-mail addresses. Without it, the interface shows the accounts but cannot change them |
+| | `support`, `mail`, `privacy` | none | See [Lost access, by e-mail](#lost-access-by-e-mail-optional) and [Personal data](privacy.md#before-opening-faraman-to-others) |
+| `agent.json` | `listen` | `:9443` | Port of the agent, with an address in front to listen on this one only |
+| | `client_name` | `faraman-interface` | Name that the certificate of the interface must hold. To change only if you make the certificates with your own authority |
+| | `stale_after`, for OpenVPN | `3m` | Age after which its status file is shown as old. To raise if `status` gives a longer time in the configuration of the server |
+
+Commands have options that the rest of this guide does not use:
+
+| Command | Option | What it does |
+| --- | --- | --- |
+| `faraman setup` | `-authority FOLDER` | Another place than `/root/faraman-authority` for the private authority |
+| `faraman user` | `-file FILE -key FILE` | Names the accounts and their key directly, when `faraman.json` cannot be read |
+| `faraman user init`, `add` | `-qr=false` | Shows the key of the second factor in letters only |
+| `faraman demo` | `-port 8081 -leases 500` | Another port, and more or fewer made-up leases, from 20 to 800 |
+
+## Renew the certificates
+
+Those made by Faraman last 825 days. **Nothing works between two machines once one of them has ended**, and only the module for [Linux machines](#linux-machines) warns you before, on the machines where an agent has it. When the certificate of the interface for the agents ends, all of them refuse it at once. This shows the end of those of a machine:
+
+```sh
+for c in /etc/faraman/*.crt; do echo "$c: $(openssl x509 -in "$c" -noout -enddate)"; done
+```
+
+Bring back the folder of the authority, which holds `ca.key`: `faraman-authority` if you used the assistant, `pki` in section 3. Faraman never replaces a file, so first move the former certificate and its key if they are there. Then run the command that fits, with the same name as the file in `/etc/faraman` and the same address as before. For the agent `dhcp`:
+
+```sh
+cd faraman-authority
+mkdir -p former && mv dhcp.crt dhcp.key former/                      # says "No such file" after the assistant, which is normal
+faraman pki agent -dir . -name dhcp -hosts 192.0.2.10                # for the others, see section 3: "pki interface" and "pki web"
+scp dhcp.crt dhcp.key root@192.0.2.10:/etc/faraman/
+```
+
+On the machine that received them:
+
+```sh
+chown root:faraman /etc/faraman/* && chmod 640 /etc/faraman/*
+systemctl restart faraman-agent                                      # on the machine of the interface: faraman
+```
+
+The authority itself lasts 10 years, and does not change: the certificates can be renewed one after the other. Put its folder away again afterwards.
+
+## Troubleshooting
+
+Faraman says in words what it cannot read, and why. Then look at the machine it speaks of, as root:
+
+| What you see | What to look at |
+| --- | --- |
+| A source "Cannot be read" | On the machine of the agent, `systemctl status faraman-agent --no-pager` and `journalctl -u faraman-agent --since today`. If the agent runs, look at the firewall between the two machines, and at the [end of the certificates](#renew-the-certificates) |
+| An agent reads one thing but not another | The check of [section 5](#5-by-hand-the-agents), `faraman agent … -check`, with the user and the group given there: it names the file or the program at fault |
+| OpenVPN: the file cannot be read | `ls -l /run/openvpn-server/` must say `root faraman` and `-rw-r-----`. Otherwise `systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf` |
+| chrony or WireGuard does not answer | `systemctl is-active faraman-chrony.socket` must say `active`, and `journalctl -u 'faraman-chrony@*' -n 20 --no-pager` holds what the program answered. For WireGuard, write `wireguard` instead of `chrony` |
+| The interface does not start, or a message was not sent | `journalctl --namespace=+faraman -u faraman --since today`, and the check of [Start](#start) |
+| The code of the second factor is always wrong | The clock of the machine of the interface, or that of the phone: `timedatectl` must say "System clock synchronized: yes" |
+| "Accounts can only be read here", without the key | Add `"users_key": "/etc/faraman/users.key"` to `/etc/faraman/faraman.json`, then run the command `faraman user init` of [section 7](#the-first-administrator) again: it creates the key and gives the first administrator a new password. Then `systemctl restart faraman` |
+| "Accounts can only be read here", because of the file | `chown -R faraman:faraman /var/lib/faraman && chmod 700 /var/lib/faraman`, then `systemctl restart faraman`. The service must have the line `StateDirectory=faraman` |
+| The browser refuses the page | [A browser that refuses](#a-browser-that-refuses) |
 
 ## Update and go back
 
@@ -647,10 +725,12 @@ First install the package as in section 1. It says that the program installed by
 ```sh
 install -d -m 700 /root/faraman-manual                                                     # to go back
 mv /usr/local/bin/faraman* /etc/systemd/system/faraman{,-agent}.service /root/faraman-manual/  # puts the manual files aside
+mv /etc/systemd/system/faraman-{chrony,wireguard}* /root/faraman-manual/                   # from version 0.5.0 only
 hash -r                                                                                    # makes this terminal forget where the old program was
 systemctl daemon-reload
 systemctl reenable faraman-agent                                                           # on the machine of the interface: faraman
 systemctl restart faraman-agent                                                            # on the machine of the interface: faraman
+systemctl reenable --now faraman-chrony.socket                                             # only if the agent uses it, and the same for faraman-wireguard.socket
 faraman version                                                                            # the version of the package
 systemctl status faraman-agent --no-pager                                                  # must say "active (running)"
 ```
@@ -661,7 +741,7 @@ To go back, remove the package, then put the manual files in place again. The fo
 
 ```sh
 apt remove faraman                                                                         # AlmaLinux, Fedora: dnf remove faraman
-mv /root/faraman-manual/faraman*.service /etc/systemd/system/
+mv /root/faraman-manual/faraman*.{service,socket} /etc/systemd/system/
 mv /root/faraman-manual/faraman* /usr/local/bin/
 hash -r
 systemctl daemon-reload
@@ -669,49 +749,6 @@ systemctl enable --now faraman-agent                                            
 ```
 
 Once you are sure to stay: `rm -r /root/faraman-manual`
-
-### From Planier, the former name
-
-Up to version 0.3.0, Faraman was called Planier. The package, the services, the folders and the certificates have changed names with it, and an interface does not understand an agent of the other name. So remove Planier from every machine, then install Faraman from the start of this guide. **The accounts, the second factors and the log of sign-ins are lost.** Kea, OpenVPN and Proxmox VE are not touched.
-
-On each machine, first keep a copy of what Planier wrote. It lets you read your settings again, and go back. It holds keys and accounts: only root can read it.
-
-```sh
-cd /
-(umask 077 && tar -czf /root/planier.tar.gz etc/planier var/lib/planier $(ls -d etc/tmpfiles.d/*planier* etc/systemd/system/planier*.d etc/aide/aide.conf.d/*planier* 2> /dev/null))
-tar -tzf /root/planier.tar.gz                          # lists what it holds
-tar -C / -dzf /root/planier.tar.gz                     # compares it with the files in place: must say nothing
-```
-
-Then remove the package. It asks for a confirmation, so run this command alone:
-
-```sh
-apt purge planier                                      # AlmaLinux, Fedora: dnf remove planier
-```
-
-Then remove the rest. The first line stops the service that keeps the log, which would write it again:
-
-```sh
-systemctl stop 'systemd-journald*@planier.*'
-rm -rf /etc/planier /var/lib/planier /etc/systemd/system/planier*.d /var/log/journal/*.planier
-rm -f /etc/tmpfiles.d/*planier* /etc/systemd/journald@planier.conf* /etc/aide/aide.conf.d/31_aide_planier
-userdel planier
-systemctl daemon-reload
-```
-
-The token of Proxmox VE can be used again, and so can the certificate of its authority. Both are in the copy, in `etc/planier/pve-token` and `etc/planier/pve-root-ca.pem`. In the first one, the token ID comes before the `=`, and the secret after it.
-
-To go back, remove Faraman from every machine, as written below. Then, with the package of Planier 0.3.0:
-
-```sh
-apt install ./planier_0.3.0_amd64.deb
-tar -C / -xzf /root/planier.tar.gz
-systemctl daemon-reload
-systemd-tmpfiles --create                              # gives the access to the files of OpenVPN again
-systemctl enable --now planier-agent                   # on the machine of the interface: planier
-```
-
-Once you are sure to stay, delete the copy: `rm /root/planier.tar.gz`
 
 ## Remove
 
@@ -725,22 +762,24 @@ rm -f /etc/apt/sources.list.d/faraman.sources      # apt no longer looks for its
 Without the package:
 
 ```sh
-systemctl disable --now faraman-agent   # or faraman
-systemctl disable --now faraman-chrony.socket faraman-wireguard.socket   # if the agent used them
-rm /usr/local/bin/faraman* /etc/systemd/system/faraman*.service
+systemctl disable --now faraman-agent              # on the machine of the interface: faraman
+systemctl disable --now faraman-chrony.socket      # if the agent used it
+systemctl disable --now faraman-wireguard.socket   # if the agent used it
+rm /usr/local/bin/faraman* /etc/systemd/system/faraman*.service /etc/systemd/system/faraman*.socket
 rm -r /usr/share/faraman
 ```
 
 Then, in both cases, to delete the rest as well. This cannot be undone. If you created the authority on this machine, copy its folder elsewhere first:
 
 ```sh
+apt purge faraman                                      # with the package, on Debian and Ubuntu only: before the rest, or a later installation would lack a file
 systemctl stop 'systemd-journald*@faraman.*'           # keeps the log of sign-ins, and would write it again
 rm -rf /etc/faraman /etc/systemd/system/faraman*.d     # configuration, certificates, rights of the services
-rm -f /etc/systemd/system/faraman-{chrony,wireguard}*  # the sockets for chrony and WireGuard
 rm -rf /var/lib/faraman                                # the accounts, on the machine of the interface
 rm -rf /var/log/journal/*.faraman                      # the log of sign-ins
 rm -f /etc/tmpfiles.d/10-faraman-openvpn.conf /etc/systemd/journald@faraman.conf* /etc/aide/aide.conf.d/31_aide_faraman
-userdel faraman
+userdel faraman && userdel faraman-agent
+systemctl daemon-reload
 ```
 
-On Debian and Ubuntu, `apt purge faraman` deletes the accounts, their key and the log of sign-ins by itself, but leaves your configuration and your certificates.
+By itself, `apt purge faraman` deletes the accounts, their key and the log of sign-ins, but leaves your configuration and your certificates. It deletes nothing if Faraman was also installed by hand and still runs in this way.

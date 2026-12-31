@@ -164,9 +164,7 @@ func read(path string, into any) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	d := json.NewDecoder(bytes.NewReader(clean))
-	d.DisallowUnknownFields()
-	if err := d.Decode(into); err != nil {
+	if err := jsonc.Decode(clean, into); err != nil {
 		var syntax *json.SyntaxError
 		if errors.As(err, &syntax) {
 			return fmt.Errorf("%s, line %d: %w", path, 1+bytes.Count(clean[:syntax.Offset], []byte("\n")), err)

@@ -3,6 +3,7 @@ package kea
 import (
 	"bufio"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -29,6 +30,7 @@ const (
 type lease struct {
 	addr     netip.Addr
 	mac      string
+	client   string // the identifier that the device gives, in hexadecimal
 	name     string
 	subnet   uint32
 	state    uint64
@@ -54,9 +56,10 @@ type leaseSet struct {
 	modified time.Time
 }
 
-type formatError struct{ reason string }
+// formatError gives its reason in both languages.
+type formatError struct{ en, fr string }
 
-func (e formatError) Error() string { return e.reason }
+func (e formatError) Error() string { return e.en }
 
 // readLeases reads all the files that together hold the leases.
 //
@@ -141,7 +144,7 @@ func (set *leaseSet) parse(r io.Reader) error {
 		if err == io.EOF {
 			// A last line without a line feed is still being written.
 			if columns == 0 && line != "" {
-				return formatError{"incomplete header"}
+				return formatError{"incomplete header", "en-tête incomplet"}
 			}
 			return nil
 		}
@@ -178,7 +181,7 @@ func (set *leaseSet) parse(r io.Reader) error {
 func (set *leaseSet) header(line string) (int, error) {
 	names := strings.Split(line, ",")
 	if len(names) < requiredColumns {
-		return 0, formatError{"unknown columns"}
+		return 0, formatError{"unknown columns", "colonnes inconnues"}
 	}
 	for i, name := range names {
 		if i >= len(leaseColumns) {
@@ -186,7 +189,7 @@ func (set *leaseSet) header(line string) (int, error) {
 			break
 		}
 		if name != leaseColumns[i] {
-			return 0, formatError{fmt.Sprintf("unexpected column %q", name)}
+			return 0, formatError{fmt.Sprintf("unexpected column %q", name), fmt.Sprintf("colonne « %s » inattendue", name)}
 		}
 	}
 	return len(names), nil
@@ -218,8 +221,9 @@ func parseLease(f []string, columns int) (lease, bool) {
 	if !ok {
 		return l, false
 	}
+	client, _ := identifier(f[2])
 	return lease{
-		addr: addr, mac: mac, name: strings.TrimSuffix(unescape(f[8]), "."),
+		addr: addr, mac: mac, client: client, name: strings.TrimSuffix(unescape(f[8]), "."),
 		subnet: uint32(subnet), state: state,
 		start:   expires.Add(-time.Duration(valid) * time.Second), // #nosec G115 -- 32 bits
 		expires: expires, infinite: valid == infinite,
@@ -256,4 +260,54 @@ func normalMAC(s string) (string, bool) {
 		}
 	}
 	return strings.Join(parts, ":"), true
+}
+
+// identifier reads the forms that Kea accepts for the identifier of a device,
+// and gives its bytes in hexadecimal: 01:02:03, "01 02 03", 0x010203, 010203
+// or 'text'. See Host::setIdentifier in src/lib/dhcpsrv/host.cc.
+func identifier(s string) (string, bool) {
+	if text := strings.TrimSpace(s); len(text) > 2 && text[0] == '\'' && text[len(text)-1] == '\'' {
+		return hex.EncodeToString([]byte(text[1 : len(text)-1])), true
+	}
+	s = strings.ToLower(s)
+	for _, separator := range []string{":", "-", " "} {
+		if !strings.Contains(s, separator) {
+			continue
+		}
+		var b strings.Builder
+		for _, one := range strings.Split(s, separator) {
+			if len(one) == 1 {
+				one = "0" + one
+			}
+			if len(one) != 2 {
+				return "", false
+			}
+			b.WriteString(one)
+		}
+		s = b.String()
+		break
+	}
+	s = strings.TrimPrefix(s, "0x")
+	if len(s)%2 != 0 {
+		s = "0" + s
+	}
+	if _, err := hex.DecodeString(s); err != nil || s == "" {
+		return "", false
+	}
+	return s, true
+}
+
+// colons writes such bytes as a hardware address, at most 20 as in Kea.
+func colons(s string) string {
+	if len(s) > 40 {
+		return ""
+	}
+	var b strings.Builder
+	for i := 0; i+1 < len(s); i += 2 {
+		if i > 0 {
+			b.WriteByte(':')
+		}
+		b.WriteString(s[i : i+2])
+	}
+	return b.String()
 }

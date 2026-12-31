@@ -401,23 +401,31 @@ func parseTracking(lines []string) (*clock, error) {
 		return &clock{state: "local", stratum: c.stratum}, nil
 	}
 	c.state = "yes"
+	if c.offset >= farOff {
+		c.state = "far"
+	}
 	return c, nil
 }
+
+// farOff is in seconds. A clock that is wrong by more is no longer right for
+// the services that compare it with others, even if chrony is correcting it.
+const farOff = 1
 
 // follow compares the clock with its sources. chrony still calls itself
 // synchronised long after the last one stopped answering.
 func (c *clock) follow(origins []origin) {
-	if c.state != "yes" {
+	if c.state != "yes" && c.state != "far" {
 		return
 	}
-	c.state = "alone"
+	followed := false
 	for _, o := range origins {
-		if o.state == "selected" {
-			c.state = "yes"
-		}
+		followed = followed || o.state == "selected"
 		if o.address != "" && o.address == c.reference && o.name != "" {
 			c.reference = o.name + " (" + o.address + ")"
 		}
+	}
+	if !followed {
+		c.state = "alone"
 	}
 }
 
@@ -429,14 +437,15 @@ func parseSources(lines []string, now time.Time) ([]origin, error) {
 	for _, line := range lines {
 		f := newRow(line, 10)
 		o := origin{id: f.cells[2], kind: kindKeys[f.cells[0]], state: stateKeys[f.cells[1]], stratum: f.whole(3, 10),
-			answers: bits.OnesCount8(uint8(f.whole(5, 8))), // #nosec G115 -- a register of 8 bits
-			last:    f.ago(6, now), offset: math.Abs(f.float(7)), margin: f.float(9)}
-		if o.kind == "" || o.state == "" {
+			last: f.ago(6, now), offset: math.Abs(f.float(7)), margin: f.float(9)}
+		reach := f.whole(5, 8)
+		if o.kind == "" || o.state == "" || reach > math.MaxUint8 { // a register of 8 bits
 			f.err = errUnknown
 		}
 		if f.err != nil {
 			return nil, f.err
 		}
+		o.answers = bits.OnesCount64(reach)
 		ip, err := netip.ParseAddr(o.id)
 		switch {
 		case o.kind == "device":
@@ -512,10 +521,15 @@ func copyNames(origins []origin, lines []string) {
 }
 
 // places leaves out the empty places that chrony keeps for a pool. They mean
-// nothing when another one has an address, and are otherwise said once.
+// nothing when another one has an address, and are otherwise said once. When a
+// name is not known, nobody can tell whether two places are for the same pool:
+// they are all shown, with their identifier.
 func places(origins []origin) []origin {
 	found := map[string]bool{}
-	for _, o := range origins {
+	for i, o := range origins {
+		if o.state == "unresolved" && o.name == "" {
+			origins[i].name = o.id
+		}
 		found[o.name] = found[o.name] || o.name != "" && o.address != ""
 	}
 	return slices.DeleteFunc(origins, func(o origin) bool {
