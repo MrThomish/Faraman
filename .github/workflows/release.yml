@@ -96,10 +96,56 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  draft:
-    # The only job that can write. It runs no code of the repository.
+  attest:
+    # Says, with a signature that belongs to GitHub and not to the owner, that
+    # this workflow made these files from this commit. The proof is public and
+    # stays so, that is why it waits for the owner to approve the version. It
+    # runs no code of the repository.
     needs: [build, sign]
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.sign.result == 'success'
+        with:
+          name: signatures
+          path: dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        id: attest
+        with:
+          subject-path: |
+            dist/*
+            !dist/notes.md
+            !dist/version
+      - name: Check each file as the installation guide says
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          proof=faraman-$(cat dist/version).sigstore.json
+          cp "$BUNDLE" "$proof"
+          for file in $(ls dist/* | grep -vFx -e dist/notes.md -e dist/version); do
+            gh attestation verify "$file" --bundle "$proof" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: attestation
+          path: faraman-*.sigstore.json
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    # The only job that can write to the repository. It runs no code of it.
+    needs: [build, sign, attest]
+    if: ${{ !cancelled() && needs.attest.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -113,6 +159,10 @@ jobs:
         if: needs.sign.result == 'success'
         with:
           name: signatures
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: attestation
           path: dist
       - name: Create the draft
         env:

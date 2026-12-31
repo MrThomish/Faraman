@@ -71,6 +71,18 @@ gpg --verify SHA256SUMS.asc SHA256SUMS            # must answer: Good signature 
 
 The fingerprint that it shows must be the one given in [With apt](#with-apt). It also warns that the key is not certified, which is normal: nobody told `gpg` to trust it. The `.rpm` itself holds no signature, so `dnf` may say that it skipped the "OpenPGP checks".
 
+### Where a file comes from
+
+This check is optional, and `apt` does not do it. The signature says that the owner of the key approved a file. From the version that follows 0.5.0, GitHub also attests that it was built on its own machines, by the workflow of this repository, from a commit that everyone can read. A file made elsewhere is refused, even with a stolen key.
+
+It needs [GitHub CLI](https://cli.github.com/), the program `gh`, 2.68 or later. The one of Debian 13 and Ubuntu 26.04 is older. You can do it on any computer, Windows included, rather than on the machine to install. An account on GitHub is not needed. Download the file to check and `faraman-X.Y.Z.sigstore.json` from the same version, then, in their folder, with the number of this version in place of both `X.Y.Z`:
+
+```sh
+gh attestation verify faraman_X.Y.Z_amd64.deb --bundle faraman-X.Y.Z.sigstore.json --repo MrThomish/Faraman --signer-workflow MrThomish/Faraman/.github/workflows/release.yml --source-ref refs/heads/main
+```
+
+It must answer `Verification succeeded!`. If it answers `Error`, do not install the file. The same command checks any file of the version, and the installed program, `/usr/bin/faraman`.
+
 ### What the package creates
 
 It starts nothing, and restarts nothing. But when [`needrestart`](https://manpages.debian.org/trixie/needrestart/needrestart.1.en.html) is installed, `apt` calls it after each installation or removal: it may then restart, or offer to restart, any service that waits for it since an earlier update, Kea and OpenVPN included. To only list them, write `NEEDRESTART_MODE=l` before the command, for example `NEEDRESTART_MODE=l apt install faraman`.

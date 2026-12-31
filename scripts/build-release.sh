@@ -91,7 +91,8 @@ fi
 ${image:+$image
 }- \`SHA256SUMS\`: their checksums. That of the program is \`$(sed -n "s/  $file\$//p" dist/SHA256SUMS)\`
 ${apt:+$apt
-}
+}- \`faraman-$version.sigstore.json\`: the proof that GitHub Actions built these files from this repository.
+
 All are for Linux on a 64-bit Intel or AMD processor. The installation guide, \`docs/install.md\`, says how to check a file, install it, update it and go back.
 NOTES
 } > dist/notes.md

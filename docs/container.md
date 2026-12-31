@@ -23,6 +23,8 @@ docker compose run --rm console setup                              # with a scre
 docker compose up -d                                               # starts Faraman, now and with the machine
 ```
 
+The guide also says how to check [who signed these files](install.md#with-a-downloaded-package) and [where they come from](install.md#where-a-file-comes-from).
+
 The assistant asks the questions described in the [installation guide](install.md#the-interface-first), except the role of the machine. It ends with what remains to do, with the exact commands for your machines: configure each agent [with the package](install.md#then-each-agent), and put the authority away.
 
 Some answers differ in a container:
