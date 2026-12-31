@@ -178,6 +178,6 @@ Known limits:
 - The link of a new account is not sent by e-mail: it would open the account alone. An administrator hands it over by another means.
 - Messages are not kept: those that wait when the interface stops, or that the mail server refuses, are lost. The log says so for refused ones.
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
-- Behind a server that relays all visitors, Faraman sees one address only: the limits by address then apply to everybody together.
+- Behind a reverse proxy, Faraman sees one address only, and the limits by address apply to everybody together: do not put it behind one for now.
 - Many machines together, each with a few connections, can still make the interface slow or keep people out while it lasts. A firewall in front of it, or a VPN, is the answer to that.
 - An expired certificate is reported only once it has expired.

@@ -184,7 +184,7 @@ Then open TCP port 9443 of this machine to the interface only.
   - or accept the warning, after comparing the SHA-256 fingerprint that the browser shows with that of `openssl x509 -in /etc/faraman/web.crt -noout -fingerprint -sha256`;
   - or import `/etc/faraman/ca.crt`. **This authority is not limited to Faraman**: whoever gets its `ca.key` can then imitate any site for this browser. Only import it once `ca.key` is in a safe place.
 
-**Memory.** `systemctl status faraman-agent` can show 70 MB or more for a program that uses 10 to 20: systemd also counts the files that Linux keeps in memory for this service, to read them again faster. Linux gives this memory back when something needs it, and [before it stops anything](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) for reaching the limit of the service.
+**Memory.** `systemctl status faraman-agent` can show 70 MB or more for a program that uses 10 to 20: systemd also counts the files that Linux keeps in memory for this service, to read them again faster. Linux gives this memory back when something needs it, and [before it stops anything](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) for reaching the limit of the service. The usual limits were enough for [60,000 DHCP leases](testing.md#before-050), about the most that the interface [accepts from an agent](contract.md#limits).
 
 ### To add a machine later
 
@@ -472,7 +472,7 @@ systemctl enable --now faraman
 
 To read the log of the interface, for example since yesterday: `journalctl --namespace=faraman --since yesterday`. Without `--namespace=faraman`, only starts and stops appear.
 
-The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins are counted by address, and all readers would share that of the proxy.
+The interface answers on `https://…:8443`. Do not put it behind a reverse proxy for now: failed sign-ins and connections are counted by address, and all readers would share that of the proxy.
 
 ### The port
 
