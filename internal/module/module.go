@@ -97,8 +97,8 @@ func (r *Runner) read(done chan struct{}) {
 }
 
 var internalError = contract.Text{
-	"en": "The module failed. The log of the agent has the details.",
-	"fr": "Le module a échoué. Le journal de l’agent donne le détail.",
+	"en": "The module failed. The log of Faraman on this machine has the details.",
+	"fr": "Le module a échoué. Le journal de Faraman sur cette machine donne le détail.",
 }
 
 func (r *Runner) safeRead(ctx context.Context) (doc contract.Document) {

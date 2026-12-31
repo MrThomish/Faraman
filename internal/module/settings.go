@@ -33,8 +33,8 @@ func FileError(path string, err error) contract.Text {
 		}
 	case errors.Is(err, fs.ErrPermission):
 		return contract.Text{
-			"en": fmt.Sprintf("The agent is not allowed to read %s.", path),
-			"fr": fmt.Sprintf("L’agent n’a pas le droit de lire %s.", path),
+			"en": fmt.Sprintf("Faraman is not allowed to read %s.", path),
+			"fr": fmt.Sprintf("Faraman n’a pas le droit de lire %s.", path),
 		}
 	}
 	return contract.Text{

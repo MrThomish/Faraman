@@ -95,6 +95,7 @@ type resource struct {
 	Disk       value `json:"disk"`
 	MaxDisk    value `json:"maxdisk"`
 	Uptime     value `json:"uptime"`
+	HAState    value `json:"hastate"`
 }
 
 type guest struct {
@@ -104,6 +105,10 @@ type guest struct {
 	onBoot  bool
 	cards   []card
 }
+
+// highlyAvailable: the cluster decides where and when it runs, whatever the
+// option "onboot" says.
+func (g *guest) highlyAvailable() bool { return g.HAState != "" && g.HAState != "ignored" }
 
 // label names a guest. Proxmox VE does not know the name of a guest that it
 // has not measured recently.
@@ -189,11 +194,25 @@ type card struct {
 	number             int
 	name               string // net0
 	mac, bridge, vlan  string
+	trunks             string // other VLANs that go through, "10;20-30"
 	ip                 string // static address of a container
 	firewall, unlinked bool
 }
 
-var cardName = regexp.MustCompile(`^net(\d{1,2})$`)
+// on reads the options that are on or off, in the words of parse_boolean in
+// PVE::JSONSchema.
+func on(v string) bool {
+	switch strings.ToLower(v) {
+	case "1", "on", "yes", "true":
+		return true
+	}
+	return false
+}
+
+var (
+	cardName   = regexp.MustCompile(`^net(\d{1,2})$`)
+	cardTrunks = regexp.MustCompile(`^\d+(-\d+)?(;\d+(-\d+)?)*$`)
+)
 
 // cards reads settings such as
 //
@@ -208,7 +227,7 @@ func cards(kind string, config map[string]json.RawMessage) []card {
 		}
 		n, _ := strconv.Atoi(m[1])
 		c := card{number: n, name: key}
-		for i, part := range strings.Split(text(raw), ",") {
+		for _, part := range strings.Split(text(raw), ",") {
 			k, v, _ := strings.Cut(part, "=")
 			switch {
 			case k == "bridge":
@@ -216,15 +235,19 @@ func cards(kind string, config map[string]json.RawMessage) []card {
 			case k == "tag":
 				c.vlan = value(v).size()
 			case k == "firewall":
-				c.firewall = v == "1"
+				c.firewall = on(v)
+			case k == "trunks":
+				if cardTrunks.MatchString(v) {
+					c.trunks = strings.ReplaceAll(v, ";", ", ")
+				}
 			case k == "link_down":
-				c.unlinked = v == "1"
+				c.unlinked = on(v)
 			case k == "ip" && kind == "lxc":
 				if p, err := netip.ParsePrefix(v); err == nil {
 					c.ip = p.Addr().String()
 				}
-			// For a VM, the first part is MODEL=ADDRESS.
-			case k == "hwaddr", k == "macaddr", i == 0 && kind == "qemu":
+			// A VM has MODEL=ADDRESS, often but not always first.
+			case k == "hwaddr", kind == "qemu":
 				if mac, err := net.ParseMAC(v); err == nil {
 					c.mac = mac.String()
 				}

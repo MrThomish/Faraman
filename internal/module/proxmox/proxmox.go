@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -124,8 +125,11 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 	}
 	inv, skipped := sortOut(all)
 	if skipped > 0 {
-		partial(fmt.Sprintf("%d unreadable item(s) were left out.", skipped),
-			fmt.Sprintf("%d élément(s) illisible(s) ont été écartés.", skipped))
+		if skipped == 1 {
+			partial("One unreadable item was left out.", "Un élément illisible a été écarté.")
+		} else {
+			partial(fmt.Sprintf("%d unreadable items were left out.", skipped), fmt.Sprintf("%d éléments illisibles ont été écartés.", skipped))
+		}
 	}
 	// Proxmox shows "unknown" for what pvestatd has not measured recently.
 	var silent []string
@@ -185,6 +189,15 @@ func checkRights(rights map[string]map[string]any) (missing []string, err error)
 	for _, n := range needed {
 		if below := fmt.Sprint(rights[n.path][n.right]); below != "1" && below != "true" {
 			missing = append(missing, n.right+" ("+n.path+")")
+			continue
+		}
+		// A role given on one machine or one storage replaces the one that comes
+		// from above, for example NoAccess. Proxmox VE lists the path, without
+		// the right, or leaves it out when no right remains there.
+		for _, path := range slices.Sorted(maps.Keys(rights)) {
+			if _, has := rights[path][n.right]; !has && strings.HasPrefix(path, n.path+"/") {
+				missing = append(missing, n.right+" ("+path+")")
+			}
 		}
 	}
 	return missing, nil
@@ -208,7 +221,7 @@ func (s *session) configs(ctx context.Context, guests []*guest) []string {
 			path := fmt.Sprintf("/nodes/%s/%s/%s/config?current=1", url.PathEscape(string(g.Node)), g.Type, g.VMID)
 			if s.get(ctx, path, &raw) == nil {
 				g.read = true
-				g.onBoot = text(raw["onboot"]) == "1"
+				g.onBoot = on(text(raw["onboot"]))
 				g.cards = cards(string(g.Type), raw)
 			}
 		})

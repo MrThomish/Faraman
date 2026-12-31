@@ -59,7 +59,7 @@ func start(t *testing.T) *server {
 		"/access/permissions": `{"data":` + everywhere + `}`,
 		"/cluster/resources":  string(resources),
 		"/nodes/node-a/qemu/100/config": `{"data":{"onboot":1,"name":"web","cipassword":"**********","description":"private note",
-			"net1":"e1000=02:00:5E:10:00:02,bridge=vmbr1,link_down=1","net0":"virtio=02:00:5E:10:00:01,bridge=vmbr0,firewall=1,tag=20","digest":"x"}}`,
+			"net1":"bridge=vmbr1,link_down=on,e1000=02:00:5E:10:00:02,trunks=10;20-30","net0":"virtio=02:00:5E:10:00:01,bridge=vmbr0,firewall=1,tag=20","digest":"x"}}`,
 		"/nodes/node-a/lxc/1000/config": `{"data":{"onboot":"0","hostname":"wiki","net0":"name=eth0,bridge=vmbr0,hwaddr=02:00:5E:10:00:03,ip=192.0.2.30/24,ip6=auto,type=veth"}}`,
 		"/nodes/node-b/qemu/101/config": `{"data":{"template":1,"net0":"virtio=02:00:5E:10:00:04,bridge=vmbr0"}}`,
 		"/nodes/node-b/qemu/102/config": 595,
@@ -192,7 +192,7 @@ func TestViews(t *testing.T) {
 	})
 	same(t, table(t, d, "network"), []string{
 		"machine=web card=net0 mac=02:00:5e:10:00:01 bridge=vmbr0 vlan=20 link=up firewall=yes",
-		"machine=web card=net1 mac=02:00:5e:10:00:02 bridge=vmbr1 vlan=none link=down firewall=no",
+		"machine=web card=net1 mac=02:00:5e:10:00:02 bridge=vmbr1 vlan=none trunks=10, 20-30 link=down firewall=no",
 		"machine=base card=net0 mac=02:00:5e:10:00:04 bridge=vmbr0 vlan=none link=up firewall=no",
 		"machine=wiki card=net0 mac=02:00:5e:10:00:03 ip=192.0.2.30 bridge=vmbr0 vlan=none link=up firewall=no",
 	})
@@ -210,9 +210,9 @@ func TestContainers(t *testing.T) {
 		{"id":"lxc/200","type":"lxc","vmid":200,"node":"node-a","name":"proxy","status":"running","template":0,"uptime":3600,"cpu":0.05,"maxcpu":2,
 			"mem":134217728,"memhost":0,"maxmem":536870912,"disk":1073741824,"maxdisk":8589934592,"lock":"snapshot"},
 		{"id":"lxc/201","type":"lxc","vmid":201,"node":"node-a","name":"files","status":"running","template":0,"uptime":60,"cpu":0,"maxcpu":1,
-			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296},
+			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296,"hastate":"started"},
 		{"id":"lxc/202","type":"lxc","vmid":202,"node":"node-a","name":"CT202","status":"stopped","template":0,"uptime":0,"cpu":0,"maxcpu":1,
-			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296},
+			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296,"hastate":"ignored"},
 		{"id":"lxc/203","type":"lxc","vmid":203,"node":"node-a","name":"model","status":"stopped","template":1,"uptime":0,"cpu":0,"maxcpu":1,
 			"mem":0,"memhost":0,"maxmem":536870912,"disk":0,"maxdisk":4294967296},
 		{"id":"node/node-a","type":"node","node":"node-a","status":"online","level":"","uptime":9000,"cpu":0.1,"maxcpu":4,"mem":1,"maxmem":2,"disk":1,"maxdisk":4}]}`
@@ -230,14 +230,14 @@ func TestContainers(t *testing.T) {
 	s.expect(d, contract.StatusOK, "")
 	same(t, table(t, d, "guests"), []string{
 		"name=proxy vmid=200 state=running cpu=5 cpus=2 memory=25 memory-size=536870912 disk-size=8589934592 uptime=3600 on-boot=yes kind=lxc task=snapshot",
-		"name=files vmid=201 state=running cpu=0 cpus=1 memory=0 memory-size=536870912 disk-size=4294967296 uptime=60 on-boot=no kind=lxc task=none",
+		"name=files vmid=201 state=running cpu=0 cpus=1 memory=0 memory-size=536870912 disk-size=4294967296 uptime=60 on-boot=ha kind=lxc task=none",
 		"name=CT202 vmid=202 state=stopped cpus=1 memory-size=536870912 disk-size=4294967296 on-boot=no kind=lxc task=none",
 		"name=model vmid=203 state=template cpus=1 memory-size=536870912 disk-size=4294967296 kind=lxc task=none",
 	})
 	same(t, table(t, d, "network"), []string{
 		"machine=proxy card=net0 mac=02:00:5e:10:01:00 ip=192.0.2.40 bridge=vmbr0 vlan=30 link=up firewall=yes",
 		"machine=proxy card=net1 mac=02:00:5e:10:01:01 bridge=vmbr1 vlan=none link=down firewall=no",
-		"machine=files card=net0 mac=02:00:5e:10:01:02 bridge=vmbr0 vlan=none link=up firewall=no",
+		"machine=files card=net0 mac=02:00:5e:10:01:02 bridge=vmbr0 vlan=none trunks=10, 20 link=up firewall=no",
 		"machine=model card=net0 mac=02:00:5e:10:01:03 bridge=vmbr0 vlan=none link=up firewall=no",
 	})
 }
@@ -348,6 +348,9 @@ func TestRights(t *testing.T) {
 		`{"/vms":{"VM.Audit":1}}`: {contract.StatusPartial, "Missing: Datastore.Audit (/storage), Sys.Audit (/nodes)."},
 		// Proxmox VE then leaves out the other guests without saying so.
 		`{"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":1},"/vms/100":{"VM.Audit":1}}`: {contract.StatusPartial, "Missing: VM.Audit (/vms)."},
+		// A role given lower replaces the one that comes from above.
+		`{"/":{"VM.Audit":1},"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":1},"/storage/backup":{},"/vms":{"VM.Audit":1},"/vms/100":{"VM.Audit":0},"/vms/101":{"VM.GuestAgent.Audit":1}}`: {
+			contract.StatusPartial, "Missing: Datastore.Audit (/storage/backup), VM.Audit (/vms/101)."},
 		// A right that stops at its path does not cover what is below.
 		`{"/":{"VM.Audit":0},"/nodes":{"Sys.Audit":1},"/storage":{"Datastore.Audit":1},"/vms":{"VM.Audit":0}}`: {contract.StatusPartial, "Missing: VM.Audit (/vms)."},
 	} {
@@ -384,6 +387,7 @@ func TestFailuresAreExplained(t *testing.T) {
 			"cut":          {`{"data":[{"type":"node"`, contract.StatusUnsupported, "does not recognise"},
 			"other layout": {`{"data":{"nodes":[]}}`, contract.StatusUnsupported, "does not recognise"},
 			"incomplete":   {`{"data":[{"type":"qemu"},{"type":"storage"},{"type":"node"}]}`, contract.StatusPartial, "3 unreadable"},
+			"one missing":  {`{"data":[{"type":"qemu"}]}`, contract.StatusPartial, "One unreadable item was"},
 			"no measure":   {`{"data":[{"type":"node","node":"a","status":"unknown"}]}`, contract.StatusPartial, "pvestatd"},
 			"forbidden":    {403, contract.StatusUnavailable, "not allowed"},
 			"revoked":      {401, contract.StatusUnavailable, "refuses the token"},
