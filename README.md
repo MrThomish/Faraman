@@ -29,7 +29,7 @@ Faraman is named after a French lighthouse, in the Camargue.
 
 It never changes a service: it only writes its own files, which are the accounts and, if you make one in the interface, the certificate of its pages. It sends no alerts, keeps no history and contacts no third party, except the mail server if you give one. A page tells people what it holds about them.
 
-These pages follow the branch `main`, which can be ahead of the last version. What `Unreleased` lists in the [changelog](CHANGELOG.md) is not in the packages yet.
+These pages follow the branch `main`, which can be ahead of the last version. What the [changelog](CHANGELOG.md) lists above [that version](https://github.com/MrThomish/Faraman/releases/latest) is not in the packages yet.
 
 <img src="docs/images/search.png" width="49%" alt="Search for the name laptop-alice. It finds two results: its lease on the DHCP server, with its addresses, and its session on the VPN server, with the data exchanged."> <img src="docs/images/linux-machine-dark.png" width="49%" alt="State of a Linux machine, in the dark theme. A restart is needed to use a newer kernel, one service has failed, and 4 updates wait, of which 3 are for security.">
 
@@ -113,7 +113,7 @@ To report a problem or propose a change, read [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Supported systems
 
-Faraman is hosted on Linux with systemd, on a 64-bit processor: Intel, AMD, or ARM as in a Raspberry Pi. ARM needs a version after 0.5.0. Reading it only takes a browser, on any system.
+Faraman is hosted on Linux with systemd, on a 64-bit processor: Intel, AMD, or ARM as in a Raspberry Pi. ARM needs version 0.6.0 or later. Reading it only takes a browser, on any system.
 
 | System | Intel or AMD | ARM | Kea tried | OpenVPN tried |
 | --- | --- | --- | --- | --- |

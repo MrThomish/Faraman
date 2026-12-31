@@ -2,7 +2,7 @@
 
 > Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. Version 0.5.0 and earlier ones were also tried on [one real installation](testing.md#real-installation), on Debian 13, within the limits written there.
 
-On GitHub, this guide follows the branch `main`, and can describe what the last version does not have yet: see `Unreleased` in the [changelog](../CHANGELOG.md). Each package brings the guide of its own version, `/usr/share/doc/faraman/install.md`.
+On GitHub, this guide follows the branch `main`, and can describe what the [last version](https://github.com/MrThomish/Faraman/releases/latest) does not have yet: it is what the [changelog](../CHANGELOG.md) lists above that version. Each package brings the guide of its own version, `/usr/share/doc/faraman/install.md`.
 
 You need one machine for the interface, and an agent on each machine where Kea, OpenVPN, WireGuard or chrony runs, or whose own state you want to see. In short:
 
@@ -46,9 +46,9 @@ On Debian and Ubuntu:
 
 ```sh
 cd /tmp
-sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman_0.5.0_amd64.deb: OK
-apt install ./faraman_0.5.0_amd64.deb             # the ./ matters: it says that this is a file
-faraman version                                   # must answer: faraman 0.5.0
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman_0.6.0_amd64.deb: OK
+apt install ./faraman_0.6.0_amd64.deb             # the ./ matters: it says that this is a file
+faraman version                                   # must answer: faraman 0.6.0
 ```
 
 `apt` may add the notice "Download is performed unsandboxed as root". The package is installed all the same: the user `_apt`, which `apt` uses to read files, could not open this one, so root read it instead. This happens when the file, or its folder, is closed to other users, as on a machine where root creates files with the umask 027.
@@ -57,9 +57,9 @@ On AlmaLinux and Fedora:
 
 ```sh
 cd /tmp
-sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman-0.5.0-1.x86_64.rpm: OK
-dnf install ./faraman-0.5.0-1.x86_64.rpm          # the ./ matters: it says that this is a file
-faraman version                                   # must answer: faraman 0.5.0
+sha256sum --check --ignore-missing SHA256SUMS     # must answer: faraman-0.6.0-1.x86_64.rpm: OK
+dnf install ./faraman-0.6.0-1.x86_64.rpm          # the ./ matters: it says that this is a file
+faraman version                                   # must answer: faraman 0.6.0
 ```
 
 If the first answer is not `OK`, the file is damaged or is not the published one: do not install it. This check shows that the download is complete, not who made it. For that, download `SHA256SUMS.asc` and `faraman.asc` too, then:
@@ -73,7 +73,7 @@ The fingerprint that it shows must be the one given in [With apt](#with-apt). It
 
 ### Where a file comes from
 
-This check is optional, and `apt` does not do it. The signature says that the owner of the key approved a file. From the version that follows 0.5.0, GitHub also attests that it was built on its own machines, by the workflow of this repository, from a commit that everyone can read. A file made elsewhere is refused, even with a stolen key.
+This check is optional, and `apt` does not do it. The signature says that the owner of the key approved a file. From version 0.6.0 on, GitHub also attests that it was built on its own machines, by the workflow of this repository, from a commit that everyone can read. A file made elsewhere is refused, even with a stolen key.
 
 It needs [GitHub CLI](https://cli.github.com/), the program `gh`, 2.68 or later. The one of Debian 13 and Ubuntu 26.04 is older. You can do it on any computer, Windows included, rather than on the machine to install. An account on GitHub is not needed. Download the file to check and `faraman-X.Y.Z.sigstore.json` from the same version, then, in their folder, with the number of this version in place of both `X.Y.Z`:
 
@@ -85,7 +85,7 @@ It must answer `Verification succeeded!`. If it answers `Error`, do not install 
 
 ### On an ARM processor
 
-Such as that of a Raspberry Pi. **Version 0.5.0 and the ones before it have no file for ARM: you need a later one.**
+Such as that of a Raspberry Pi. **The versions before 0.6.0 have no file for ARM.**
 
 The system must be a 64-bit one, which not every Raspberry Pi has. On Debian, Ubuntu and Raspberry Pi OS, this command must answer `arm64`:
 
@@ -99,9 +99,9 @@ With `apt`, nothing else changes: the commands above install the right package. 
 
 | Written in this guide | On an ARM processor |
 | --- | --- |
-| `faraman_0.5.0_amd64.deb` | `faraman_0.5.0_arm64.deb` |
-| `faraman-0.5.0-1.x86_64.rpm` | `faraman-0.5.0-1.aarch64.rpm` |
-| `faraman-0.5.0-linux-amd64` | `faraman-0.5.0-linux-arm64` |
+| `faraman_0.6.0_amd64.deb` | `faraman_0.6.0_arm64.deb` |
+| `faraman-0.6.0-1.x86_64.rpm` | `faraman-0.6.0-1.aarch64.rpm` |
+| `faraman-0.6.0-linux-amd64` | `faraman-0.6.0-linux-arm64` |
 
 **On Raspberry Pi OS, turn on the limits of memory.** The services of Faraman may only use a part of the memory, so that an attack on the interface cannot take the memory of the other services. Raspberry Pi OS leaves these limits [off by default](https://github.com/raspberrypi/linux/issues/6980), for every service. Faraman works without them, with [its own limits](architecture.md#security) only. To see whether they are on:
 
@@ -137,12 +137,12 @@ The package creates:
 
 ### Without a package
 
-For another Linux system with systemd. Download `faraman-0.5.0-linux-amd64` and `SHA256SUMS`, and the archive "Source code", which holds the folder `packaging/`. In the folder where they are:
+For another Linux system with systemd. Download `faraman-0.6.0-linux-amd64` and `SHA256SUMS`, and the archive "Source code", which holds the folder `packaging/`. In the folder where they are:
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS                      # must answer: faraman-0.5.0-linux-amd64: OK
-install -m 755 faraman-0.5.0-linux-amd64 /usr/local/bin/faraman    # copies it and makes it executable
-faraman version                                                    # must answer: faraman 0.5.0
+sha256sum --check --ignore-missing SHA256SUMS                      # must answer: faraman-0.6.0-linux-amd64: OK
+install -m 755 faraman-0.6.0-linux-amd64 /usr/local/bin/faraman    # copies it and makes it executable
+faraman version                                                    # must answer: faraman 0.6.0
 ```
 
 Then create what the package would have created, from the folder of the source code:
@@ -168,7 +168,7 @@ You need git, [Go](https://go.dev/dl/) 1.27, and the tools `dpkg-deb` and `rpmbu
 
 ```sh
 git clone https://github.com/MrThomish/Faraman.git && cd Faraman
-git checkout v0.5.0
+git checkout v0.6.0
 sh scripts/build-release.sh final
 ```
 
@@ -755,7 +755,7 @@ Otherwise, download and check the new package as in section 1, then install it o
 
 ```sh
 faraman version                              # the version in place
-apt install ./faraman_0.5.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./faraman-0.5.1-1.x86_64.rpm
+apt install ./faraman_0.6.1_amd64.deb        # AlmaLinux, Fedora: dnf install ./faraman-0.6.1-1.x86_64.rpm
 faraman version                              # the new version
 ```
 
@@ -766,7 +766,7 @@ Restarting the interface signs everyone out. The help page then shows its new ve
 To go back, first look in the changelog whether the previous version knows all the modules in `/etc/faraman/agent.json`. If not, take the others away from this file: an agent does not start with a module that it does not know. Then download the previous package from the [releases](https://github.com/MrThomish/Faraman/releases), check it as in section 1, and install it:
 
 ```sh
-apt install --allow-downgrades ./faraman_0.5.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./faraman-0.5.0-1.x86_64.rpm
+apt install --allow-downgrades ./faraman_0.6.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./faraman-0.6.0-1.x86_64.rpm
 apt-mark hold faraman                                        # with apt only: "apt upgrade" now leaves Faraman as it is
 ```
 
@@ -781,7 +781,7 @@ Download and check the new program as in section 1, without installing it. Then 
 ```sh
 faraman version                                                    # the version in place
 cp -p /usr/local/bin/faraman /usr/local/bin/faraman.previous       # keeps it
-install -m 755 faraman-0.5.0-linux-amd64 /usr/local/bin/faraman    # puts the new one in place
+install -m 755 faraman-0.6.0-linux-amd64 /usr/local/bin/faraman    # puts the new one in place
 faraman version                                                    # the new version
 systemctl restart faraman-agent                                    # on the machine of the interface: faraman
 ```
