@@ -1,0 +1,54 @@
+aide run on machine started at 2026-12-31 12:54:23.
+AIDE returned with exit code 7. Added, removed and changed entries detected!
+
+AIDE produced no errors.
+AIDE output (82 lines):
+Start timestamp: 2026-12-31 12:54:23 +0000 (AIDE 0.19.1)
+AIDE found differences between database and filesystem!!
+New AIDE database written to /var/lib/aide/aide.db.new
+
+Summary:
+  Total number of entries:	3
+  Added entries:		1
+  Removed entries:		1
+  Changed entries:		1
+
+---------------------------------------------------
+Added entries:
+---------------------------------------------------
+
+f++++++++++++++++++: /t/data/new
+
+---------------------------------------------------
+Removed entries:
+---------------------------------------------------
+
+f------------------: /t/data/b
+
+---------------------------------------------------
+Changed entries:
+---------------------------------------------------
+
+f > ...     H      : /t/data/a
+
+---------------------------------------------------
+Detailed information about changes:
+---------------------------------------------------
+
+File: /t/data/a
+             eg/eYMTPJcc=                     | lce21ZagMhQ=
+
+
+---------------------------------------------------
+The attributes of the (uncompressed) database(s):
+---------------------------------------------------
+
+/var/lib/aide/aide.db
+
+/var/lib/aide/aide.db.new
+
+
+End timestamp: 2026-12-31 12:54:23 +0000 (run time: 0m 0s)
+End of AIDE output.
+
+End of AIDE daily aide check at 2026-12-31 12:54, run time 0 seconds

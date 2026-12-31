@@ -1,0 +1,13 @@
+aide run on machine started at 2026-12-31 12:54:23.
+******************************************************************************
+*          AIDE returned with exit code 17. Invalid configuration!           *
+******************************************************************************
+
+AIDE error output (1 lines):
+  ERROR: /etc/aide/aide.conf:4: group '1' is not defined (line: 'nonsense=1')
+End of AIDE error output
+AIDE output (1 lines):
+begin timestamp 2026-12-31 12:54:23
+End of AIDE output.
+
+End of AIDE daily aide check at 2026-12-31 12:54, run time 0 seconds

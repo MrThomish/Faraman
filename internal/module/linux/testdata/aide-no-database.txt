@@ -1,0 +1,20 @@
+aide run on machine started at 2026-12-31 12:54:23.
+******************************************************************************
+*                           database not present.                            *
+******************************************************************************
+
+******************************************************************************
+*the daily aide check was interrupted before AIDE could return an exit code. *
+******************************************************************************
+
+******************************************************************************
+*                               script errors                                *
+******************************************************************************
+Fatal error: The AIDE database '/var/lib/aide/aide.db' does not exist!
+This may mean you haven't created it or that the initialization process is still running, or it may mean that someone ha
+End of script errors
+AIDE produced no errors.
+AIDE detected no changes.
+
+End of AIDE daily aide check at 2026-12-31 12:54, run time 0 seconds
+funny, AIDE did not leave a log.
