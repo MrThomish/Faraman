@@ -108,6 +108,7 @@ func (a *Auth) verify(name, password, code, address string) (*Accounts, *User, F
 	}
 	all, err := a.users.Read()
 	if err != nil {
+		slog.Error("accounts cannot be read", "error", err)
 		return nil, nil, Unavailable
 	}
 	user := all.User(name)
@@ -115,6 +116,7 @@ func (a *Auth) verify(name, password, code, address string) (*Accounts, *User, F
 	h := a.dummy
 	if known {
 		if h, err = parseHash(user.Password); err != nil {
+			slog.Error("accounts cannot be read", "error", err)
 			return nil, nil, Unavailable
 		}
 	}
@@ -328,7 +330,8 @@ func (v *Viewer) Sees(source string) bool {
 }
 
 // Session returns the person who holds a token. Rights are read again each
-// time, so that a change applies at once.
+// time, so that a change applies at once. When the accounts cannot be read,
+// nobody is let in, and the session waits for them.
 func (a *Auth) Session(token string) (*Viewer, bool) {
 	if token == "" {
 		return nil, false
@@ -342,7 +345,10 @@ func (a *Auth) Session(token string) (*Viewer, bool) {
 	}
 	now := a.now()
 	all, err := a.users.Read()
-	if err != nil || s.over(now) || !s.valid(all) {
+	if err != nil && !s.over(now) {
+		return nil, false
+	}
+	if s.over(now) || !s.valid(all) {
 		delete(a.sessions, key)
 		return nil, false
 	}

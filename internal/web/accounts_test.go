@@ -27,7 +27,7 @@ func (s *site) as(name string) *site {
 	other := &site{s.T, s.url, s.demo, &http.Client{Jar: jar}}
 	for _, one := range s.demo.Accounts() {
 		if one[0] == name {
-			if _, body := other.send("POST", "/login", url.Values{"name": {name}, "password": {one[1]}, "code": {one[2]}}); strings.Contains(body, "Deux chiffres") {
+			if _, body := other.send("POST", "/login", url.Values{"name": {name}, "password": {one[1]}, "code": {one[2]}}); !strings.Contains(body, "Vue d’ensemble") {
 				s.Fatal("sign-in failed")
 			}
 			return other
@@ -69,8 +69,9 @@ func admin(t *testing.T) *site {
 
 func (s *site) lacks(body string, texts ...string) {
 	s.Helper()
+	body = plain.Replace(body)
 	for _, t := range texts {
-		if strings.Contains(body, t) {
+		if strings.Contains(body, plain.Replace(t)) {
 			s.Errorf("should not be there: %s", t)
 		}
 	}
@@ -180,8 +181,13 @@ func TestAChangeAsksForThePasswordAndACode(t *testing.T) {
 	if resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Errorf("without a password: %d", resp.StatusCode)
 	}
-	// What was typed is kept, and the reason is told.
-	s.has(body, "Le mot de passe ou le code est faux", `value="claire"`, `value="claire@example.org"`, `value="admin" checked`, "Erreur – Nouveau compte")
+	// What was typed is kept, and the reason is told. Nothing was asked for yet,
+	// so that nothing is said to be wrong and no try is counted.
+	s.has(body, "Plus de 10 minutes ont passé", `name="current-code"`, `value="claire"`, `value="claire@example.org"`, `value="admin" checked`, "Erreur – Nouveau compte")
+	form.Set("current-password", "")
+	if _, body = s.send("POST", "/admin/new-user", form); true {
+		s.has(body, "Le mot de passe ou le code est faux", `value="claire"`)
+	}
 	for _, path := range []string{"/admin/users/guest/block", "/admin/users/guest/delete", "/admin/users/guest/reset", "/admin/users/guest/edit",
 		"/admin/groups/remote", "/admin/groups/remote/delete", "/account/password"} {
 		if code := s.status("POST", path, url.Values{"name": {"x"}, "what": {"both"}, "new-password": {"a long enough sentence"}, "again": {"a long enough sentence"}}); code == http.StatusOK || code == http.StatusSeeOther {
@@ -242,7 +248,11 @@ func TestLifeOfAnAccount(t *testing.T) {
 	s.has(s.get("/admin/users/claire"), "Actif", "Bloquer", "Réinitialiser", "Supprimer")
 
 	// Her rights change at once.
-	s.send("POST", "/admin/users/claire/edit", url.Values{"role": {"user"}, "group": {"remote"}})
+	edit := func(group string) string {
+		_, body := s.send("POST", "/admin/users/claire/edit", url.Values{"seen": {field(s.get("/admin/users/claire/edit"), "seen")}, "role": {"user"}, "group": {group}})
+		return body
+	}
+	s.has(edit("remote"), "Vos modifications sont enregistrées")
 	if home = claire.get("/"); strings.Contains(home, "DHCP-DEMO") || !strings.Contains(home, "VPN-DEMO") {
 		t.Error("the change of group waits")
 	}

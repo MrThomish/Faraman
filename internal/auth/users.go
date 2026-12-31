@@ -1,8 +1,8 @@
 package auth
 
 import (
-	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/MrThomish/faraman/internal/jsonc"
 )
 
 // Role is what an account may do.
@@ -127,6 +129,19 @@ func (u *User) mark() [32]byte {
 	return sha256.Sum256([]byte(u.Name + "\x00" + u.Password + "\x00" + u.TOTP + "\x00" + string(u.Role)))
 }
 
+// Seen sums up what an administrator reads in the form of an account. A form
+// that was opened earlier could otherwise give back rights taken away since.
+func (u *User) Seen() string { return seen(string(u.Role), u.Email, u.Groups) }
+
+// Seen is the same for a group.
+func (g *Group) Seen() string { return seen("group", g.Name, g.Sources) }
+
+func seen(a, b string, list []string) string {
+	list = slices.Sorted(slices.Values(list))
+	sum := sha256.Sum256([]byte(a + "\x00" + b + "\x00" + strings.Join(list, "\x00")))
+	return hex.EncodeToString(sum[:16])
+}
+
 // User returns an account, or nil.
 func (a *Accounts) User(name string) *User {
 	i := slices.IndexFunc(a.Users, func(u User) bool { return u.Name == name })
@@ -204,7 +219,7 @@ func (a *Accounts) check() error {
 		names[u.Name] = true
 		bad := func(what string) error { return fmt.Errorf("account %s: %s", u.Name, what) }
 		if u.Role != RoleAdmin && u.Role != RoleUser {
-			return bad("unknown role")
+			return bad(fmt.Sprintf("the role %q is neither %q nor %q", u.Role, RoleAdmin, RoleUser))
 		}
 		if u.BuiltIn {
 			builtIn++
@@ -239,10 +254,12 @@ func (a *Accounts) check() error {
 }
 
 // adopt gives a role to accounts written before roles existed. They keep
-// seeing everything, and none becomes an administrator by itself.
+// seeing everything, and none becomes an administrator by itself. An account
+// that has something newer than a role lost it by mistake: check refuses it.
 func (a *Accounts) adopt() {
 	for i := range a.Users {
-		if a.Users[i].Role != "" {
+		u := &a.Users[i]
+		if u.Role != "" || u.BuiltIn || u.Blocked || u.Groups != nil || u.Email != "" || u.Link != nil || u.Recovery != nil {
 			continue
 		}
 		a.Users[i].Role = RoleUser
@@ -275,6 +292,9 @@ func OpenUsers(path string, key *Key) (*Users, error) {
 // UsersAt is OpenUsers for a file that may not exist yet.
 func UsersAt(path string, key *Key) *Users { return &Users{path: path, key: key} }
 
+// Path is where the accounts are written.
+func (u *Users) Path() string { return u.path }
+
 // Read returns the accounts. The result must not be modified.
 func (u *Users) Read() (*Accounts, error) {
 	u.mu.Lock()
@@ -303,9 +323,7 @@ func (u *Users) load() (*Accounts, error) {
 		return nil, err
 	}
 	a := &Accounts{}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(a); err != nil {
+	if err := jsonc.Decode(raw, a); err != nil {
 		return nil, fmt.Errorf("%s: %w", u.path, err)
 	}
 	for i := range a.Users {
@@ -407,6 +425,13 @@ func (u *Users) Change(change func(*Accounts) error) error {
 	raw, err := json.MarshalIndent(a, "", "  ")
 	if err != nil {
 		return err
+	}
+	// A program that was stopped while writing left its copy. The folder is
+	// locked: nobody else is writing now.
+	if left, err := filepath.Glob(filepath.Join(folder, ".users-*")); err == nil {
+		for _, name := range left {
+			_ = os.Remove(name)
+		}
 	}
 	tmp, err := os.CreateTemp(folder, ".users-*") // created with mode 0600
 	if err != nil {

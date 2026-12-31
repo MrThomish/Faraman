@@ -30,10 +30,20 @@ var catalogs = func() map[string]map[string]string {
 		if err := json.Unmarshal(raw, &c); err != nil {
 			panic(fmt.Sprintf("%s: %v", l.Code, err))
 		}
+		if l.Code == "fr" {
+			for key, text := range c {
+				c[key] = unbroken.Replace(text)
+			}
+		}
 		out[l.Code] = c
 	}
 	return out
 }()
+
+// unbroken keeps the signs that French writes after a space on the line of the
+// word before them. Texts are written with ordinary spaces, which are easier to
+// read and to type.
+var unbroken = strings.NewReplacer("« ", "«\u00a0", " »", "\u00a0»", " :", "\u00a0:", " ;", "\u202f;", " ?", "\u202f?", " !", "\u202f!")
 
 // locale formats texts, numbers and dates for one language and time zone.
 type locale struct {
@@ -110,6 +120,20 @@ func (l locale) dateTime(t time.Time) string {
 		return t.Format("02/01/2006 15:04:05")
 	}
 	return t.Format("2006-01-02 15:04:05")
+}
+
+// ZoneName names the time zone of the pages: that of the configuration, or the
+// one of the machine with its distance from UTC.
+func (l locale) ZoneName() string {
+	name := l.zone.String()
+	if name != "Local" {
+		return name
+	}
+	name, offset := l.now.In(l.zone).Zone()
+	if offset == 0 {
+		return name
+	}
+	return name + l.now.In(l.zone).Format(" (UTC-07:00)")
 }
 
 // minute is dateTime without seconds, for tables.

@@ -1,7 +1,6 @@
 package module
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/jsonc"
 )
 
 // DecodeSettings reads module settings strictly, so that a typing mistake in
@@ -18,9 +18,7 @@ func DecodeSettings(raw json.RawMessage, into any) error {
 	if len(raw) == 0 {
 		raw = json.RawMessage("{}")
 	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	return d.Decode(into)
+	return jsonc.Decode(raw, into)
 }
 
 // FileError explains why a file could not be read, without technical jargon.

@@ -91,10 +91,14 @@ func (s *site) signIn() *site {
 	return s
 }
 
+// plain writes the spaces that hold a line together as ordinary ones.
+var plain = strings.NewReplacer("\u00a0", " ", "\u202f", " ")
+
 func (s *site) has(body string, texts ...string) {
 	s.Helper()
+	body = plain.Replace(body)
 	for _, t := range texts {
-		if !strings.Contains(body, t) {
+		if !strings.Contains(body, plain.Replace(t)) {
 			s.Errorf("missing: %s", t)
 		}
 	}
@@ -155,7 +159,7 @@ func TestAcceptance(t *testing.T) {
 	s.has(s.get("/s/dhcp/dhcp/options"), "domain-name-servers", "198.18.10.53", "Tous les réseaux")
 	s.has(s.get("/s/dhcp/dhcp/reservations"), "scanner", "Aucun")
 	s.has(s.get("/s/dhcp/dhcp/leases"), "Conflit d’adresse", "Page 1 sur 2")
-	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Authentification en cours", "Lu il y a")
+	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Pas encore accepté, ou refusé", "Lu il y a")
 	s.has(s.get("/s/pve/pve/guests"), "wiki", "En marche", "Arrêtée", "Modèle", "Conteneur", "Sauvegarde")
 	s.has(s.get("/s/pve/pve/nodes"), "pve-demo", "En ligne")
 	s.has(s.get("/s/pve/pve/storage"), "nas-backup", "Disponible", "Pas de mesure récente")
@@ -173,7 +177,7 @@ func TestAcceptance(t *testing.T) {
 		_, body := s.send("POST", "/demo", url.Values{"source": {source}, "situation": {name}})
 		return body
 	}
-	s.has(situation("vpn", "down"), "Injoignable", "l’agent ne fonctionne pas", "1 source sur 4")
+	s.has(situation("vpn", "down"), "Lecture impossible", "l’agent ne fonctionne pas", "1 source sur 4")
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Données anciennes")
 	s.has(s.get("/s/dhcp/dhcp/leases"), "Données à jour", "laptop-alice")
 	s.has(s.get("/search?q=alice"), "La recherche est incomplète", "VPN-DEMO")

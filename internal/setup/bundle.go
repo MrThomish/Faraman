@@ -1,16 +1,15 @@
 package setup
 
 import (
-	"bytes"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"time"
 
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/jsonc"
 	"github.com/MrThomish/faraman/internal/pki"
 )
 
@@ -40,9 +39,7 @@ func readInvitation(path string, now time.Time) (*invitation, error) {
 		return nil, err
 	}
 	i := &invitation{}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(i); err != nil || i.Version == 0 {
+	if err := jsonc.Decode(raw, i); err != nil || i.Version == 0 {
 		return nil, fmt.Errorf("%s was not made by \"faraman setup\" on the machine of the interface", path)
 	}
 	if i.Version != invitationVersion {

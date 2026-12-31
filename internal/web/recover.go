@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,10 +65,15 @@ func (s *Server) home(r *http.Request) string {
 	return s.MailURL
 }
 
-func (s *Server) send(ctx context.Context, l locale, what, name, to, home string, args ...any) {
-	args = append(args, "name", name)
-	text := l.T("mail."+what+".text", args...) + "\n\n-- \n" + l.T("mail.signature", "url", home)
-	if err := s.Mail.Send(ctx, to, l.T("mail."+what+".subject", args...), text); err != nil {
+// send writes a message in each of the languages given, one after the other.
+func (s *Server) send(ctx context.Context, languages []locale, what, name, to, home string, args ...any) {
+	var subjects, texts []string
+	for _, l := range languages {
+		all := append(slices.Clone(args), "name", name, "at", l.dateTime(l.now))
+		subjects = append(subjects, l.T("mail."+what+".subject", all...))
+		texts = append(texts, l.T("mail."+what+".text", all...)+"\n\n-- \n"+l.T("mail.signature", "url", home))
+	}
+	if err := s.Mail.Send(ctx, to, strings.Join(subjects, " / "), strings.Join(texts, "\n\n\n")); err != nil {
 		slog.Error("message not sent", "about", what, "user", name, "error", err)
 		return
 	}
@@ -75,13 +81,23 @@ func (s *Server) send(ctx context.Context, l locale, what, name, to, home string
 }
 
 // notify tells a person that their access changed, in case it was not them.
+// The language of a page is that of whoever reads it: when an administrator
+// makes the change, nobody knows the one of the person, who gets them all.
 func (s *Server) notify(r *http.Request, what, name, to string) {
 	if s.Mail == nil || to == "" {
 		return
 	}
 	l, from, home := s.locale(r), address(r), s.home(r)
+	languages := []locale{l}
+	if v := viewer(r); v != nil && v.Name != name {
+		for _, other := range Languages {
+			if other.Code != l.Lang {
+				languages = append(languages, locale{Lang: other.Code, zone: l.zone, now: l.now})
+			}
+		}
+	}
 	s.later(func(ctx context.Context) {
-		s.send(ctx, l, what, name, to, home, "at", l.dateTime(l.now), "address", from)
+		s.send(ctx, languages, what, name, to, home, "address", from)
 	})
 }
 
@@ -144,7 +160,7 @@ func (s *Server) askRecovery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		link := home + "/access?" + url.Values{"key": {token}}.Encode()
-		s.send(ctx, l, "recover-"+string(lost), name, to, home, "link", link, "at", l.dateTime(l.now), "address", from)
+		s.send(ctx, []locale{l}, "recover-"+string(lost), name, to, home, "link", link, "address", from)
 	})
 	http.Redirect(w, r, "/forgot?sent", http.StatusSeeOther)
 }

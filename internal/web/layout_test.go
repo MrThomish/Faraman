@@ -117,7 +117,7 @@ func TestArrangeTheOverview(t *testing.T) {
 
 	body := s.arrange("add", "vpn/vpn/sessions")
 	is(body, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO, Sessions VPN-DEMO")
-	s.has(body, "Sessions (VPN-DEMO) a été ajouté, en position 5 sur 5", "phone-bob", "Rétablir la vue")
+	s.has(body, "« Sessions (VPN-DEMO) » a été ajouté, en position 5 sur 5", "phone-bob", "Rétablir la vue")
 	if strings.Contains(body, `name="block" value="vpn/vpn/sessions"><svg`) {
 		t.Error("a table that is shown is offered")
 	}
@@ -130,7 +130,7 @@ func TestArrangeTheOverview(t *testing.T) {
 
 	body = s.arrange("move", "vpn/vpn/sessions", "to", "0", "y", "350")
 	is(body, "Sessions VPN-DEMO, DHCP-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO")
-	s.has(body, "Sessions (VPN-DEMO) est maintenant en position 1 sur 6")
+	s.has(body, "« Sessions (VPN-DEMO) » est maintenant en position 1 sur 6")
 	is(s.arrange("after", "vpn/vpn/sessions"), "DHCP-DEMO, Sessions VPN-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO")
 	is(s.arrange("before", "pve"), "DHCP-DEMO, Sessions VPN-DEMO, Baux DHCP-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
 	is(s.arrange("remove", "dhcp/dhcp/leases"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
@@ -138,7 +138,7 @@ func TestArrangeTheOverview(t *testing.T) {
 	// Removing says so, and can be undone at the same place.
 	body = s.arrange("remove", "dhcp")
 	is(body, "Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
-	s.has(body, "DHCP-DEMO a été supprimé de cette page", "Annuler", `name="to" value="0"`)
+	s.has(body, "« DHCP-DEMO » a été supprimé de cette page", "Annuler", `name="to" value="0"`)
 	is(s.arrange("add", "dhcp", "to", "0"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
 
 	// What makes no sense changes nothing, and says nothing.
@@ -156,11 +156,11 @@ func TestArrangeTheOverview(t *testing.T) {
 
 	// A failure is told for a removed service and for a table.
 	s.arrange("remove", "pve")
-	if body := s.get("/"); strings.Contains(body, "que vous avez supprimés") {
+	if body := s.get("/"); strings.Contains(body, "que vous avez supprimées") {
 		t.Error("a removed service is mentioned while it works")
 	}
 	s.send("POST", "/demo", url.Values{"source": {"pve"}, "situation": {"down"}})
-	s.has(s.get("/"), "supprimés de cette page demandent votre attention : PVE-DEMO", "1 source sur 4")
+	s.has(s.get("/"), "supprimées de cette page demandent votre attention : PVE-DEMO", "1 source sur 4")
 	s.send("POST", "/demo", url.Values{"source": {"vpn"}, "situation": {"down"}})
 	s.has(s.get("/"), "phone-bob", "Données anciennes", "2 sources sur 4")
 
@@ -170,7 +170,7 @@ func TestArrangeTheOverview(t *testing.T) {
 	s.arrange("remove", "linux")
 	body = s.arrange("remove", "dhcp")
 	is(body, "")
-	s.has(body, "Vous avez tout supprimé de cette page", "supprimés de cette page demandent votre attention : VPN-DEMO, PVE-DEMO")
+	s.has(body, "Vous avez tout supprimé de cette page", "supprimées de cette page demandent votre attention : VPN-DEMO, PVE-DEMO")
 	body = s.arrange("reset", "")
 	is(body, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO")
 	s.has(body, "La vue d’origine est rétablie")
@@ -201,8 +201,8 @@ func TestTableThatCannotBeRead(t *testing.T) {
 	}
 	s.has(body, "Ce tableau ne peut pas être lu pour le moment")
 	// It can be moved and removed like the others.
-	s.has(s.arrange("after", "vpn/vpn/gone"), "gone (VPN-DEMO) est maintenant en position 2 sur 5")
-	s.has(s.arrange("remove", "vpn/vpn/gone"), "gone (VPN-DEMO) a été supprimé")
+	s.has(s.arrange("after", "vpn/vpn/gone"), "« gone (VPN-DEMO) » est maintenant en position 2 sur 5")
+	s.has(s.arrange("remove", "vpn/vpn/gone"), "« gone (VPN-DEMO) » a été supprimé")
 }
 
 func TestLayoutFitsInACookie(t *testing.T) {

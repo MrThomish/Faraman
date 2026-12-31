@@ -137,9 +137,20 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if viewer(r) == nil {
-			next := "/login"
+			q := url.Values{}
 			if r.Method == http.MethodGet && r.URL.Path != "/" {
-				next += "?" + url.Values{"next": {r.URL.RequestURI()}}.Encode()
+				q.Set("next", r.URL.RequestURI())
+			}
+			if _, err := r.Cookie(s.cookieName()); err == nil {
+				if _, err := s.Auth.Accounts(); err != nil { // the session may still be good
+					s.failed(w, r, err)
+					return
+				}
+				q.Set("ended", "")
+			}
+			next := "/login"
+			if len(q) > 0 {
+				next += "?" + q.Encode()
 			}
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
@@ -281,7 +292,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	p := page{
 		locale: l, Title: l.T(title), Version: s.Version, Assets: s.assets,
 		Palette: oneOf(pref(r, "palette"), palettes), Theme: oneOf(pref(r, "theme"), themes), Size: oneOf(pref(r, "size"), sizes), Spacing: oneOf(pref(r, "spacing"), spacings),
-		Path: r.URL.RequestURI(), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
+		Path: lasting(r.URL), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
 	}
 	if r.Method != http.MethodGet || p.Home {
 		p.Path = "/"
@@ -314,6 +325,21 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	w.Header().Set("Content-Language", l.Lang)
 	w.WriteHeader(status)
 	_, _ = out.WriteTo(w)
+}
+
+// passing are the parameters that tell once what was just done.
+var passing = map[string]bool{"done": true, "saved": true, "sent": true}
+
+// lasting is the address of a page without what is only said once.
+func lasting(u *url.URL) string {
+	q := u.Query()
+	for k := range passing {
+		q.Del(k)
+	}
+	if len(q) == 0 {
+		return u.EscapedPath()
+	}
+	return u.EscapedPath() + "?" + q.Encode()
 }
 
 func viewPath(source, doc, view string) string { return "/s/" + source + "/" + doc + "/" + view }
@@ -349,6 +375,8 @@ func (s *Server) message(w http.ResponseWriter, r *http.Request, status int, key
 type loginPage struct {
 	Problem   string
 	SignedOut bool
+	Ended     bool
+	Long      bool
 	Name      string
 	Next      string
 	Ready     bool
@@ -380,7 +408,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, local(r.URL.Query().Get("next")), http.StatusSeeOther) // #nosec G710 -- see local
 		return
 	}
-	s.showLogin(w, r, http.StatusOK, loginPage{Next: r.URL.Query().Get("next"), SignedOut: r.URL.Query().Has("signed-out"), Ready: r.URL.Query().Has("ready")})
+	s.showLogin(w, r, http.StatusOK, loginPage{Next: r.URL.Query().Get("next"), SignedOut: r.URL.Query().Has("signed-out"), Ended: r.URL.Query().Has("ended"), Ready: r.URL.Query().Has("ready")})
 }
 
 func (s *Server) showLogin(w http.ResponseWriter, r *http.Request, status int, p loginPage) {
@@ -392,7 +420,8 @@ func (s *Server) showLogin(w http.ResponseWriter, r *http.Request, status int, p
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
-	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address(r), r.PostFormValue("duration") == "long")
+	long := r.PostFormValue("duration") == "long"
+	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address(r), long)
 	if why != auth.Accepted {
 		slog.Warn("sign-in refused", "address", address(r), "reason", string(why))
 		status := http.StatusUnauthorized
@@ -402,7 +431,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		case auth.Unavailable:
 			status = http.StatusServiceUnavailable
 		}
-		s.showLogin(w, r, status, loginPage{Problem: "login." + string(why), Name: name, Next: r.PostFormValue("next")})
+		s.showLogin(w, r, status, loginPage{Problem: "login." + string(why), Name: name, Long: long, Next: r.PostFormValue("next")})
 		return
 	}
 	slog.Info("signed in", "address", address(r), "user", name)
@@ -739,9 +768,13 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 	if h.Kept != "" {
 		v = old(v)
 	}
+	q := r.URL.Query()
+	if v.Kind == contract.KindFacts {
+		q = nil // one row, that nothing can sort or filter
+	}
 	p := viewPage{
 		Source: st.Name, Health: h, Facts: v.Kind == contract.KindFacts,
-		Table: l.table(v, r.URL.Path, r.URL.Query()),
+		Table: l.table(v, r.URL.Path, q),
 	}
 	p.Title, _ = l.text(v.Title)
 	p.Doc, _ = l.text(d.Title)
@@ -764,7 +797,10 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := s.locale(r)
-	rows, _, _, _ := l.selectRows(v, r.URL.Query())
+	rows := v.Rows
+	if v.Kind != contract.KindFacts {
+		rows, _, _, _ = l.selectRows(v, r.URL.Query())
+	}
 	var out bytes.Buffer
 	out.WriteString("\ufeff") // lets spreadsheets recognise UTF-8
 	c := csv.NewWriter(&out)
@@ -777,7 +813,7 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 		header[i], _ = l.text(v.Columns[i].Title)
 		switch v.Columns[i].Type {
 		case contract.TypeTime:
-			header[i] += " (" + s.Zone.String() + ")"
+			header[i] += " (" + l.ZoneName() + ")"
 		case contract.TypeBytes:
 			header[i] += " (" + strings.TrimLeft(l.bytes(0), "0\u00a0") + ")"
 		case contract.TypeDuration:
