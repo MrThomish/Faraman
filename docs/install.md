@@ -2,6 +2,8 @@
 
 > Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. Earlier versions were also tried on [one real installation](testing.md#real-installation), on Debian 13, within the limits written there.
 
+On GitHub, this guide follows the branch `main`, and can describe what the last version does not have yet: see `Unreleased` in the [changelog](../CHANGELOG.md). Each package brings the guide of its own version, `/usr/share/doc/faraman/install.md`.
+
 You need one machine for the interface, and an agent on each machine where Kea, OpenVPN, WireGuard or chrony runs, or whose own state you want to see. In short:
 
 1. [Install the program](#1-install-the-program) on each machine: a few commands to copy.
