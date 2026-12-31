@@ -1,0 +1,45 @@
+name: Proxmox VE
+# A real Proxmox VE, installed in virtual machines and read by the module. Only
+# when what it tests changes, and once a month because Proxmox VE changes too.
+# GitHub allows virtual machines in its own but does not guarantee them, so no
+# version waits for this one.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - internal/module/proxmox/**
+      - scripts/proxmox-test.sh
+      - .github/workflows/proxmox.yml
+  schedule:
+    - cron: "47 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# As in ci.yml: one run for each pull request, and none for a draft.
+concurrency:
+  group: proxmox-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  proxmox:
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [host, cluster]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27.x"
+      - run: CGO_ENABLED=0 go build -trimpath -o faraman ./cmd/faraman
+      - name: What the virtual machines need
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - name: Proxmox VE
+        run: sudo sh scripts/proxmox-test.sh ./faraman ${{ matrix.part }}

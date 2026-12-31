@@ -14,10 +14,11 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 
 | When | What runs |
 | --- | --- |
-| Draft pull request | Nothing: it cannot be merged. To try one all the same, open Actions, then Checks or Systems, press "Run workflow" and choose its branch |
-| Pull request ready for review, then each new commit | `ci.yml`, and `systems.yml` when what it tests changes. A new commit stops the checks of the one before |
+| Draft pull request | Nothing: it cannot be merged. To try one all the same, open Actions, then Checks, Systems or Proxmox VE, press "Run workflow" and choose its branch |
+| Pull request ready for review, then each new commit | `ci.yml`, and `systems.yml` or `proxmox.yml` when what they test changes. A new commit stops the checks of the one before |
 | Merge into `main` | `main.yml`. When the pull request was up to date with `main` and its checks passed, they have already read exactly these files, and do not run again. In any other case, and in case of doubt, `ci.yml` runs again. So it does after a change of `go.sum` or `ci.yml`, to fill the caches that all pull requests share |
 | First day of the month, and before each version | `ci.yml` and `systems.yml`, whole |
+| First day of the month | `proxmox.yml`, whole. A version does not wait for it |
 
 The rules of the repository require five of these checks before a merge into `main`: `code`, `windows`, `browser` and both `systems`. After a version is published, `published.yml` installs it from GitHub.
 
@@ -78,8 +79,18 @@ On 31 December 2026, the module of 0.5.0 read a real Proxmox VE 9.3.1, installed
 - A token without rights, with a part of them, with a right to change something, expired, deleted, then replaced.
 - The web service stopped then started, a host that does not answer then does again, and a restart of the host.
 - A cluster of two hosts, with machines on both. When one was cut off, the page said so within 8 seconds, and the state of its machines became "No recent measure".
+- The return of this host to the cluster. Its state and that of its machines were shown again 20 seconds after its start.
 
-No fault was found. Not tried: the return of this host to the cluster, high availability, network cards that carry several VLANs, another version.
+No fault was found. Not tried: high availability, storage shared between hosts, network cards that carry several VLANs, another version.
+
+`scripts/proxmox-test.sh` does all of this again. It installs Proxmox VE from [its own packages](https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie) in one virtual machine, or in two for the cluster, then removes everything. It needs KVM, and 4 GiB of memory for each host. `proxmox.yml` runs both parts at the same time, in about 8 minutes:
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o faraman ./cmd/faraman
+sudo sh scripts/proxmox-test.sh ./faraman host          # then "cluster"
+```
+
+It takes the version that Proxmox distributes that day, so a new one is tried within a month. GitHub says that virtual machines inside its own are [possible but not guaranteed](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners): a failure can come from there.
 
 ## State of Linux machines
 
