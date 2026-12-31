@@ -6,7 +6,7 @@ Faraman is under the GNU Affero General Public License, version 3 only: see `LIC
 
 | What | From | Licence |
 | --- | --- | --- |
-| The standard library of Go | <https://go.dev> | BSD-3-Clause, below |
+| The standard library of Go | <https://go.dev> | BSD-3-Clause, and MIT for a small part, both below |
 | `golang.org/x/crypto` | <https://pkg.go.dev/golang.org/x/crypto> | BSD-3-Clause, below |
 | `golang.org/x/sys` | <https://pkg.go.dev/golang.org/x/sys> | BSD-3-Clause, below |
 | `golang.org/x/term` | <https://pkg.go.dev/golang.org/x/term> | BSD-3-Clause, below |
@@ -44,11 +44,41 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+A small part of this library, the copy of memory, comes from the system Inferno:
+
+```
+Copyright © 1994-1999 Lucent Technologies Inc. All rights reserved.
+Revisions Copyright © 2000-2007 Vita Nuova Holdings Limited (www.vitanuova.com).  All rights reserved.
+Portions Copyright 2009 The Go Authors. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ## In the container image only
 
 | What | From | Licence |
 | --- | --- | --- |
 | The list of public certificate authorities | Mozilla, prepared by the package [`ca-certificates-bundle`](https://pkgs.alpinelinux.org/packages?name=ca-certificates-bundle) of Alpine Linux, not changed | [MPL-2.0](https://www.mozilla.org/MPL/2.0/) and MIT |
+
+## Names
+
+"WireGuard" is a registered trademark of Jason A. Donenfeld: see <https://www.wireguard.com/>. The names of the other services and systems belong to their owners too. None of them made, checked or approved Faraman.
 
 ## For the tests only
 

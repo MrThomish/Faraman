@@ -37,15 +37,14 @@ A checksum shows that a download is complete, and that an installed program is t
 
 ## Steps
 
-1. **Prepare.** In a pull request, move the lines under `Unreleased` in `CHANGELOG.md` to a new section `## [X.Y.Z] - YYYY-MM-DD`, start it with what must be done when updating, and update the links at the end of the file. Merge it once the checks pass.
+1. **Prepare.** In a pull request, move the lines under `Unreleased` in `CHANGELOG.md` to a new section `## [X.Y.Z] - YYYY-MM-DD`, with the date of the day, start it with what must be done when updating, and update the links at the end of the file. Merge it once the checks pass.
 2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines of Debian and AlmaLinux included, builds the program, the packages and the image, and tries a complete installation with that very program and with that image.
-3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, and creates a draft. Only the people who can write to the repository see it.
+3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, check that you started this run and that its commit is the last one of `main` that you know, then press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, and creates a draft. Only the people who can write to the repository see it.
 4. **Read the draft** in the [releases](https://github.com/MrThomish/Faraman/releases): number, notes, twelve files, among them `InRelease` and `SHA256SUMS.asc`.
 5. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built. `apt` proposes the version at once. The workflow "Published version" then installs it from GitHub on Debian and Ubuntu, as the guide says.
+6. **Look at the pages.** What GitHub shows must match what was published: description and topics of the repository, `README.md`, guides, [roadmap](roadmap.md), changelog, releases, tab Security, forms, and open pull requests. Correct what no longer does.
 
-As long as the repository is private, step 3 is left out and the draft is not signed: GitHub only protects such a key in public repositories, and `apt` could not read the files anyway. Such a draft still lets the owner try the packages before the opening.
-
-To give up before the last step, delete the draft: nothing else remains. If something was merged in the meantime, delete the draft and start again from step 1 or 2.
+To give up before the last step, delete the draft, then the run in the tab Actions: it keeps the signed files for 7 days, for anyone who has an account on GitHub. If something was merged in the meantime, delete the draft and start again from step 1 or 2. Delete it before step 3 at the latest: the workflow refuses to make a second draft of the same number, and only sees it after the signature.
 
 `sh scripts/build-release.sh` rehearses the build on any Linux computer with Go, `dpkg-deb` and `rpmbuild`. Its program calls itself `dev`, followed by its commit, and its packages take the number of the last version, followed by `+dev` and the commit. Each pull request is tested with them, and they can be downloaded for 7 days from its checks, under the names `faraman-packages` and `faraman-image`.
 
@@ -67,7 +66,7 @@ There is no server: each version is a small [repository for apt](https://manpage
 
 One key signs the versions. Its secret part exists in two places only: a secret of GitHub, which nothing can read before the owner approves a version, and a copy that the owner keeps elsewhere. Its public part is `packaging/faraman.asc`.
 
-This was chosen to stay simple: nothing to install or to type for a version. Its limit is that whoever takes over the account of the owner on GitHub can also sign a version. Protect this account with a second factor.
+This was chosen to stay simple: nothing to install or to type for a version. Its limit is that whoever takes over the account of the owner on GitHub can also sign a version. Protect this account with a [passkey](https://docs.github.com/en/authentication/authenticating-with-a-passkey/about-passkeys): unlike a code, it cannot be given to a false site by mistake.
 
 ### Create it, once
 
@@ -103,7 +102,7 @@ In a pull request, put `faraman.asc` in `packaging/`, and its fingerprint in [in
 
 ### Give it to GitHub
 
-This needs a public repository. Create the rules first, the secret last. In the settings of the repository, open **Environments**, press **New environment**, and name it `signing`:
+Done on 30 December 2026. GitHub protects such a key in public repositories only. To do it again, create the rules first, the secret last. In the settings of the repository, open **Environments**, press **New environment**, and name it `signing`:
 
 1. **Required reviewers**: select it and add the owner. Leave "Prevent self-review" off, or the owner could not approve a version that they started.
 2. Clear **Allow administrators to bypass configured protection rules**, then press **Save protection rules**.
@@ -118,7 +117,7 @@ A workflow changed in another branch or in a pull request cannot read it.
 
 ### Sign on another machine
 
-The owner can take the signature back at any time, without any change for the users: remove the job `sign` of `.github/workflows/release.yml`, and delete the secret. Then, before publishing, download `Release` and `SHA256SUMS` from the draft, run these commands where the key is, and add the two files that they create to the draft:
+The owner can take the signature back at any time, without any change for the users: in `.github/workflows/release.yml`, write `if: false` in the job `sign`, which the next job then does without, and delete the secret. Then, before publishing, download `Release` and `SHA256SUMS` from the draft, run these commands where the key is, and add the two files that they create to the draft:
 
 ```sh
 gpg --local-user "Faraman packages" --clearsign --output InRelease Release     # creates InRelease
@@ -129,4 +128,4 @@ gpg --local-user "Faraman packages" --armor --detach-sign SHA256SUMS           #
 
 `scripts/build-image.sh` makes it with `docker build`, from `packaging/container/`, and saves it in one file. Without Docker, `build-release.sh` leaves it out and says so. Two builds hold the same program, but the files differ, because the image also holds the date and the current list of public authorities, taken from the official image of Alpine Linux.
 
-It is a file of the release and not an image in a registry. It stays as private as the repository, and nobody needs a token of GitHub on their server: the container registry of GitHub [asks for one](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) as long as the image is private. A registry makes sense once the repository is public.
+It is a file of the release and not an image in a registry, so its checksum is signed with the others. A registry would let Docker download it by itself, but needs its own signature: it can come if people use the image.

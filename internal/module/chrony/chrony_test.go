@@ -165,11 +165,11 @@ func TestSocket(t *testing.T) {
 	if doc.Status != contract.StatusOK || len(doc.Views) != 3 {
 		t.Fatal(doc.Status, doc.Messages)
 	}
-	if got := table(t, doc, "clock"); !strings.HasPrefix(got, "yes|web.lab (203.0.113.10)|") {
+	if got := table(t, doc, "clock"); !strings.HasPrefix(got, "yes|web.example.org (203.0.113.10)|") {
 		t.Error(got)
 	}
 	got := table(t, doc, "sources")
-	for _, want := range []string{"kea.lab|203.0.113.11|combined|", "nowhere.example.org||unresolved|0||||\n", "web.lab|203.0.113.10|selected|"} {
+	for _, want := range []string{"kea.example.org|203.0.113.11|combined|", "nowhere.example.org||unresolved|0||||\n", "web.example.org|203.0.113.10|selected|"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is not in\n%s", want, got)
 		}
@@ -250,7 +250,7 @@ func TestService(t *testing.T) {
 
 // A name is only given to a source when it is surely its own.
 func TestNamesFromSocket(t *testing.T) {
-	const names = "[names]\n^,+,kea.lab,"
+	const names = "[names]\n^,+,kea.example.org,"
 	for change, to := range map[string]string{
 		names:                               "[names]\n",
 		names + "5":                         "[names]\n^,+,203.0.113.11,5",
@@ -268,7 +268,7 @@ func TestNamesFromSocket(t *testing.T) {
 		if doc.Status != contract.StatusOK {
 			t.Errorf("%q: %s %v", to, doc.Status, doc.Messages)
 		}
-		if got := table(t, doc, "sources"); strings.Contains(got, "kea.lab") || !strings.Contains(got, "|203.0.113.11|combined|") {
+		if got := table(t, doc, "sources"); strings.Contains(got, "kea.example.org") || !strings.Contains(got, "|203.0.113.11|combined|") {
 			t.Errorf("%q:\n%s", to, got)
 		}
 	}
@@ -306,6 +306,34 @@ func TestSourcesThatStopped(t *testing.T) {
 	}
 	if got := table(t, doc, "sources"); !strings.Contains(got, "|silent|0|2026-12-29T10:29:50Z|") {
 		t.Error(got)
+	}
+}
+
+func TestFarOff(t *testing.T) {
+	for offset, want := range map[string]string{"-0.9": "yes|", "1.5": "far|", "-3600.0": "far|"} {
+		f := recorded(t, "4.9")
+		f.replace("tracking", "C6336402,198.51.100.2,3,1798540426.9,"+offset+",0,0,0,0,0,0,0,8.0,Normal\n")
+		if got := table(t, f.read(t, `{}`), "clock"); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %s", offset, got)
+		}
+	}
+	// Without a source, this matters more.
+	f := recorded(t, "4.9")
+	f.replace("tracking", "C6336402,198.51.100.2,3,1798540426.9,5,0,0,0,0,0,0,0,8.0,Normal\n")
+	f.replace("sources -a", "")
+	doc := f.read(t, `{}`)
+	if got := table(t, doc, "clock"); !strings.HasPrefix(got, "alone|") || doc.Views[0].Columns[1].Title["en"] != "Last source followed" {
+		t.Error(got)
+	}
+}
+
+// Two places without a name are not taken for the same pool.
+func TestNamelessPlaces(t *testing.T) {
+	const line = "^,?,ID#000000000%s,0,6,0,4294967295,0.0,0.0,0.0\n"
+	f := recorded(t, "4.9")
+	f.replace("sources -a", strings.ReplaceAll(line, "%s", "1")+strings.ReplaceAll(line, "%s", "2"))
+	if got, want := table(t, f.read(t, `{}`), "sources"), "ID#0000000001||unresolved|0||||\nID#0000000002||unresolved|0||||\n"; got != want {
+		t.Errorf("%s\nwanted:\n%s", got, want)
 	}
 }
 
@@ -355,7 +383,7 @@ func TestUnknownAnswers(t *testing.T) {
 			"C6336402,198.51.100.2,3,1798540426.9,0,0,0,0,0,0,0,0,8.0,Something new\n",
 			"C6336402,198.51.100.2,3,1798540426.9,0,0,0,0,0,0,0,0,8.0,Normal,more\n"},
 		"sources -a": {"a\n", "^,!,198.51.100.2,2,4,377,6,0,0,0\n", "@,*,198.51.100.2,2,4,377,6,0,0,0\n",
-			"^,*,time.example.org,2,4,377,6,0,0,0\n", "^,*,198.51.100.2,2,4,9,6,0,0,0\n"},
+			"^,*,time.example.org,2,4,377,6,0,0,0\n", "^,*,198.51.100.2,2,4,9,6,0,0,0\n", "^,*,198.51.100.2,2,4,777,6,0,0,0\n"},
 	} {
 		for _, answer := range answers {
 			f := recorded(t, "4.9")

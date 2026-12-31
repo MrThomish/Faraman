@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -105,7 +106,20 @@ type certificateRequest struct {
 
 func (p certificateBody) failed() bool { return p.Problem != "" }
 
+// tryAgain leads to the page through the certificate on trial.
+const tryAgain = certificatePage + "?again="
+
 func (s *Server) certificate(w http.ResponseWriter, r *http.Request) {
+	// A browser usually keeps up to six connections, that were given the
+	// certificate of before. Each answer closes the one that it used, until a
+	// new one is needed.
+	if n, _ := strconv.Atoi(r.URL.Query().Get("again")); n > 0 && n < 8 {
+		if now := s.Certificate.State(); !now.Until.IsZero() && !s.fresh(r, now) {
+			reconnect(w)
+			http.Redirect(w, r, tryAgain+strconv.Itoa(n+1), http.StatusSeeOther)
+			return
+		}
+	}
 	s.showCertificate(w, r, http.StatusOK, "")
 }
 
@@ -294,7 +308,7 @@ func (s *Server) importCertificate(w http.ResponseWriter, r *http.Request) {
 		if p.Problem == "" {
 			recordCertificate(r, "trial")
 			reconnect(w)
-			http.Redirect(w, r, certificatePage, http.StatusSeeOther)
+			http.Redirect(w, r, tryAgain+"1", http.StatusSeeOther)
 			return
 		}
 	}
@@ -348,7 +362,7 @@ func (s *Server) originalCertificate(w http.ResponseWriter, r *http.Request) {
 		if p.Problem == "" {
 			recordCertificate(r, "trial of the original")
 			reconnect(w)
-			http.Redirect(w, r, certificatePage, http.StatusSeeOther)
+			http.Redirect(w, r, tryAgain+"1", http.StatusSeeOther)
 			return
 		}
 	}

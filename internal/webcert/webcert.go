@@ -258,7 +258,8 @@ func (s *Store) TLS() *tls.Config {
 	}
 }
 
-var protocols = []string{"h2", "http/1.1"}
+// protocols is what the server speaks, see agent.Server. HTTP/2 is left out there.
+var protocols = []string{"http/1.1"}
 
 // --- request ---------------------------------------------------------------------
 

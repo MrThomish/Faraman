@@ -52,6 +52,6 @@
 {{template "content" .}}
 </main>
 </div>
-<footer class="foot"><a href="/privacy"{{if eq .Path "/privacy"}} aria-current="page"{{end}}>{{.T "privacy.title"}}</a></footer>
+<footer class="foot"><a href="/privacy"{{if eq .Path "/privacy"}} aria-current="page"{{end}}>{{.T "privacy.title"}}</a>{{if .User}} <p>{{.T "time.zone" "zone" .ZoneName}}</p>{{end}}</footer>
 </body>
 </html>

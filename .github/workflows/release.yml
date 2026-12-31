@@ -49,10 +49,9 @@ jobs:
 
   sign:
     # The only job that can read the key of the packages, after the owner has
-    # approved it. It runs no code of the repository. GitHub protects such a key
-    # in public repositories only: until then, the draft is not signed.
+    # approved it. It runs no code of the repository. To sign on another
+    # machine, write "if: false" here, see docs/releasing.md.
     needs: build
-    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: signing

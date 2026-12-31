@@ -4,13 +4,13 @@ For those who already use Docker or Podman on the machine of the interface. If y
 
 The image holds the **interface only**. An agent reads files of the machine where Kea or OpenVPN runs, or the state of the machine itself, of chrony or of WireGuard, with rights given on that machine: it stays in a package. Proxmox VE needs no agent.
 
-> `scripts/image-test.sh` follows this guide with Docker at each change. It was done once by hand with Podman 5.4 on Debian 13, in December 2026, as root and without root. Never on a real installation, nor with SELinux.
+> `scripts/image-test.sh` follows this guide with Docker at each change. It was done once by hand with Podman 5.4 on Debian 13, in December 2026: whole as root, and the first steps without root. Never on a real installation, nor with SELinux.
 
 The image contains two files: the program, which is the one of the packages, byte for byte, and the list of public certificate authorities. There is no shell and no system in it, so there is nothing else to update. It is for 64-bit Intel and AMD processors.
 
 ## Install
 
-Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser, signed in to GitHub as long as the repository is private. The image exists from version 0.4.0. Download `faraman-0.5.0-image-amd64.tar.gz`, `compose.yaml` and `SHA256SUMS`, and copy them to a new folder on the machine, for example `/srv/faraman`. The image is not in a public registry: this file replaces the download by Docker.
+Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. Download `faraman-0.5.0-image-amd64.tar.gz`, `compose.yaml` and `SHA256SUMS`, and copy them to a new folder on the machine, for example `/srv/faraman`. The image is not in a public registry: this file replaces the download by Docker.
 
 Then, as root:
 
@@ -78,9 +78,10 @@ The same file and the same steps, with these changes:
 
 ## Update and go back
 
-Read the [changelog](../CHANGELOG.md) first. Download the image of the new version and `SHA256SUMS`, check and load it as above, then write its number in both `image:` lines of `compose.yaml` and start:
+Read the [changelog](https://github.com/MrThomish/Faraman/blob/main/CHANGELOG.md) first. Download the image of the new version and its `SHA256SUMS`, check and load it, then write its number in both `image:` lines of `compose.yaml` and start:
 
 ```sh
+grep image-amd64 SHA256SUMS | sha256sum --check      # must answer OK: this checks the image alone
 docker load -i faraman-0.5.1-image-amd64.tar.gz
 sed -i 's/faraman:0.5.0/faraman:0.5.1/' compose.yaml
 docker compose up -d

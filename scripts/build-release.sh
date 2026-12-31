@@ -17,6 +17,13 @@ version=$(printf '%s\n' "$heading" |
   sed -n 's/^## \[\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\] - [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$/\1/p')
 [ -n "$version" ] || fail "\"$heading\" in CHANGELOG.md must look like: ## [1.2.3] - 2026-12-31"
 date=${heading##* }
+# A number or a date that goes back would never be proposed as an update.
+before=$(grep '^## \[[0-9]' CHANGELOG.md | sed -n 's/^## \[\([0-9.]*\)\] - \([0-9-]*\)$/\1 \2/p' | sed -n 2p)
+if [ -n "$before" ]; then
+  [ "$(printf '%s\n' "${before% *}" "$version" | sort -V | tail -n 1)" = "$version" ] && [ "${before% *}" != "$version" ] ||
+    fail "$version in CHANGELOG.md does not come after ${before% *}"
+  [ "$(date -u -d "${before#* }" +%s)" -le "$(date -u -d "$date" +%s)" ] || fail "$version in CHANGELOG.md is dated before ${before% *}"
+fi
 package=$version
 key=packaging/faraman.asc
 

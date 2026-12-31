@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,9 +25,9 @@ import (
 	"github.com/MrThomish/faraman/internal/module"
 )
 
-// limit is a little shorter than the one of module.Runner, so that a slow
+// longest is a little shorter than the one of module.Runner, so that a slow
 // server gives its own message, or an incomplete document, instead of nothing.
-const limit = 4 * time.Second
+const longest = 4 * time.Second
 
 // parallel is how many requests are sent at the same time.
 const parallel = 4
@@ -71,7 +72,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		ReadAt:  r.now().UTC(),
 		Status:  contract.StatusOK,
 	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	ctx, cancel := context.WithTimeout(ctx, longest)
 	defer cancel()
 	if err := r.read(ctx, &doc); err != nil {
 		p := errAnswer
@@ -91,7 +92,7 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 	var version struct {
 		Version string `json:"version"`
 	}
-	if err := s.get(ctx, "/version", &version); err != nil {
+	if err := s.get(ctx, "/version", small, &version); err != nil {
 		return err
 	}
 	doc.Service.Version = version.Version
@@ -101,7 +102,7 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 			"Cette version de Proxmox VE n’est pas prise en charge. Faraman connaît la version 9.")
 	}
 	var rights map[string]map[string]any
-	if err := s.get(ctx, "/access/permissions", &rights); err != nil {
+	if err := s.get(ctx, "/access/permissions", maxAnswer, &rights); err != nil {
 		return err
 	}
 	missing, err := checkRights(rights)
@@ -113,19 +114,22 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 		doc.Messages = append(doc.Messages, contract.Text{"en": en, "fr": fr})
 	}
 	if len(missing) > 0 {
-		list := strings.Join(missing, ", ")
-		partial("The token does not see everything, so that some tables may be incomplete. Give it the role PVEAuditor on the path /. Missing: "+list+".",
-			"Le jeton ne voit pas tout, donc des tableaux peuvent être incomplets. Donnez-lui le rôle PVEAuditor sur le chemin /. Il manque : "+list+".")
+		en, fr := module.Some(missing, 20)
+		partial("The token does not see everything, so that some tables may be incomplete. Give it the role PVEAuditor on the path /. Missing: "+en+".",
+			"Le jeton ne voit pas tout, donc des tableaux peuvent être incomplets. Donnez-lui le rôle PVEAuditor sur le chemin /. Il manque : "+fr+".")
 	}
 
 	var all []resource
-	if err := s.get(ctx, "/cluster/resources", &all); err != nil {
+	if err := s.get(ctx, "/cluster/resources", maxAnswer, &all); err != nil {
 		return err
 	}
 	inv, skipped := sortOut(all)
 	if skipped > 0 {
-		partial(fmt.Sprintf("%d unreadable item(s) were left out.", skipped),
-			fmt.Sprintf("%d élément(s) illisible(s) ont été écartés.", skipped))
+		if skipped == 1 {
+			partial("One unreadable item was left out.", "Un élément illisible a été écarté.")
+		} else {
+			partial(fmt.Sprintf("%d unreadable items were left out.", skipped), fmt.Sprintf("%d éléments illisibles ont été écartés.", skipped))
+		}
 	}
 	// Proxmox shows "unknown" for what pvestatd has not measured recently.
 	var silent []string
@@ -135,19 +139,19 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 		}
 	}
 	if len(silent) > 0 {
-		list := strings.Join(silent, ", ")
-		partial("Proxmox VE has no recent measure for: "+list+". Its pvestatd service may be stopped.",
-			"Proxmox VE n’a pas de mesure récente pour : "+list+". Son service pvestatd est peut-être arrêté.")
+		en, fr := module.Some(silent, 20)
+		partial("Proxmox VE has no recent measure for: "+en+". Its pvestatd service may be stopped.",
+			"Proxmox VE n’a pas de mesure récente pour : "+fr+". Son service pvestatd est peut-être arrêté.")
 	}
 	if len(inv.offline) > 0 {
-		list := strings.Join(inv.offline, ", ")
-		partial("Proxmox VE sees these hosts as offline: "+list+". The state and the network cards of their machines are not known.",
-			"Proxmox VE voit ces hôtes hors ligne : "+list+". L’état et les cartes réseau de leurs machines ne sont pas connus.")
+		en, fr := module.Some(inv.offline, 20)
+		partial("Proxmox VE sees these hosts as offline: "+en+". The state and the network cards of their machines are not known.",
+			"Proxmox VE voit ces hôtes hors ligne : "+fr+". L’état et les cartes réseau de leurs machines ne sont pas connus.")
 	}
 	if failed := s.configs(ctx, inv.guests); len(failed) > 0 {
-		list := strings.Join(failed, ", ")
-		partial("The settings of these guests could not be read, so that their network cards are missing: "+list+".",
-			"Les réglages de ces machines n’ont pas pu être lus, donc leurs cartes réseau manquent : "+list+".")
+		en, fr := module.Some(failed, 20)
+		partial("The settings of these guests could not be read, so that their network cards are missing: "+en+".",
+			"Les réglages de ces machines n’ont pas pu être lus, donc leurs cartes réseau manquent : "+fr+".")
 	}
 	doc.Views = []contract.View{guestsView(inv), nodesView(inv), storageView(inv), networkView(inv)}
 	return nil
@@ -185,6 +189,15 @@ func checkRights(rights map[string]map[string]any) (missing []string, err error)
 	for _, n := range needed {
 		if below := fmt.Sprint(rights[n.path][n.right]); below != "1" && below != "true" {
 			missing = append(missing, n.right+" ("+n.path+")")
+			continue
+		}
+		// A role given on one machine or one storage replaces the one that comes
+		// from above, for example NoAccess. Proxmox VE lists the path, without
+		// the right, or leaves it out when no right remains there.
+		for _, path := range slices.Sorted(maps.Keys(rights)) {
+			if _, has := rights[path][n.right]; !has && strings.HasPrefix(path, n.path+"/") {
+				missing = append(missing, n.right+" ("+path+")")
+			}
 		}
 	}
 	return missing, nil
@@ -206,9 +219,9 @@ func (s *session) configs(ctx context.Context, guests []*guest) []string {
 			var raw map[string]json.RawMessage
 			// "current" leaves out changes that wait for a restart.
 			path := fmt.Sprintf("/nodes/%s/%s/%s/config?current=1", url.PathEscape(string(g.Node)), g.Type, g.VMID)
-			if s.get(ctx, path, &raw) == nil {
+			if s.get(ctx, path, small, &raw) == nil {
 				g.read = true
-				g.onBoot = text(raw["onboot"]) == "1"
+				g.onBoot = on(text(raw["onboot"]))
 				g.cards = cards(string(g.Type), raw)
 			}
 		})

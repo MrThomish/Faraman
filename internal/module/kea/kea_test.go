@@ -37,10 +37,10 @@ func setup(t *testing.T, conf string, files map[string]string) *reader {
 		write("kea.conf", conf)
 	}
 	for suffix, content := range files {
-		write("leases.csv"+suffix, content)
+		write("kea-leases4.csv"+suffix, content)
 	}
 	return &reader{
-		settings: settings{ConfigFile: filepath.Join(dir, "kea.conf"), LeaseFile: filepath.Join(dir, "leases.csv")},
+		settings: settings{ConfigFile: filepath.Join(dir, "kea.conf"), LeaseFile: filepath.Join(dir, "kea-leases4.csv")},
 		// A few minutes after the fixtures were written.
 		now: func() time.Time { return time.Unix(1798466000, 0) },
 	}
@@ -297,6 +297,205 @@ func TestSourcesThatCannotBeRead(t *testing.T) {
 	}
 }
 
+// labels gives what the reader sees in a column, for each row.
+func labels(t *testing.T, v contract.View, column string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for i, c := range v.Columns {
+		if c.ID != column {
+			continue
+		}
+		for _, row := range v.Rows {
+			out[row[0]] = row[i]
+			if s, ok := c.States[row[i]]; ok {
+				out[row[0]] = s.Label["en"]
+			}
+		}
+		return out
+	}
+	t.Fatalf("view %s: no column %s", v.ID, column)
+	return nil
+}
+
+func same4(t *testing.T, what string, got, want map[string]string) {
+	t.Helper()
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s of %s: %q instead of %q", what, k, got[k], w)
+		}
+	}
+}
+
+// A reservation is for a device, not only for an address.
+func TestReservationsAndLeases(t *testing.T) {
+	const conf = `{"Dhcp4": {
+		"subnet4": [
+			{"id": 1, "subnet": "192.0.2.0/24", "reservations": [
+				{"hostname": "right", "hw-address": "00005e005301", "ip-address": "192.0.2.10"},
+				{"hostname": "stolen", "hw-address": "0x00005E005302", "ip-address": "192.0.2.11"},
+				{"hostname": "elsewhere", "hw-address": "00 00 5e 00 53 03", "ip-address": "192.0.2.12"},
+				{"hostname": "absent", "hw-address": "00:00:5e:00:53:04", "ip-address": "192.0.2.13"},
+				{"hostname": "by client", "client-id": "01:0a:0B:c", "ip-address": "192.0.2.14"},
+				{"hostname": "by text", "client-id": "'box'", "ip-address": "192.0.2.15"},
+				{"hostname": "by duid", "duid": "00:03:00:01:0a", "ip-address": "192.0.2.16"},
+				{"hostname": "by circuit", "circuit-id": "0a", "ip-address": "192.0.2.17"},
+				{"hostname": "by circuit, free", "circuit-id": "0b", "ip-address": "192.0.2.18"},
+				{"hostname": "conflict", "hw-address": "00:00:5e:00:53:05", "ip-address": "192.0.2.19"},
+				{"hostname": "name only", "hw-address": "00:00:5e:00:53:06"},
+				{"hostname": "no client id kept", "client-id": "0a0b", "ip-address": "192.0.2.21"}
+			]},
+			{"id": 2, "subnet": "198.51.100.0/24", "reservations-in-subnet": false, "reservations": [
+				{"hostname": "off", "hw-address": "00:00:5e:00:53:07", "ip-address": "198.51.100.10"}
+			]}
+		],
+		"reservations": [{"hostname": "global", "hw-address": "00:00:5e:00:53:08"}]
+	}}`
+	line := func(ip, mac, client, subnet, state string) string {
+		return ip + "," + mac + "," + client + ",3600,1798469000," + subnet + ",0,0,," + state + ",,0\n"
+	}
+	file := header +
+		line("192.0.2.10", "00:00:5e:00:53:01", "", "1", "0") +
+		line("192.0.2.11", "00:00:5e:00:53:99", "", "1", "0") +
+		line("192.0.2.112", "00:00:5e:00:53:03", "", "1", "0") +
+		line("192.0.2.14", "00:00:5e:00:53:20", "01:0a:0b:0c", "1", "0") +
+		line("192.0.2.15", "00:00:5e:00:53:21", "62:6f:78", "1", "0") +
+		line("192.0.2.16", "00:00:5e:00:53:22", "ff:00:00:00:01:00:03:00:01:0a", "1", "0") +
+		line("192.0.2.17", "00:00:5e:00:53:23", "", "1", "0") +
+		line("192.0.2.19", "", "", "1", "1") +
+		line("192.0.2.120", "00:00:5e:00:53:06", "", "1", "0") +
+		line("192.0.2.21", "00:00:5e:00:53:24", "", "1", "0") +
+		line("192.0.2.150", "00:00:5e:00:53:08", "", "1", "0") +
+		line("198.51.100.10", "00:00:5e:00:53:07", "", "2", "0") +
+		line("203.0.113.1", "00:00:5e:00:53:01", "", "9", "0")
+	d := read(t, setup(t, conf, map[string]string{"": file}))
+	same4(t, "lease", labels(t, view(t, d, "reservations"), "lease"), map[string]string{
+		"right": "Active", "stolen": "Address held by another device", "elsewhere": "Active, with another address", "absent": "None",
+		"by client": "Active", "by text": "Active", "by duid": "Active", "by circuit": "", "by circuit, free": "", "conflict": "Address conflict",
+		"name only": "Active", "no client id kept": "", "off": "Reservation not used by Kea", "global": "Reservation not used by Kea",
+	})
+	same4(t, "reservation", labels(t, view(t, d, "leases"), "reserved"), map[string]string{
+		"192.0.2.10": "Reserved", "192.0.2.11": "Reserved for another device", "192.0.2.112": "Another address is reserved for this device",
+		"192.0.2.14": "Reserved", "192.0.2.16": "Reserved", "192.0.2.17": "", "192.0.2.19": "", "192.0.2.21": "",
+		"192.0.2.120": "Dynamic, device has a reservation without address", "192.0.2.150": "Dynamic", "198.51.100.10": "Dynamic", "203.0.113.1": "",
+	})
+	same4(t, "MAC address", labels(t, view(t, d, "reservations"), "mac"), map[string]string{
+		"right": "00:00:5e:00:53:01", "stolen": "00:00:5e:00:53:02", "elsewhere": "00:00:5e:00:53:03", "by client": "",
+	})
+
+	// Where the reservations of all the networks count, from the least to the
+	// most precise place.
+	for change, want := range map[string]string{
+		`"reservations-global": true, "subnet4"`: "Active", `"reservation-mode": "global", "subnet4"`: "Active", `"reservation-mode": "all", "subnet4"`: "Reservation not used by Kea",
+	} {
+		d := read(t, setup(t, strings.Replace(conf, `"subnet4"`, change, 1), map[string]string{"": file}))
+		same4(t, "lease with "+change, labels(t, view(t, d, "reservations"), "lease"), map[string]string{"global": want})
+	}
+	d = read(t, setup(t, strings.Replace(conf, `"id": 1,`, `"id": 1, "reservations-global": true,`, 1), map[string]string{"": file}))
+	same4(t, "lease", labels(t, view(t, d, "reservations"), "lease"), map[string]string{"global": "Active", "right": "Active"})
+}
+
+// Kea moves devices between the subnets of a shared network.
+func TestReservationInSharedNetwork(t *testing.T) {
+	const conf = `{"Dhcp4": {"shared-networks": [{"name": "floor", "subnet4": [
+		{"id": 1, "subnet": "192.0.2.0/24", "reservations": [{"hostname": "a", "hw-address": "00:00:5e:00:53:01", "ip-address": "192.0.2.10"}]},
+		{"id": 2, "subnet": "198.51.100.0/24"}]}]}}`
+	d := read(t, setup(t, conf, map[string]string{"": header + "198.51.100.7,00:00:5e:00:53:01,,3600,1798469000,2,0,0,,0,,0\n"}))
+	same4(t, "lease", labels(t, view(t, d, "reservations"), "lease"), map[string]string{"a": "Active, with another address"})
+	same4(t, "reservation", labels(t, view(t, d, "leases"), "reserved"), map[string]string{"198.51.100.7": "Another address is reserved for this device"})
+}
+
+// The gateway is only given when every device of the subnet receives it.
+func TestGateway(t *testing.T) {
+	routers := func(more string) string { return `"option-data": [{"name": "routers"` + more + `}]` }
+	const own = `, "data": "192.0.2.1"`
+	for name, c := range map[string]struct{ global, class, subnet, pool, want string }{
+		"subnet":                  {"", "", routers(own), "", "192.0.2.1"},
+		"all networks":            {routers(own), "", "", "", "192.0.2.1"},
+		"class before networks":   {routers(own), routers(`, "data": "192.0.2.2"`), "", "", ""},
+		"subnet before class":     {"", routers(`, "data": "192.0.2.2"`), routers(own), "", "192.0.2.1"},
+		"class only":              {"", routers(own), "", "", ""},
+		"another one in the pool": {"", "", routers(own), routers(`, "data": "192.0.2.2"`), ""},
+		"the same in the pool":    {"", "", routers(own), routers(own), "192.0.2.1"},
+		"for some classes":        {"", "", routers(own + `, "client-classes": ["phones"]`), "", ""},
+		"never sent, with data":   {"", "", routers(own + `, "never-send": true`), "", "192.0.2.1"},
+		"never sent, without":     {routers(own), "", routers(`, "never-send": true`), "", ""},
+		"none":                    {"", "", "", "", ""},
+	} {
+		join := func(s string) string {
+			if s != "" {
+				s = ", " + s
+			}
+			return s
+		}
+		conf := `{"Dhcp4": {"client-classes": [{"name": "phones"` + join(c.class) + `}], "subnet4": [{"id": 1, "subnet": "192.0.2.0/24"` + join(c.subnet) +
+			`, "pools": [{"pool": "192.0.2.10-192.0.2.20"` + join(c.pool) + `}]}]` + join(c.global) + `}}`
+		d := read(t, setup(t, conf, map[string]string{"": header}))
+		if got := cell(t, view(t, d, "subnets"), "192.0.2.0/24", "gateway"); got != c.want {
+			t.Errorf("%s: %q instead of %q", name, got, c.want)
+		}
+	}
+}
+
+func TestSubnetDefaults(t *testing.T) {
+	const conf = `{"Dhcp4": {"subnet4": [{"id": 0, "subnet": "192.0.2.0/24"}, {"id": 2, "subnet": "198.51.100.0/24", "valid-lifetime": 4294967295}]}}`
+	d := read(t, setup(t, conf, map[string]string{"": header + row("192.0.2.30", "a")}))
+	v := view(t, d, "subnets")
+	if got := cell(t, v, "192.0.2.0/24", "lifetime"); got != "7200" {
+		t.Errorf("default lease time: %q", got)
+	}
+	if got := cell(t, v, "198.51.100.0/24", "lifetime"); got != "" {
+		t.Errorf("endless lease time: %q", got)
+	}
+	// Up to 2.4, Kea numbers the subnets whose number is 0.
+	if got := cell(t, v, "192.0.2.0/24", "id") + cell(t, view(t, d, "leases"), "192.0.2.30", "subnet"); got != "192.0.2.0/24" {
+		t.Errorf("subnet without a number: %q", got)
+	}
+}
+
+// One wrong subnet hides them all, rather than those that follow it.
+func TestWrongSubnet(t *testing.T) {
+	d := read(t, setup(t, `{"Dhcp4": {"subnet4": [{"id": 1, "subnet": "192.0.2.0/24"}, {"id": 2, "subnet": "x"}]}}`, map[string]string{"": header}))
+	for _, v := range d.Views {
+		if v.ID != "leases" {
+			t.Errorf("the view %s is shown", v.ID)
+		}
+	}
+	if d.Status != contract.StatusPartial || !strings.Contains(d.Messages[0]["fr"], "étendue « x » incorrecte") {
+		t.Errorf("%s %v", d.Status, d.Messages)
+	}
+}
+
+func TestOtherLeaseFile(t *testing.T) {
+	files := map[string]string{"": header}
+	for name, status := range map[string]contract.Status{
+		"/var/lib/kea/other.csv": contract.StatusPartial, "other.csv": contract.StatusPartial, "kea-leases4.csv": contract.StatusOK, "": contract.StatusOK,
+	} {
+		r := setup(t, `{"Dhcp4": {"lease-database": {"type": "memfile", "name": "`+name+`"}}}`, files)
+		if d := read(t, r); d.Status != status {
+			t.Errorf("%q: %s %v", name, d.Status, d.Messages)
+		}
+	}
+	// The same file by another path.
+	r := setup(t, "", files)
+	link := filepath.Join(filepath.Dir(r.LeaseFile), "link")
+	if err := os.Symlink(filepath.Dir(r.LeaseFile), link); err != nil {
+		t.Skip(err)
+	}
+	if !sameFile(filepath.Join(link, "kea-leases4.csv"), r.LeaseFile) {
+		t.Error("a link to the same file is another file")
+	}
+}
+
+func TestIdentifiers(t *testing.T) {
+	for given, want := range map[string]string{
+		"01:2:0A": "01020a", "0x1A2": "01a2", "1a2b": "1a2b", "01 02": "0102", "'a b'": "612062", "": "", "xy": "", "001:02": "", "01::02": "", "''": "",
+	} {
+		if got, ok := identifier(given); got != want || ok != (want != "") {
+			t.Errorf("%q: %q %v", given, got, ok)
+		}
+	}
+}
+
 func TestSettings(t *testing.T) {
 	if _, err := New(json.RawMessage(`{"lease_fil": "x"}`)); err == nil {
 		t.Error("a misspelled setting is accepted")
@@ -313,7 +512,13 @@ func FuzzLeases(f *testing.F) {
 		if set.parse(strings.NewReader(s)) != nil {
 			return
 		}
-		v := leasesView(nil, set, time.Unix(1798466000, 0))
+		conf, err := parseConfig([]byte(`{"Dhcp4": {"subnet4": [{"id": 1, "subnet": "192.0.2.0/24", "reservations": [{"duid": "0a", "ip-address": "192.0.2.1"}]}]}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Unix(1798466000, 0)
+		reservationsView(conf, set, now)
+		v := leasesView(conf, set, now)
 		d := contract.Document{Contract: contract.Version, ID: "x", Title: contract.Text{"en": "x"},
 			Status: contract.StatusOK, ReadAt: time.Unix(1, 0), Views: []contract.View{v}}
 		if err := d.Validate(); err != nil {
@@ -333,7 +538,7 @@ func FuzzConfig(f *testing.F) {
 		now := time.Unix(1798466000, 0)
 		d := contract.Document{Contract: contract.Version, ID: "x", Title: contract.Text{"en": "x"},
 			Status: contract.StatusOK, ReadAt: now, Views: []contract.View{
-				subnetsView(c, nil, now), reservationsView(c, nil, now), optionsView(c)}}
+				subnetsView(c, nil, now), reservationsView(c, &leaseSet{}, now), optionsView(c)}}
 		if err := d.Validate(); err != nil {
 			t.Fatal(err)
 		}

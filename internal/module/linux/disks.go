@@ -1,6 +1,9 @@
 package linux
 
 import (
+	"cmp"
+	"errors"
+	"io/fs"
 	"os"
 	"slices"
 	"strconv"
@@ -10,7 +13,9 @@ import (
 type disk struct {
 	mount, kind string
 	// closed: the agent is not allowed to reach the folder, so to measure it.
-	closed bool
+	// broken: it cannot be measured for another reason, such as a fault of the
+	// disk.
+	closed, broken bool
 	Space
 }
 
@@ -22,7 +27,8 @@ var local = []string{"ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "jfs
 
 type mount struct{ id, parent, device, root, path, kind string }
 
-// disks measures each file system once, at the shortest of its paths. It also
+// disks measures each file system once, at / or where the whole of it is shown
+// rather than one of its folders, which can be mounted elsewhere too. It also
 // tells whether the service of the agent hides /home, on which a disk is often
 // mounted.
 func (r *reader) disks() (list []disk, noHome bool, err error) {
@@ -32,7 +38,18 @@ func (r *reader) disks() (list []disk, noHome bool, err error) {
 		return nil, false, err
 	}
 	mounts := parseMounts(raw)
-	slices.SortStableFunc(mounts, func(a, b mount) int { return strings.Compare(a.path, b.path) })
+	slices.SortStableFunc(mounts, func(a, b mount) int {
+		rank := func(m mount) int {
+			switch {
+			case m.path == "/":
+				return 0
+			case m.root == "/":
+				return 1
+			}
+			return 2
+		}
+		return cmp.Or(rank(a)-rank(b), strings.Compare(a.path, b.path))
+	})
 	list = []disk{}
 	seen, refused := map[string]bool{}, map[string]disk{}
 	for _, m := range mounts {
@@ -46,9 +63,13 @@ func (r *reader) disks() (list []disk, noHome bool, err error) {
 			continue
 		}
 		s, err := r.Space(m.path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // hidden from the agent, or removed since
+		}
 		if err != nil {
 			if _, known := refused[m.device]; !known {
-				refused[m.device] = disk{mount: m.path, kind: m.kind, closed: true}
+				closed := errors.Is(err, fs.ErrPermission)
+				refused[m.device] = disk{mount: m.path, kind: m.kind, closed: closed, broken: !closed}
 			}
 			continue
 		}
@@ -79,7 +100,21 @@ func (d *disk) used() string {
 		return ""
 	}
 	used := d.Size - d.Free
-	total := used + d.Available
+	return percent(used, used+d.Available)
+}
+
+// slots is the share of the inodes in use, as "df -i" shows it. Without a free
+// one, no file can be created, whatever the space left. Some file systems, such
+// as btrfs, have no such limit.
+func (d *disk) slots() string {
+	if d.FreeInodes > d.Inodes {
+		return ""
+	}
+	return percent(d.Inodes-d.FreeInodes, d.Inodes)
+}
+
+// percent rounds up, as df does.
+func percent(used, total uint64) string {
 	if total == 0 || total < used {
 		return ""
 	}

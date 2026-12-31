@@ -1,7 +1,6 @@
 package setup
 
 import (
-	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -34,12 +33,12 @@ type agentModule struct {
 }
 
 const (
+	agentUser     = "faraman-agent" // as in packaging/faraman-agent.service
 	openvpnFolder = "/run/openvpn-server"
 	tmpfilesRule  = "/etc/tmpfiles.d/10-faraman-openvpn.conf"
 	dropIn        = "/etc/systemd/system/faraman-agent.service.d/setup.conf"
 	linuxDropIn   = "/etc/systemd/system/faraman-agent.service.d/linux.conf"
 	socketDropIn  = "/etc/systemd/system/faraman-agent.service.d/socket.conf"
-	unitFolder    = "/etc/systemd/system/"
 	chronySocket  = "/run/faraman-chrony.sock"    // as in packaging/faraman-chrony.socket
 	wgPeers       = "/run/faraman-wireguard.sock" // as in packaging/faraman-wireguard.socket
 )
@@ -53,14 +52,20 @@ type reading struct {
 	groups, closed []string
 	// linux tells that the state of the machine is read too.
 	linux bool
-	// units answer for the agent when it must not have the right to ask.
-	units []unit
+	// sockets answer for the agent when it must not have the right to ask.
+	sockets []string
 }
 
-// unit is a socket of systemd, and the service that answers on it.
-type unit struct {
-	name            string
-	socket, service []byte
+// unit finds a socket of the package, or of a manual installation, and gives
+// the service that answers on it.
+func (s *Setup) unit(name string) (string, error) {
+	for _, folder := range []string{"/etc/systemd/system/", "/usr/lib/systemd/system/"} {
+		if _, err := os.Stat(s.at(folder + name + ".socket")); err == nil {
+			service, err := os.ReadFile(s.at(folder + name + "@.service"))
+			return string(service), err
+		}
+	}
+	return "", fmt.Errorf("systemd does not have %s.socket: copy it from the folder packaging of this version, see \"Without a package\" in the installation guide", name)
 }
 
 // agent configures a machine whose services are read by an agent.
@@ -68,6 +73,11 @@ func (s *Setup) agent(from string) error {
 	path := s.at("/etc/faraman/agent.json")
 	if err := s.untouched(path, "To check it: faraman agent -config "+path+" -check. To start: systemctl enable --now faraman-agent"); err != nil {
 		return err
+	}
+	if s.Root == "" {
+		if _, err := user.Lookup(agentUser); err != nil {
+			return fmt.Errorf("the user %s does not exist: install this version first, see the installation guide", agentUser)
+		}
 	}
 	var i *invitation
 	var err error
@@ -84,6 +94,12 @@ func (s *Setup) agent(from string) error {
 	}
 	if err != nil {
 		return err
+	}
+
+	for _, f := range i.files(s) {
+		if err := conflict(f); err != nil {
+			return err
+		}
 	}
 
 	r := &reading{}
@@ -134,8 +150,8 @@ func (s *Setup) agent(from string) error {
 	if r.linux {
 		s.say("So that it can ask systemd and apt or dnf, its service gets three more rights, in %s. Its user still has no right to change anything.", linuxDropIn)
 	}
-	for _, u := range r.units {
-		switch u.name {
+	for _, name := range r.sockets {
+		switch name {
 		case "faraman-chrony":
 			s.say("So that it can read the state of chrony, but never change its clock, systemd opens %s to the group faraman. chrony is neither changed nor restarted.", chronySocket)
 		case "faraman-wireguard":
@@ -151,23 +167,26 @@ func (s *Setup) agent(from string) error {
 	if err := s.write(files); err != nil {
 		return err
 	}
+	commands := [][]string{{"systemctl", "daemon-reload"}}
 	if len(r.status) > 0 {
-		if err := s.System("systemd-tmpfiles", "--create", s.at(tmpfilesRule)); err != nil {
-			return err
-		}
+		commands = append(commands, []string{"systemd-tmpfiles", "--create", s.at(tmpfilesRule)})
 	}
-
-	if err := s.System("systemctl", "daemon-reload"); err != nil {
-		return err
+	for _, name := range r.sockets {
+		commands = append(commands, []string{"systemctl", "enable", "--now", name + ".socket"})
 	}
-	for _, u := range r.units {
-		if err := s.System("systemctl", "enable", "--now", u.name+".socket"); err != nil {
+	for n, c := range commands {
+		if err := s.System(c[0], c[1:]...); err != nil {
+			// The configuration is there: this assistant will not start again.
+			s.say("\nThe configuration is written, but a command failed. Correct the cause, then run, as root:")
+			for _, left := range append(commands[n:], []string{"systemctl", "enable", "--now", "faraman-agent"}) {
+				s.say("  %s", strings.Join(left, " "))
+			}
 			return err
 		}
 	}
 
 	s.title("Check, with the rights of the agent")
-	check := []string{"-u", "faraman", "-g", "faraman"}
+	check := []string{"-u", agentUser, "-g", "faraman"}
 	for _, g := range r.groups {
 		check = append(check, "-G", g)
 	}
@@ -312,30 +331,38 @@ func (s *Setup) chrony(r *reading) error {
 		s.say("chrony does not answer on its local port here, for example because of its setting \"cmdport 0\". systemd will ask it for the agent.")
 	}
 	if clients || closed {
-		user, err := s.chronyUser()
-		if err != nil {
+		if err := s.chronyUser(); err != nil {
 			return err
 		}
-		service := bytes.Replace(faraman.ChronyService, []byte("\nUser=_chrony\n"), []byte("\nUser="+user+"\n"), 1)
-		r.units = append(r.units, unit{"faraman-chrony", faraman.ChronySocket, service})
+		r.sockets = append(r.sockets, "faraman-chrony")
 		settings["socket"] = chronySocket
 	}
 	r.modules = append(r.modules, agentModule{r.freeModule("time"), "chrony", settings})
 	return nil
 }
 
-// chronyUser finds the user of chrony, whose name depends on the distribution.
-func (s *Setup) chronyUser() (string, error) {
+// chronyUser checks that the service has the user of chrony, whose name depends
+// on the distribution.
+func (s *Setup) chronyUser() error {
+	service, err := s.unit("faraman-chrony")
+	if err != nil {
+		return err
+	}
 	users, err := os.ReadFile(s.at("/etc/passwd"))
 	if err != nil {
-		return "", err
+		return err
 	}
 	for line := range strings.Lines(string(users)) {
-		if name, _, _ := strings.Cut(line, ":"); name == "_chrony" || name == "chrony" {
-			return name, nil
+		name, _, _ := strings.Cut(line, ":")
+		if name != "_chrony" && name != "chrony" {
+			continue
 		}
+		if !strings.Contains(service, "\nUser="+name+"\n") {
+			return fmt.Errorf("chrony runs as the user %s here: write this name in faraman-chrony@.service, after \"User=\", then start the assistant again", name)
+		}
+		return nil
 	}
-	return "", errors.New("chrony is not installed on this machine: install it first, then start the assistant again")
+	return errors.New("chrony is not installed on this machine: install it first, then start the assistant again")
 }
 
 func (s *Setup) wireguard(r *reading) error {
@@ -344,7 +371,10 @@ func (s *Setup) wireguard(r *reading) error {
 	}
 	s.say("Faraman shows which peers have a session, and what was exchanged. It never asks for a private key.")
 	s.say("WireGuard only knows them by their public key: to give them names, see \"WireGuard\" in the installation guide.")
-	r.units = append(r.units, unit{"faraman-wireguard", faraman.WireGuardSocket, faraman.WireGuardService})
+	if _, err := s.unit("faraman-wireguard"); err != nil {
+		return err
+	}
+	r.sockets = append(r.sockets, "faraman-wireguard")
 	r.modules = append(r.modules, agentModule{r.freeModule("wireguard"), "wireguard", map[string]any{}})
 	return nil
 }
@@ -440,6 +470,9 @@ var groupOf = func(info fs.FileInfo) string {
 // listens on all of them.
 func listen(i *invitation) string {
 	port := strconv.Itoa(i.Port)
+	if i.Host == "localhost" {
+		return "127.0.0.1:" + port
+	}
 	if own(i.Host) {
 		return net.JoinHostPort(i.Host, port)
 	}
@@ -464,6 +497,29 @@ func loopback(host string) bool {
 	return host == "localhost" || net.ParseIP(host).IsLoopback()
 }
 
+// rights opens the files of the service to the agent, and closes to it what the
+// interface needs on this machine. The unit of the agent already names the
+// usual files, but there can be several tokens.
+func (s *Setup) rights(r *reading) string {
+	text := ""
+	if len(r.groups) > 0 {
+		text = "# Lets the agent read the files of the service.\nSupplementaryGroups=" + strings.Join(r.groups, " ") + "\n"
+	}
+	tokens, _ := filepath.Glob(s.at("/etc/faraman/*-token"))
+	for _, path := range tokens {
+		if path = s.system(path); path != "/etc/faraman/pve-token" {
+			text += "# Only the interface needs it.\nInaccessiblePaths=-" + path + "\n"
+		}
+	}
+	return text
+}
+
+// files are those that the invitation holds.
+func (i *invitation) files(s *Setup) []file {
+	name := s.at("/etc/faraman/" + i.Name)
+	return []file{shared(s.at("/etc/faraman/ca.crt"), []byte(i.CA)), shared(name+".crt", []byte(i.Cert)), shared(name+".key", []byte(i.Key))}
+}
+
 func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {
 	cert, key := "/etc/faraman/"+i.Name+".crt", "/etc/faraman/"+i.Name+".key"
 	conf, err := encode(&agentFile{Name: i.Name, Listen: listen(i), Modules: r.modules,
@@ -472,18 +528,15 @@ func (s *Setup) agentFiles(i *invitation, r *reading) ([]file, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := []file{shared(s.at("/etc/faraman/ca.crt"), []byte(i.CA)), shared(s.at(cert), []byte(i.Cert)), shared(s.at(key), []byte(i.Key))}
-	if len(r.groups) > 0 {
-		files = append(files, public(s.at(dropIn), []byte("# Written by \"faraman setup\": lets the agent read the files of the service.\n[Service]\nSupplementaryGroups="+strings.Join(r.groups, " ")+"\n")))
+	files := i.files(s)
+	if rights := s.rights(r); rights != "" {
+		files = append(files, public(s.at(dropIn), []byte("# Written by \"faraman setup\".\n[Service]\n"+rights)))
 	}
 	if r.linux {
 		files = append(files, public(s.at(linuxDropIn), faraman.AgentLinux))
 	}
-	if len(r.units) > 0 {
+	if len(r.sockets) > 0 {
 		files = append(files, public(s.at(socketDropIn), faraman.AgentSocket))
-	}
-	for _, u := range r.units {
-		files = append(files, public(s.at(unitFolder+u.name+".socket"), u.socket), public(s.at(unitFolder+u.name+"@.service"), u.service))
 	}
 	if len(r.status) > 0 {
 		rule := "# Written by \"faraman setup\": lets the agent read the sessions of OpenVPN.\n# Keep the 10- in the name of this file: the first rule for a folder wins.\nd " + openvpnFolder + " 0710 root faraman -\n"

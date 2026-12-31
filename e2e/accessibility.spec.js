@@ -43,6 +43,24 @@ async function check(page, rules) {
 const middle = Math.ceil(pages.length / 2);
 const parts = { "first half": pages.slice(0, middle), "second half": pages.slice(middle) };
 
+// The structure is the same in both languages: one theme is enough.
+for (const [part, paths] of Object.entries(parts)) {
+  test(`every page passes the rules, ${part}, in English`, async ({ browser, site, session }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ storageState: session, colorScheme: "light", locale: "en-GB" });
+    const page = await context.newPage();
+    for (const path of paths) {
+      await test.step(path, async () => {
+        await page.goto(site + path);
+        await expect(page.locator("html")).toHaveAttribute("lang", "en");
+        await unfold(page);
+        await check(page);
+      });
+    }
+    await context.close();
+  });
+}
+
 for (const colorScheme of ["light", "dark"]) {
   for (const [part, paths] of Object.entries(parts)) {
     test(`every page passes the rules, ${part}, ${colorScheme} theme`, async ({ browser, site, session }) => {
@@ -134,7 +152,7 @@ test("failures pass the rules and are written in words", async ({ browser, site,
     await page.selectOption("#demo-vpn", situation);
     await page.locator("form", { has: page.locator("#demo-vpn") }).getByRole("button").click();
   };
-  for (const [situation, words] of [["down", "Injoignable"], ["stopped", "Incomplet"], ["unknown", "Non pris en charge"]]) {
+  for (const [situation, words] of [["down", "Lecture impossible"], ["stopped", "Incomplet"], ["unknown", "Non pris en charge"]]) {
     await change(situation);
     await expect(page.getByRole("region", { name: "VPN-DEMO" })).toContainText(words);
     await expect(page.getByRole("region", { name: "DHCP-DEMO" })).toContainText("Données à jour");
@@ -180,6 +198,21 @@ test("pages fit a narrow screen and very large text", async ({ browser, site, se
     await fits("/", "arranged overview");
     await context.clearCookies({ name: "faraman-overview" });
   }
+  await context.close();
+});
+
+test("forced colours follow the device, whatever theme was chosen", async ({ browser, site, session }) => {
+  const context = await browser.newContext({ storageState: session, locale: "fr-FR", colorScheme: "dark", forcedColors: "active" });
+  await context.addCookies([{ name: "faraman-theme", value: "light", url: site }]);
+  const page = await context.newPage();
+  await page.goto(site + "/s/dhcp/dhcp/leases?sort=name");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  // The sort arrow and the ground must not both be dark.
+  const [ground, arrow] = await page.evaluate(() => {
+    const light = (colour) => colour.match(/\d+/g).slice(0, 3).reduce((a, b) => a + Number(b), 0) / 3;
+    return [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector(".arrow.ascending .up")).fill].map(light);
+  });
+  expect(Math.abs(ground - arrow), `ground ${ground}, arrow ${arrow}`).toBeGreaterThan(128);
   await context.close();
 });
 

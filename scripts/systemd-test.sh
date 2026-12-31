@@ -104,7 +104,19 @@ keys_kept() {
   grep -q '^\[end\]$' socket.txt
   journalctl --no-pager --quiet --namespace='+faraman' -o cat > journal.txt
   no_key socket.txt answer.json journal.txt
-  if runuser -u faraman -- wg show wg0 public-key 2> /dev/null; then echo "the user faraman can read WireGuard by itself"; exit 1; fi
+  if runuser -u faraman-agent -g faraman -- wg show wg0 public-key 2> /dev/null; then echo "the user of the agent can read WireGuard by itself"; exit 1; fi
+}
+
+# On the machine of the interface, the agent sees neither its keys nor its files.
+apart() {
+  agent=$(systemctl show -p MainPID --value faraman-agent) interface=$(systemctl show -p MainPID --value faraman)
+  [ "$(ps -o user:20= -p "$agent") $(ps -o user:20= -p "$interface")" = "faraman-agent faraman" ]
+  for name in users.key web.key faraman-interface.key; do
+    [ -s /etc/faraman/$name ]
+    [ ! -s "/proc/$agent/root/etc/faraman/$name" ] || { echo "the agent sees $name"; exit 1; }
+  done
+  if runuser -u faraman-agent -g faraman -- ls "/proc/$interface/root/" 2> /dev/null; then echo "the agent can look into the interface"; exit 1; fi
+  if runuser -u faraman-agent -g faraman -- ls /var/lib/faraman 2> /dev/null; then echo "the agent sees the accounts"; exit 1; fi
 }
 
 # chrony forgets its clients when it stops. The agent keeps what the sockets say
@@ -256,6 +268,7 @@ site() { if grep -q '"listen": ":443"' /etc/faraman/faraman.json; then echo http
 
 services() {
   systemctl is-active faraman-agent faraman
+  apart
   if command -v getenforce > /dev/null; then echo "SELinux: $(getenforce), $(ps -o label= -C faraman | sort -u)"; fi
   runuser -u faraman -- faraman serve -config /etc/faraman/faraman.json -check
   # Active means started: the interface answers a moment later.
@@ -411,16 +424,17 @@ END
 vpn_restarted() {
   systemctl restart openvpn-server@server
   [ "$(stat -c '%U %G %a' /run/openvpn-server/status-server.log)" = "root faraman 640" ]
-  runuser -u faraman -- cat /run/openvpn-server/status-server.log > /dev/null
+  runuser -u faraman-agent -g faraman -- cat /run/openvpn-server/status-server.log > /dev/null
 }
 
 # The configuration written by hand, as in the guide.
 by_hand() {
   echo "== Faraman, configured by hand"
   useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin faraman
+  useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin faraman-agent
   install -d -m 750 -o root -g faraman /etc/faraman
   install -d -m 700 -o faraman -g faraman /var/lib/faraman
-  cp "$src"/packaging/*.service /etc/systemd/system/
+  cp "$src"/packaging/*.service "$src"/packaging/*.socket /etc/systemd/system/
   cp "$src/packaging/journald@faraman.conf" /etc/systemd/
   cp pki/ca.crt pki/both.* pki/faraman-interface.* pki/web.* /etc/faraman/
   cat > /etc/faraman/agent.json <<'END'
@@ -454,7 +468,6 @@ END
   systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf
   install -D -m 644 "$src/packaging/agent-linux.conf" /etc/systemd/system/faraman-agent.service.d/linux.conf
   install -m 644 "$src/packaging/agent-socket.conf" /etc/systemd/system/faraman-agent.service.d/socket.conf
-  cp "$src/packaging/faraman-chrony.socket" "$src/packaging/faraman-wireguard.socket" /etc/systemd/system/
   sed -i "s/^User=_chrony$/User=$chrony_user/" /etc/systemd/system/faraman-chrony@.service
   printf '[Service]\nSupplementaryGroups=%s\n' $group > /etc/systemd/system/faraman-agent.service.d/override.conf
   systemctl daemon-reload
@@ -464,7 +477,7 @@ END
   sed 's|{ "socket": "/run/faraman-chrony.sock", "clients": true }|{}|' /etc/faraman/agent.json > port.json
   if grep -q chrony.sock port.json; then exit 1; fi
   install -m 640 -g faraman port.json /etc/faraman/port.json
-  { runuser -u faraman -- faraman agent -config /etc/faraman/port.json -check || true; } | tee port.txt
+  { runuser -u faraman-agent -g faraman -- faraman agent -config /etc/faraman/port.json -check || true; } | tee port.txt
   grep -q '^time: ok$' port.txt
   rm /etc/faraman/port.json
 }
@@ -532,11 +545,11 @@ case "$1" in
     grep 'installed by hand is still the one in use' add.log
     [ "$(started)" = "$before" ]
     install -d -m 700 /root/faraman-manual
-    mv /usr/local/bin/faraman /etc/systemd/system/faraman.service /etc/systemd/system/faraman-agent.service /root/faraman-manual/
+    mv /usr/local/bin/faraman /etc/systemd/system/faraman*.service /etc/systemd/system/faraman*.socket /root/faraman-manual/
     hash -r
     systemctl daemon-reload
-    systemctl reenable faraman-agent faraman
-    systemctl restart faraman-agent faraman
+    systemctl reenable faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
+    systemctl restart faraman-chrony.socket faraman-wireguard.socket faraman-agent faraman
     packaged
     ;;
   update)
@@ -585,6 +598,7 @@ case "$1" in
     fi
     rm -rf /etc/faraman /etc/systemd/system/faraman* /var/lib/faraman /var/log/journal/*.faraman
     userdel faraman
+    userdel faraman-agent
     echo "all good"
     exit
     ;;

@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -27,6 +28,7 @@ import (
 	"github.com/MrThomish/faraman/internal/auth"
 	"github.com/MrThomish/faraman/internal/collector"
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/limit"
 	"github.com/MrThomish/faraman/internal/webcert"
 )
 
@@ -119,6 +121,13 @@ func (s *Server) Handler() (http.Handler, error) {
 		s.message(w, r, http.StatusNotFound, "notfound")
 	})
 
+	// A page can hold a table of a few MiB. A browser asks for six at once at
+	// most, and someone can use two of them.
+	limited := limit.Handler(private, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "10")
+		s.message(w, r, http.StatusServiceUnavailable, "busy")
+	}), pagesAtOnce, pagesEach, func(r *http.Request) string { return viewer(r).Name })
+
 	mux := http.NewServeMux()
 	files := http.StripPrefix("/static/", http.FileServerFS(static))
 	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
@@ -142,14 +151,25 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("GET /privacy", s.privacy)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if viewer(r) == nil {
-			next := "/login"
+			q := url.Values{}
 			if r.Method == http.MethodGet && r.URL.Path != "/" {
-				next += "?" + url.Values{"next": {r.URL.RequestURI()}}.Encode()
+				q.Set("next", r.URL.RequestURI())
+			}
+			if _, err := r.Cookie(s.cookieName()); err == nil {
+				if _, err := s.Auth.Accounts(); err != nil { // the session may still be good
+					s.failed(w, r, err)
+					return
+				}
+				q.Set("ended", "")
+			}
+			next := "/login"
+			if len(q) > 0 {
+				next += "?" + q.Encode()
 			}
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
-		private.ServeHTTP(w, r)
+		limited.ServeHTTP(w, r)
 	})
 
 	// Requests that change something must come from Faraman's own pages.
@@ -216,11 +236,11 @@ func (s *Server) protect(next http.Handler) http.Handler {
 		if s.insist(w, r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		limit := int64(16 << 10)
+		size := int64(16 << 10)
 		if r.URL.Path == certificatePage+"/import" {
-			limit = importLimit
+			size = importLimit
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		r.Body = http.MaxBytesReader(w, r.Body, size)
 		start := time.Now()
 		next.ServeHTTP(w, r)
 		// The query is left out: it may hold the name of a person's device.
@@ -290,7 +310,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	p := page{
 		locale: l, Title: l.T(title), Version: s.Version, Assets: s.assets,
 		Palette: oneOf(pref(r, "palette"), palettes), Theme: oneOf(pref(r, "theme"), themes), Size: oneOf(pref(r, "size"), sizes), Spacing: oneOf(pref(r, "spacing"), spacings),
-		Path: r.URL.RequestURI(), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
+		Path: lasting(r.URL), Demo: s.Demo != nil, Body: body, Home: r.URL.Path == "/",
 	}
 	if r.Method != http.MethodGet || p.Home {
 		p.Path = "/"
@@ -313,16 +333,77 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	if name == "search" {
 		p.Query = r.URL.Query().Get("q")
 	}
-	var out bytes.Buffer
-	if err := s.pages[name].Execute(&out, p); err != nil {
+	out := &draft{to: w, status: status, lang: l.Lang}
+	err := s.pages[name].Execute(out, p)
+	switch {
+	case err == nil:
+		_ = out.send()
+	case out.gone != nil: // nobody reads any more
+	default:
 		slog.Error("page cannot be built", "page", name, "error", err)
+		if out.sent {
+			panic(http.ErrAbortHandler) // the browser says that the page is cut
+		}
 		http.Error(w, "Internal error", http.StatusInternalServerError)
-		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Language", l.Lang)
-	w.WriteHeader(status)
-	_, _ = out.WriteTo(w)
+}
+
+// draft keeps the start of a page, so that a fault gives an error instead of
+// half a page. The rest goes to the browser as it is written: a large table read
+// slowly by several people does not fill the memory.
+type draft struct {
+	to     http.ResponseWriter
+	status int
+	lang   string
+	start  bytes.Buffer
+	sent   bool
+	gone   error
+}
+
+const draftSize = 256 << 10
+
+const (
+	pagesAtOnce = 24
+	pagesEach   = 12
+)
+
+func (d *draft) Write(b []byte) (int, error) {
+	if !d.sent && d.start.Len()+len(b) <= draftSize {
+		return d.start.Write(b)
+	}
+	if d.send() != nil {
+		return 0, d.gone
+	}
+	n, err := d.to.Write(b)
+	d.gone = err
+	return n, err
+}
+
+func (d *draft) send() error {
+	if d.sent || d.gone != nil {
+		return d.gone
+	}
+	d.sent = true
+	d.to.Header().Set("Content-Type", "text/html; charset=utf-8")
+	d.to.Header().Set("Content-Language", d.lang)
+	d.to.WriteHeader(d.status)
+	_, d.gone = d.start.WriteTo(d.to)
+	return d.gone
+}
+
+// passing are the parameters that tell once what was just done.
+var passing = map[string]bool{"done": true, "saved": true, "sent": true, "again": true}
+
+// lasting is the address of a page without what is only said once.
+func lasting(u *url.URL) string {
+	q := u.Query()
+	for k := range passing {
+		q.Del(k)
+	}
+	if len(q) == 0 {
+		return u.EscapedPath()
+	}
+	return u.EscapedPath() + "?" + q.Encode()
 }
 
 func viewPath(source, doc, view string) string { return "/s/" + source + "/" + doc + "/" + view }
@@ -358,6 +439,8 @@ func (s *Server) message(w http.ResponseWriter, r *http.Request, status int, key
 type loginPage struct {
 	Problem   string
 	SignedOut bool
+	Ended     bool
+	Long      bool
 	Name      string
 	Next      string
 	Ready     bool
@@ -389,7 +472,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, local(r.URL.Query().Get("next")), http.StatusSeeOther) // #nosec G710 -- see local
 		return
 	}
-	s.showLogin(w, r, http.StatusOK, loginPage{Next: r.URL.Query().Get("next"), SignedOut: r.URL.Query().Has("signed-out"), Ready: r.URL.Query().Has("ready")})
+	s.showLogin(w, r, http.StatusOK, loginPage{Next: r.URL.Query().Get("next"), SignedOut: r.URL.Query().Has("signed-out"), Ended: r.URL.Query().Has("ended"), Ready: r.URL.Query().Has("ready")})
 }
 
 func (s *Server) showLogin(w http.ResponseWriter, r *http.Request, status int, p loginPage) {
@@ -401,7 +484,8 @@ func (s *Server) showLogin(w http.ResponseWriter, r *http.Request, status int, p
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
-	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address(r), r.PostFormValue("duration") == "long")
+	long := r.PostFormValue("duration") == "long"
+	token, why := s.Auth.SignIn(name, r.PostFormValue("password"), r.PostFormValue("code"), address(r), long)
 	if why != auth.Accepted {
 		slog.Warn("sign-in refused", "address", address(r), "reason", string(why))
 		status := http.StatusUnauthorized
@@ -411,7 +495,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		case auth.Unavailable:
 			status = http.StatusServiceUnavailable
 		}
-		s.showLogin(w, r, status, loginPage{Problem: "login." + string(why), Name: name, Next: r.PostFormValue("next")})
+		s.showLogin(w, r, status, loginPage{Problem: "login." + string(why), Name: name, Long: long, Next: r.PostFormValue("next")})
 		return
 	}
 	slog.Info("signed in", "address", address(r), "user", name)
@@ -536,7 +620,8 @@ func (l locale) health(st *collector.State, d *collector.Document) health {
 		h.Problems = append(h.Problems, problem{Text: l.T("failure." + string(st.Failure))})
 	}
 	if d != nil {
-		for _, m := range d.Messages {
+		// The messages that came with the data shown still hold for it.
+		for _, m := range slices.Concat(d.Messages, d.KeptMessages) {
 			text, lang := l.text(m)
 			h.Problems = append(h.Problems, problem{text, lang})
 		}
@@ -747,9 +832,13 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 	if h.Kept != "" {
 		v = old(v)
 	}
+	q := r.URL.Query()
+	if v.Kind == contract.KindFacts {
+		q = nil // one row, that nothing can sort or filter
+	}
 	p := viewPage{
 		Source: st.Name, Health: h, Facts: v.Kind == contract.KindFacts,
-		Table: l.table(v, r.URL.Path, r.URL.Query()),
+		Table: l.table(v, r.URL.Path, q),
 	}
 	p.Title, _ = l.text(v.Title)
 	p.Doc, _ = l.text(d.Title)
@@ -772,45 +861,10 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := s.locale(r)
-	rows, _, _, _ := l.selectRows(v, r.URL.Query())
-	var out bytes.Buffer
-	out.WriteString("\ufeff") // lets spreadsheets recognise UTF-8
-	c := csv.NewWriter(&out)
-	c.UseCRLF = true
-	if l.Lang == "fr" {
-		c.Comma = ';' // what spreadsheets expect where the comma is decimal
+	rows := v.Rows
+	if v.Kind != contract.KindFacts {
+		rows, _, _, _ = l.selectRows(v, r.URL.Query())
 	}
-	header := make([]string, len(v.Columns))
-	for i := range v.Columns {
-		header[i], _ = l.text(v.Columns[i].Title)
-		switch v.Columns[i].Type {
-		case contract.TypeTime:
-			header[i] += " (" + s.Zone.String() + ")"
-		case contract.TypeBytes:
-			header[i] += " (" + strings.TrimLeft(l.bytes(0), "0\u00a0") + ")"
-		case contract.TypeDuration:
-			header[i] += " (s)"
-		case contract.TypePercent:
-			header[i] += " (%)"
-		}
-	}
-	_ = c.Write(header)
-	for _, row := range rows {
-		line := make([]string, len(row))
-		for i, raw := range row {
-			switch v.Columns[i].Type {
-			case contract.TypeTime:
-				if t, err := time.Parse(time.RFC3339, raw); err == nil {
-					raw = t.In(s.Zone).Format("2006-01-02 15:04:05")
-				}
-			case contract.TypeState:
-				raw = l.cell(&v.Columns[i], raw).Text
-			}
-			line[i] = harmless(raw)
-		}
-		_ = c.Write(line)
-	}
-	c.Flush()
 	// The file leaves Faraman: say who took which table. The filter is left out,
 	// it may hold the name of a person's device.
 	slog.Info("table exported", "address", address(r), "user", viewer(r).Name, "table", st.ID+"/"+d.ID+"/"+v.ID)
@@ -828,7 +882,51 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 	name := fmt.Sprintf("faraman-%s-%s.csv", table, at.In(s.Zone).Format("20060102-1504"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	_, _ = out.WriteTo(w)
+	// Written as it goes: the file of a large table does not fill the memory.
+	_, _ = io.WriteString(w, "\ufeff") // lets spreadsheets recognise UTF-8
+	c := csv.NewWriter(w)
+	c.UseCRLF = true
+	if l.Lang == "fr" {
+		c.Comma = ';' // what spreadsheets expect where the comma is decimal
+	}
+	header := make([]string, len(v.Columns))
+	for i := range v.Columns {
+		header[i], _ = l.text(v.Columns[i].Title)
+		switch v.Columns[i].Type {
+		case contract.TypeTime:
+			header[i] += " (" + l.ZoneName() + ")"
+		case contract.TypeBytes:
+			header[i] += " (" + strings.TrimLeft(l.bytes(0), "0\u00a0") + ")"
+		case contract.TypeDuration:
+			header[i] += " (s)"
+		case contract.TypePercent:
+			header[i] += " (%)"
+		}
+	}
+	_ = c.Write(header)
+	slow, start := http.NewResponseController(w), time.Now()
+	for n, row := range rows {
+		// A slow network has the usual time for each part, and ten minutes in all.
+		if n%1000 == 0 && time.Since(start) < 10*time.Minute {
+			_ = slow.SetWriteDeadline(time.Now().Add(30 * time.Second))
+		}
+		line := make([]string, len(row))
+		for i, raw := range row {
+			switch v.Columns[i].Type {
+			case contract.TypeTime:
+				if t, err := time.Parse(time.RFC3339, raw); err == nil {
+					raw = t.In(s.Zone).Format("2006-01-02 15:04:05")
+				}
+			case contract.TypeState:
+				raw = l.cell(&v.Columns[i], raw).Text
+			}
+			line[i] = harmless(raw)
+		}
+		if c.Write(line) != nil {
+			return // nobody reads any more
+		}
+	}
+	c.Flush()
 }
 
 // harmless stops a spreadsheet from running a cell as a formula. Device names

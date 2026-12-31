@@ -22,6 +22,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MrThomish/faraman/internal/agent"
 )
 
 // authority signs what the tests ask for.
@@ -409,7 +411,7 @@ func TestBrowsersAreShownTheNewCertificate(t *testing.T) {
 	s.now = func() time.Time { return now }
 	ca := newAuthority(t, "Company", nil)
 	ask(t, s, "localhost")
-	server := &http.Server{TLSConfig: s.TLS(), ConnContext: Context, ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := agent.Server(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/close" {
 			w.Header().Set("Connection", "close")
 		}
@@ -418,7 +420,8 @@ func TestBrowsersAreShownTheNewCertificate(t *testing.T) {
 			answer = Signer(c.Leaf)
 		}
 		_, _ = io.WriteString(w, r.Proto+" "+answer)
-	})}
+	}))
+	server.TLSConfig, server.ConnContext = s.TLS(), Context
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -451,20 +454,20 @@ func TestBrowsersAreShownTheNewCertificate(t *testing.T) {
 			t.Fatalf("%s: %q, resumed %v", path, got, state.DidResume)
 		}
 	}
-	want("/", "HTTP/2.0 Installation", false)
+	want("/", "HTTP/1.1 Installation", false)
 	if err := s.Try(text(ca.certify(t, s, nil))); err != nil {
 		t.Fatal(err)
 	}
-	want("/", "HTTP/2.0 Installation", false) // the connection of before
-	want("/close", "HTTP/2.0 Installation", false)
+	want("/", "HTTP/1.1 Installation", false) // the connection of before
+	want("/close", "HTTP/1.1 Installation", false)
 	time.Sleep(50 * time.Millisecond) // the end of the connection reaches the client
-	want("/", "HTTP/2.0 Company", false)
-	want("/close", "HTTP/2.0 Company", false)
+	want("/", "HTTP/1.1 Company", false)
+	want("/close", "HTTP/1.1 Company", false)
 	time.Sleep(50 * time.Millisecond)
 	// The certificate of before comes back, and its session with it.
 	now = now.Add(TrialTime)
-	want("/", "HTTP/2.0 Installation", true)
-	want("/close", "HTTP/2.0 Installation", true)
+	want("/", "HTTP/1.1 Installation", true)
+	want("/close", "HTTP/1.1 Installation", true)
 	time.Sleep(50 * time.Millisecond)
 
 	// Once the new one is kept, a session of the old one is worth nothing: the
@@ -475,9 +478,9 @@ func TestBrowsersAreShownTheNewCertificate(t *testing.T) {
 	if err := s.Keep(); err != nil {
 		t.Fatal(err)
 	}
-	want("/close", "HTTP/2.0 Company", false)
+	want("/close", "HTTP/1.1 Company", false)
 	time.Sleep(50 * time.Millisecond)
-	want("/close", "HTTP/2.0 Company", true)
+	want("/close", "HTTP/1.1 Company", true)
 }
 
 func TestForget(t *testing.T) {

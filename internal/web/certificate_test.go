@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MrThomish/faraman/internal/agent"
 	"github.com/MrThomish/faraman/internal/auth"
 	"github.com/MrThomish/faraman/internal/webcert"
 )
@@ -72,13 +73,20 @@ func TestTheCertificateIsHiddenFromOthers(t *testing.T) {
 func TestTheCertificateAsksForThePassword(t *testing.T) {
 	s := open(t).signIn()
 	form := url.Values{"names": {"faraman.example.org, 192.0.2.10"}}
-	resp, body := s.send("POST", "/admin/certificate/new-request", form)
-	if resp.StatusCode != http.StatusUnprocessableEntity {
-		t.Errorf("without a password: %d", resp.StatusCode)
-	}
-	s.has(body, "Le mot de passe ou le code est faux", "faraman.example.org, 192.0.2.10</textarea>")
-	if request, _ := s.demo.Certificate.Request(); request != nil {
-		t.Error("a request was made")
+	for _, password := range []string{"", "wrong"} {
+		problem := "Plus de 10 minutes ont passé"
+		if password != "" {
+			form["current-password"], form["current-code"] = []string{password}, []string{"000000"}
+			problem = "Le mot de passe ou le code est faux"
+		}
+		resp, body := s.send("POST", "/admin/certificate/new-request", form)
+		if resp.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("password %q: %d", password, resp.StatusCode)
+		}
+		s.has(body, problem, "faraman.example.org, 192.0.2.10</textarea>")
+		if request, _ := s.demo.Certificate.Request(); request != nil {
+			t.Error("a request was made")
+		}
 	}
 }
 
@@ -278,22 +286,39 @@ func TestACertificateIsKeptThroughItself(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &http.Server{Handler: h, TLSConfig: d.Certificate.TLS(), ConnContext: webcert.Context, ReadHeaderTimeout: time.Minute}
+	server := agent.Server(h) // as faraman serve does
+	server.TLSConfig, server.ConnContext = d.Certificate.TLS(), webcert.Context
 	go func() { _ = server.ServeTLS(d.Certificate.Listen(l), "", "") }()
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
 	browser := func() *http.Client {
 		return &http.Client{Jar: jar, Transport: &http.Transport{
-			ForceAttemptHTTP2: true,
-			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- the test looks at the certificate itself
+			ForceAttemptHTTP2: true, MaxIdleConnsPerHost: 6,
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- the test looks at the certificate itself
 		}}
 	}
 	s := (&site{t, "https://" + l.Addr().String(), d, browser()}).signIn()
 	hsts := func(resp *http.Response) bool { return resp.Header.Get("Strict-Transport-Security") != "" }
 	signer := func(resp *http.Response) string { return webcert.Signer(resp.TLS.PeerCertificates[0]) }
 
+	// several leaves six connections open, as a browser does.
+	several := func() {
+		var all []*http.Response
+		for range 6 {
+			resp, err := s.client.Get(s.url + "/healthz")
+			if err != nil {
+				t.Fatal(err)
+			}
+			all = append(all, resp)
+		}
+		for _, resp := range all {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}
+	}
+
 	resp, page := s.send("GET", "/admin/certificate", nil)
-	if !hsts(resp) || signer(resp) != "Faraman private authority" || resp.ProtoMajor != 2 {
+	if !hsts(resp) || signer(resp) != "Faraman private authority" || resp.ProtoMajor != 1 {
 		t.Errorf("before: %v, %s, %s", hsts(resp), signer(resp), resp.Proto)
 	}
 	s.lacks(page, "ne couvre pas")
@@ -307,8 +332,13 @@ func TestACertificateIsKeptThroughItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	request, _ := d.Certificate.Request()
+	several()
 	if err := d.Certificate.Try([]byte(d.Sign(request.PEM))); err != nil {
 		t.Fatal(err)
+	}
+	resp, _ = s.send("GET", "/admin/certificate", nil)
+	if signer(resp) != "Faraman private authority" {
+		t.Errorf("someone else takes part in the trial: %s", signer(resp))
 	}
 	resp, page = s.send("POST", "/admin/certificate/keep", url.Values{})
 	if resp.StatusCode != http.StatusConflict || signer(resp) != "Faraman private authority" {
@@ -317,8 +347,9 @@ func TestACertificateIsKeptThroughItself(t *testing.T) {
 	s.has(page, "Votre navigateur utilisait encore le certificat précédent", "Actualiser</a>")
 	s.lacks(page, "Garder ce certificat</button>")
 
-	// That answer closed the connection: the next one shows the new one.
-	resp, page = s.send("GET", "/admin/certificate", nil)
+	// That answer closed its connection. The page closes the others too, one
+	// after the other, before it opens through the new certificate.
+	resp, page = s.send("GET", "/admin/certificate?again=1", nil)
 	if hsts(resp) || signer(resp) != "Example Web Authority" {
 		t.Errorf("on trial: %v, %s", hsts(resp), signer(resp))
 	}

@@ -9,7 +9,7 @@
   <div class="actions"><form method="post" action="/admin/certificate/keep"><button>{{$p.T "certificate.keep"}}</button></form>
   <form method="post" action="/admin/certificate/stop"><button class="button plain">{{$p.T "certificate.stop"}}</button></form></div>
   {{else}}<p>{{$p.T "certificate.trial.old"}}</p>
-  <p><a class="button" href="/admin/certificate">{{$p.T "refresh"}}</a></p>{{end}}
+  <p><a class="button" href="/admin/certificate?again=1">{{$p.T "refresh"}}</a></p>{{end}}
   {{if $p.Demo}}<p class="hint">{{$p.T "demo.trial"}}</p>{{end}}
 </section>{{end}}
 {{range .Warnings}}<p class="warn">{{template "tone" "warning"}} <span>{{.}}</span></p>{{end}}

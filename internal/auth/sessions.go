@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/MrThomish/faraman/internal/limit"
 )
 
 // Session lifetimes. The person chooses between the two when signing in:
@@ -54,6 +56,9 @@ type Auth struct {
 	// memory that sign-in attempts can use.
 	hashing chan struct{}
 	dummy   hash
+	// queue counts the tries that wait for hashing, for each visitor and, under
+	// the empty name, for all of them.
+	queue map[string]int
 	// forms protects what a form carries between two requests.
 	forms *Key
 
@@ -81,7 +86,7 @@ func New(users *Users) *Auth {
 	}
 	return &Auth{
 		users: users, now: time.Now, dummy: dummy, forms: forms, hashing: make(chan struct{}, 1),
-		sessions: map[[32]byte]*session{}, failures: map[string]*failures{}, asks: map[string]*failures{}, lastCode: map[string]int64{},
+		queue: map[string]int{}, sessions: map[[32]byte]*session{}, failures: map[string]*failures{}, asks: map[string]*failures{}, lastCode: map[string]int64{},
 	}
 }
 
@@ -90,13 +95,38 @@ const (
 	freeTriesPerAccount = 10
 	maxTracked          = 10_000
 	maxSessions         = 10_000
+	// maxQueue is about two seconds of work, and maxQueueEach leaves room for
+	// others when someone sends all their tries at once.
+	maxQueue     = 60
+	maxQueueEach = 10
 )
 
 // limits names what is counted, with how many tries each one has. The name is
 // what someone typed: it is cut, because only names that no account can have
 // are longer.
 func limits(name, address string, perAccount, perAddress int) map[string]int {
-	return map[string]int{"account " + name[:min(len(name), 40)]: perAccount, "address " + address: perAddress}
+	return map[string]int{"account " + name[:min(len(name), 40)]: perAccount, "address " + limit.Network(address): perAddress}
+}
+
+// count returns what is counted under a name. When there are too many names,
+// the one with the fewest tries goes, then the oldest: those who fail again and
+// again are not forgotten because of others who tried once.
+func count(all map[string]*failures, name string) *failures {
+	if f := all[name]; f != nil {
+		return f
+	}
+	if len(all) >= maxTracked {
+		var least string
+		for k, f := range all {
+			if l := all[least]; l == nil || f.count < l.count || f.count == l.count && f.last.Before(l.last) {
+				least = k
+			}
+		}
+		delete(all, least)
+	}
+	f := &failures{}
+	all[name] = f
+	return f
 }
 
 // verify checks a password and a code together, and never says which is wrong.
@@ -108,6 +138,7 @@ func (a *Auth) verify(name, password, code, address string) (*Accounts, *User, F
 	}
 	all, err := a.users.Read()
 	if err != nil {
+		slog.Error("accounts cannot be read", "error", err)
 		return nil, nil, Unavailable
 	}
 	user := all.User(name)
@@ -115,6 +146,7 @@ func (a *Auth) verify(name, password, code, address string) (*Accounts, *User, F
 	h := a.dummy
 	if known {
 		if h, err = parseHash(user.Password); err != nil {
+			slog.Error("accounts cannot be read", "error", err)
 			return nil, nil, Unavailable
 		}
 	}
@@ -142,12 +174,45 @@ func (a *Auth) matches(h hash, password string, keys map[string]int) (right, lat
 	if len(password) > 4*MaxPassword {
 		password = ""
 	}
+	leave := a.join(keys)
+	if leave == nil {
+		return false, true
+	}
+	defer leave()
 	a.hashing <- struct{}{}
 	defer func() { <-a.hashing }()
 	if a.waiting(keys) {
 		return false, true
 	}
 	return h.matches(password), false
+}
+
+// join takes a place in the queue, or returns nil when there is none left:
+// nobody has to wait behind hundreds of tries sent by someone else.
+func (a *Auth) join(keys map[string]int) (leave func()) {
+	places := map[string]int{"": maxQueue}
+	for k := range keys {
+		places[k] = maxQueueEach
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, most := range places {
+		if a.queue[k] >= most {
+			return nil
+		}
+	}
+	for k := range places {
+		a.queue[k]++
+	}
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		for k := range places {
+			if a.queue[k]--; a.queue[k] == 0 {
+				delete(a.queue, k)
+			}
+		}
+	}
 }
 
 // useCode accepts a code once. a.mu must be held.
@@ -228,14 +293,10 @@ func (a *Auth) waiting(keys map[string]int) bool {
 // fail makes each new try wait longer, up to a quarter of an hour. An account
 // is never locked for good: that would let anyone lock its owner out.
 func (a *Auth) fail(keys map[string]int, now time.Time) {
-	if len(a.failures) > maxTracked {
-		clear(a.failures)
-	}
 	for k, free := range keys {
-		f := a.failures[k]
-		if f == nil || now.Sub(f.last) > time.Hour {
-			f = &failures{}
-			a.failures[k] = f
+		f := count(a.failures, k)
+		if now.Sub(f.last) > time.Hour {
+			*f = failures{}
 		}
 		f.count++
 		f.last = now
@@ -328,7 +389,8 @@ func (v *Viewer) Sees(source string) bool {
 }
 
 // Session returns the person who holds a token. Rights are read again each
-// time, so that a change applies at once.
+// time, so that a change applies at once. When the accounts cannot be read,
+// nobody is let in, and the session waits for them.
 func (a *Auth) Session(token string) (*Viewer, bool) {
 	if token == "" {
 		return nil, false
@@ -342,7 +404,10 @@ func (a *Auth) Session(token string) (*Viewer, bool) {
 	}
 	now := a.now()
 	all, err := a.users.Read()
-	if err != nil || s.over(now) || !s.valid(all) {
+	if err != nil && !s.over(now) {
+		return nil, false
+	}
+	if s.over(now) || !s.valid(all) {
 		delete(a.sessions, key)
 		return nil, false
 	}

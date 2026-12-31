@@ -87,4 +87,8 @@ func (k *Kept) Ask(now time.Time, keep time.Duration, ask func() ([]byte, error)
 // Doubt is for an answer that shows a problem, which may end at once, as after a
 // restart, or last for days. It serves for a short time, then twice as long each
 // time that the problem is still there, up to the usual time.
-func (k *Kept) Doubt() { k.doubt = max(soon, 2*k.before) }
+func (k *Kept) Doubt() { k.doubt = min(max(soon, 2*k.before), longest) }
+
+// longest is more than the usual time of every module, and keeps a problem that
+// lasts for months from counting too far.
+const longest = time.Hour

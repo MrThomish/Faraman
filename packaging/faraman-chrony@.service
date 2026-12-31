@@ -22,8 +22,10 @@ StandardInput=null
 StandardOutput=socket
 StandardError=journal
 TimeoutStartSec=5
-# No line in the log each time that the agent reads.
+# No line in the log each time that the agent reads, only what the program
+# complains about.
 LogLevelMax=notice
+SyslogLevel=notice
 
 # chronyc answers in a file that it creates beside the socket of chrony.
 ReadWritePaths=-/run/chrony

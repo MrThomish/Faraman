@@ -14,7 +14,13 @@ import (
 	"github.com/MrThomish/faraman/internal/contract"
 )
 
-const pageSize = 100
+// maxShown is how many rows a page can hold at once. More would take seconds to
+// be read by a browser, and could stop Faraman when several people ask for them.
+// The file gives all of them.
+const (
+	pageSize = 100
+	maxShown = 2000
+)
 
 // table is a view of the contract, filtered, sorted and formatted.
 type table struct {
@@ -32,7 +38,7 @@ type table struct {
 	All      bool
 	Previous string
 	Next     string
-	Toggle   string // shows all rows, or goes back to pages
+	Toggle   string // shows all rows, or goes back to pages; empty when there are too many
 	CSV      string
 	// Hidden repeats the sort order when filters are applied.
 	Sort, Dir string
@@ -76,6 +82,9 @@ type cell struct {
 
 func (l locale) text(t contract.Text) (value, lang string) {
 	value, used := t.In(l.Lang)
+	if used == "fr" {
+		value = unbroken.Replace(value)
+	}
 	if used != l.Lang {
 		return value, used
 	}
@@ -120,6 +129,7 @@ func (l locale) cell(c *contract.Column, raw string) cell {
 // Unknown values are ignored: an old bookmark must still work.
 func (l locale) selectRows(v *contract.View, q url.Values) (rows [][]string, sortedBy int, desc, filtered bool) {
 	contains := fold(strings.TrimSpace(q.Get("q")))
+	searched := q.Get("in") == "search"
 	wanted := map[int]string{}
 	sortedBy = -1
 	for i, c := range v.Columns {
@@ -141,7 +151,7 @@ func (l locale) selectRows(v *contract.View, q url.Values) (rows [][]string, sor
 			keep = keep && row[i] == value
 		}
 		if keep && contains != "" {
-			keep = l.rowContains(v, row, contains, mac)
+			keep = l.rowContains(v, row, contains, mac, searched)
 		}
 		if keep {
 			rows = append(rows, row)
@@ -164,20 +174,22 @@ func (l locale) selectRows(v *contract.View, q url.Values) (rows [][]string, sor
 	return rows, sortedBy, desc, filtered
 }
 
-func (l locale) rowContains(v *contract.View, row []string, contains, mac string) bool {
+// rowContains compares what the page shows, so that a reader finds what they
+// see. With searched, only the columns of the search page count.
+func (l locale) rowContains(v *contract.View, row []string, contains, mac string, searched bool) bool {
 	for i, raw := range row[:len(v.Columns)] {
-		if raw == "" {
+		c := &v.Columns[i]
+		if raw == "" || searched && !c.Search {
 			continue
 		}
-		c := &v.Columns[i]
 		found := false
 		switch c.Type {
-		case contract.TypeState, contract.TypeTime:
-			found = strings.Contains(fold(l.cell(c, raw).Text), contains)
 		case contract.TypeMAC:
 			found = matchMAC(raw, contains, mac)
+		case contract.TypeNumber: // also without the spaces or commas between thousands
+			found = strings.Contains(raw, contains) || strings.Contains(fold(l.cell(c, raw).Text), contains)
 		default:
-			found = strings.Contains(fold(raw), contains)
+			found = strings.Contains(fold(l.cell(c, raw).Text), contains)
 		}
 		if found {
 			return true
@@ -241,12 +253,14 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 	caption, _ := l.text(v.Title)
 	t := table{
 		Caption: caption, Path: path, Total: len(v.Rows), Matching: len(rows), Filtered: filtered,
-		Contains: q.Get("q"), All: q.Get("page") == "all", Page: 1, Pages: 1,
+		Contains: q.Get("q"), All: q.Get("page") == "all" && len(rows) <= maxShown, Page: 1, Pages: 1,
 	}
 	link := func(change ...string) string {
 		next := url.Values{}
 		for k := range q {
-			next.Set(k, q.Get(k))
+			if !passing[k] {
+				next.Set(k, q.Get(k))
+			}
 		}
 		for i := 0; i < len(change); i += 2 {
 			next.Set(change[i], change[i+1])
@@ -289,7 +303,9 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 		if t.All {
 			t.Toggle = link("page", "")
 		} else {
-			t.Toggle = link("page", "all")
+			if len(rows) <= maxShown {
+				t.Toggle = link("page", "all")
+			}
 			n, _ := strconv.Atoi(q.Get("page"))
 			t.Page = min(max(n, 1), t.Pages)
 			if t.Page > 1 {
@@ -364,9 +380,11 @@ func (l locale) format(v *contract.View, rows [][]string) [][]cell {
 }
 
 var accents = strings.NewReplacer("à", "a", "â", "a", "ä", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e",
-	"î", "i", "ï", "i", "ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "œ", "oe", "ñ", "n")
+	"î", "i", "ï", "i", "ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "œ", "oe", "ñ", "n",
+	"’", "'", "\u00a0", " ", "\u202f", " ")
 
-// fold ignores case and common accents.
+// fold ignores case, common accents, and what a keyboard does not write: the
+// curved apostrophe and the spaces that hold a line together.
 func fold(s string) string { return accents.Replace(strings.ToLower(s)) }
 
 var separators = strings.NewReplacer(":", "", "-", "", ".", "", " ", "")

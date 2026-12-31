@@ -5,12 +5,15 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=faraman
+# The group opens the configuration. The interface has another user.
+User=faraman-agent
 Group=faraman
 ExecStart=/usr/local/bin/faraman agent -config /etc/faraman/agent.json
 Restart=on-failure
 RestartSec=5
 MemoryMax=128M
+# Go then cleans its memory before the limit, rather than being stopped there.
+Environment=GOMEMLIMIT=100MiB
 
 # The agent only reads. Give it access to the files of the service, or to the
 # state of the machine, with a drop-in, see docs/install.md.
@@ -38,6 +41,10 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 UMask=0077
+# What only the interface needs when it runs on the same machine, and a password
+# that the group of Kea opens too.
+InaccessiblePaths=-/etc/faraman/users.key -/etc/faraman/web.key -/etc/faraman/faraman-interface.key
+InaccessiblePaths=-/etc/faraman/pve-token -/etc/faraman/mail-password -/etc/kea/kea-api-password
 
 [Install]
 WantedBy=multi-user.target

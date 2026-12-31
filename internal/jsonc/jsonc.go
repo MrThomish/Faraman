@@ -4,7 +4,12 @@
 // as well as trailing commas. Faraman uses the same syntax for its own files.
 package jsonc
 
-import "errors"
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+)
 
 // ErrInclude is returned for the Kea "<?include?>" directive, which this
 // package does not follow.
@@ -62,4 +67,20 @@ func Strip(in []byte) ([]byte, error) {
 		}
 	}
 	return out, nil
+}
+
+// Decode reads plain JSON strictly, so that a typing mistake in a file written
+// by hand is reported: a name that nobody knows, or something after the end.
+func Decode(raw []byte, into any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(into); err != nil {
+		return err
+	}
+	end := d.InputOffset()
+	if rest := bytes.TrimLeft(raw[end:], " \t\r\n"); len(rest) > 0 {
+		line := 1 + bytes.Count(raw[:len(raw)-len(rest)], []byte("\n"))
+		return fmt.Errorf("line %d: there is something after the last brace", line)
+	}
+	return nil
 }

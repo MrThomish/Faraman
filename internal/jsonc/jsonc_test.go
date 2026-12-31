@@ -2,6 +2,7 @@ package jsonc
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +34,20 @@ func TestStripErrors(t *testing.T) {
 		if _, err := Strip([]byte(in)); err == nil {
 			t.Errorf("%s is accepted", in)
 		}
+	}
+}
+
+func TestDecode(t *testing.T) {
+	var v struct{ A int }
+	for text, ok := range map[string]bool{
+		"{\"a\": 1}\n \t\r\n": true, `{"a": 1} {"a": 2}`: false, "{\"a\": 1}\n}": false, `{"b": 1}`: false, `{"a": "1"}`: false, `{"a": 1`: false, "": false,
+	} {
+		if err := Decode([]byte(text), &v); (err == nil) != ok {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	if err := Decode([]byte("{\n\"a\": 1}\n\nmore"), &v); err == nil || !strings.Contains(err.Error(), "line 4") {
+		t.Errorf("no line is given: %v", err)
 	}
 }
 

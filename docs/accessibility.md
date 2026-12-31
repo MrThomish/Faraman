@@ -4,13 +4,15 @@ Target: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA, and the French RGAA 
 
 ## Checked automatically
 
-At each change, on every page, in both themes, with [axe-core](https://github.com/dequelabs/axe-core) and tests of our own (`e2e/`):
+At each change, with [axe-core](https://github.com/dequelabs/axe-core) and tests of our own (`e2e/`), in Chromium, on the pages in French, whose texts are the longer ones. On every type of page:
 
-- contrasts, labels, headings, landmarks, languages, table headers;
-- use with the keyboard alone, with a visible focus;
+- in both themes, contrasts, labels, headings, landmarks, languages, table headers;
 - no sideways scrolling of the page at 320 px, also with very large text (wide tables scroll inside their own area);
-- targets of at least 24 by 24 px;
-- errors and failures written in words.
+- targets of at least 24 by 24 px.
+
+On the main pages: use with the keyboard alone, with a visible focus, errors and failures written in words, and the forced colours of a device.
+
+The pages in English pass axe-core too, in the light theme. A few pages are not opened by these tests, for example those that follow an access link.
 
 The other sets of colours only change colours: on every page and in both themes, axe-core checks their contrasts. High contrast must reach 7:1 for every text (criterion 1.4.6).
 

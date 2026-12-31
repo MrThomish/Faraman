@@ -4,6 +4,8 @@ dbus-common.noarch|1:1.14.10-6.el10_3.1|baseos
 
 dbus-libs.x86_64|1:1.14.10-6.el10_3.1|baseos
 
+dbus.x86_64|1:1.14.10-6.el10_3.1|baseos
+
 expat.x86_64|2.7.3-2.el10_3.11|baseos
 
 glib2.x86_64|2.80.4-22.el10_3.24|baseos
@@ -24,7 +26,15 @@ libxml2.x86_64|2.12.5-15.el10_3.3|baseos
 
 libzstd.x86_64|1.5.5-9.el10_3.1|baseos
 
+openssl-fips-provider.x86_64|1:3.5.10-1.el10_3.alma.1|baseos
+
+openssl-libs.x86_64|1:3.5.10-1.el10_3.alma.1|baseos
+
+python3-libs.x86_64|3.12.16-3.el10_3|baseos
+
 python3-rpm.x86_64|4.19.1.1-31.el10_3.alma.2|baseos
+
+python3.x86_64|3.12.16-3.el10_3|baseos
 
 rpm-build-libs.x86_64|4.19.1.1-31.el10_3.alma.2|baseos
 
@@ -39,6 +49,12 @@ rpm.x86_64|4.19.1.1-31.el10_3.alma.2|baseos
 shadow-utils.x86_64|2:4.15.0-13.el10_3.1|baseos
 
 sqlite-libs.x86_64|3.46.1-8.el10_3|baseos
+
+systemd-libs.x86_64|257-33.el10_3.4.alma.1|baseos
+
+systemd-pam.x86_64|257-33.el10_3.4.alma.1|baseos
+
+systemd.x86_64|257-33.el10_3.4.alma.1|baseos
 
 vim-data.noarch|2:9.1.083-26.el10_3|baseos
 

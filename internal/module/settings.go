@@ -1,15 +1,16 @@
 package module
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/jsonc"
 )
 
 // DecodeSettings reads module settings strictly, so that a typing mistake in
@@ -18,9 +19,7 @@ func DecodeSettings(raw json.RawMessage, into any) error {
 	if len(raw) == 0 {
 		raw = json.RawMessage("{}")
 	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	return d.Decode(into)
+	return jsonc.Decode(raw, into)
 }
 
 // FileError explains why a file could not be read, without technical jargon.
@@ -33,8 +32,8 @@ func FileError(path string, err error) contract.Text {
 		}
 	case errors.Is(err, fs.ErrPermission):
 		return contract.Text{
-			"en": fmt.Sprintf("The agent is not allowed to read %s.", path),
-			"fr": fmt.Sprintf("L’agent n’a pas le droit de lire %s.", path),
+			"en": fmt.Sprintf("Faraman is not allowed to read %s.", path),
+			"fr": fmt.Sprintf("Faraman n’a pas le droit de lire %s.", path),
 		}
 	}
 	return contract.Text{
@@ -51,4 +50,15 @@ func UnixTime(s string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return time.Unix(n, 0).UTC(), true
+}
+
+// Some writes a list of names for a message, which stays readable when there
+// are hundreds of them.
+func Some(names []string, most int) (en, fr string) {
+	if left := len(names) - most; left > 1 {
+		start := strings.Join(names[:most], ", ")
+		return fmt.Sprintf("%s and %d others", start, left), fmt.Sprintf("%s et %d autres", start, left)
+	}
+	all := strings.Join(names, ", ")
+	return all, all
 }

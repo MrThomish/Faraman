@@ -11,6 +11,8 @@ ExecStart=/usr/local/bin/faraman serve -config /etc/faraman/faraman.json
 Restart=on-failure
 RestartSec=5
 MemoryMax=256M
+# Go then cleans its memory before the limit, rather than being stopped there.
+Environment=GOMEMLIMIT=200MiB
 # The log names people: it is kept apart, for the time written in
 # /etc/systemd/journald@faraman.conf. Read it with: journalctl --namespace=faraman
 LogNamespace=faraman

@@ -59,7 +59,7 @@
   {{with .Previous}}<a class="button plain" href="{{.}}">{{$p.T "table.previous"}}</a>{{end}}
   <p>{{$p.T "table.page" "page" .Page "pages" .Pages}}</p>
   {{with .Next}}<a class="button plain" href="{{.}}">{{$p.T "table.next"}}</a>{{end}}
-  <a class="button plain" href="{{.Toggle}}">{{$p.T "table.all"}}</a>{{end}}
+  {{with .Toggle}}<a class="button plain" href="{{.}}">{{$p.T "table.all"}}</a>{{end}}{{end}}
 </nav>
 {{end}}
 {{else}}<p class="nothing">{{$p.T "table.empty"}}</p>{{end}}

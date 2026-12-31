@@ -2,6 +2,7 @@ package setup
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -32,21 +33,43 @@ func conflict(f file) error {
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("%s already exists, and this assistant never replaces a file. Move it away first if it is no longer used", f.path)
+	return exists(f.path)
 }
 
-// makeFolders creates what is missing of a path, whatever the umask.
-func makeFolders(path string, mode fs.FileMode) error {
+// absent refuses a file whose content is not known yet, before the questions
+// that it depends on.
+func absent(path string) error {
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return cmp.Or(err, exists(path))
+	}
+	return nil
+}
+
+func exists(path string) error {
+	return fmt.Errorf("%s already exists, and this assistant never replaces a file. Move it away first if it is no longer used", path)
+}
+
+// makeFolders creates what is missing of the folder of a file, whatever the
+// umask. That of Faraman, once deleted, gets back the rights that the package
+// gave to it.
+func (s *Setup) makeFolders(path string, f file) error {
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := makeFolders(filepath.Dir(path), mode); err != nil {
+	if err := s.makeFolders(filepath.Dir(path), f); err != nil {
 		return err
+	}
+	mode, group := fs.FileMode(0o755), -1
+	switch {
+	case f.mode == 0o600:
+		mode = 0o700
+	case f.group && path == filepath.Dir(f.path):
+		mode, group = 0o750, s.group
 	}
 	if err := os.Mkdir(path, mode); err != nil {
 		return err
 	}
-	return os.Chmod(path, mode)
+	return errors.Join(os.Chown(path, -1, group), os.Chmod(path, mode)) // #nosec G302 -- a folder
 }
 
 // write creates all the files, or none of them.
@@ -68,11 +91,7 @@ func (s *Setup) write(files []file) (err error) {
 		if _, err := os.Stat(f.path); err == nil {
 			continue // the same content, see conflict
 		}
-		folder := fs.FileMode(0o755)
-		if f.mode == 0o600 {
-			folder = 0o700
-		}
-		if err := makeFolders(filepath.Dir(f.path), folder); err != nil {
+		if err := s.makeFolders(filepath.Dir(f.path), f); err != nil {
 			return err
 		}
 		out, err := os.OpenFile(f.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)

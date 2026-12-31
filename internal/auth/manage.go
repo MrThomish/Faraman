@@ -31,6 +31,8 @@ const (
 	KeepBuiltIn Refusal = "built-in"
 	NothingSet  Refusal = "nothing"
 	CannotWrite Refusal = "cannot-write"
+	// Changed means that someone changed it since the form was opened.
+	Changed Refusal = "changed"
 	// BadLink covers a link that is wrong, used, replaced or too old.
 	BadLink Refusal = "link"
 )
@@ -97,8 +99,9 @@ func (a *Auth) Create(actor, name string, role Role, groups []string, email stri
 	})
 }
 
-// Update changes the rights and the address of an account.
-func (a *Auth) Update(actor, name string, role Role, groups []string, email string) error {
+// Update changes the rights and the address of an account. seen is what
+// User.Seen gave when the person read them.
+func (a *Auth) Update(actor, name string, role Role, groups []string, email, seen string) error {
 	if !CheckEmail(email) {
 		return BadEmail
 	}
@@ -107,6 +110,8 @@ func (a *Auth) Update(actor, name string, role Role, groups []string, email stri
 		switch {
 		case u == nil:
 			return UnknownName
+		case seen != u.Seen():
+			return Changed
 		case role != u.Role && u.BuiltIn:
 			return KeepBuiltIn
 		case role != u.Role && name == actor:
@@ -183,8 +188,9 @@ func (a *Auth) Reset(actor, name string, password, totp bool) (token string, err
 	})
 }
 
-// SaveGroup creates a group when it has no ID, or changes it.
-func (a *Auth) SaveGroup(actor string, g Group) (id string, err error) {
+// SaveGroup creates a group when it has no ID, or changes it. seen is what
+// Group.Seen gave when the person read it.
+func (a *Auth) SaveGroup(actor string, g Group, seen string) (id string, err error) {
 	if !CheckGroupName(g.Name) {
 		return "", BadGroup
 	}
@@ -193,6 +199,14 @@ func (a *Auth) SaveGroup(actor string, g Group) (id string, err error) {
 		g.Sources = []string{Everything}
 	}
 	err = a.manage(actor, func(all *Accounts) error {
+		if g.ID != "" {
+			switch old := all.Group(g.ID); {
+			case old == nil:
+				return UnknownName
+			case seen != old.Seen():
+				return Changed
+			}
+		}
 		for _, o := range all.Groups {
 			if o.ID != g.ID && strings.EqualFold(o.Name, g.Name) {
 				return GroupTaken
@@ -203,11 +217,7 @@ func (a *Auth) SaveGroup(actor string, g Group) (id string, err error) {
 			all.Groups = append(all.Groups, g)
 			return nil
 		}
-		old := all.Group(g.ID)
-		if old == nil {
-			return UnknownName
-		}
-		*old = g
+		*all.Group(g.ID) = g
 		return nil
 	})
 	return g.ID, err
@@ -298,9 +308,6 @@ func (a *Auth) MayAsk(name, address string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	if len(a.asks) > maxTracked {
-		clear(a.asks)
-	}
 	keys := limits(name, address, asksPerAccount, asksPerAddress)
 	for k, most := range keys {
 		if f := a.asks[k]; f != nil && now.Before(f.until) && f.count >= most {
@@ -308,12 +315,12 @@ func (a *Auth) MayAsk(name, address string) bool {
 		}
 	}
 	for k := range keys {
-		f := a.asks[k]
-		if f == nil || !now.Before(f.until) {
-			f = &failures{until: now.Add(time.Hour)}
-			a.asks[k] = f
+		f := count(a.asks, k)
+		if !now.Before(f.until) {
+			*f = failures{until: now.Add(time.Hour)}
 		}
 		f.count++
+		f.last = now
 	}
 	return true
 }
@@ -429,6 +436,15 @@ func (a *Auth) SetOwn(token, password, secret, code string) (renewed string, err
 	if secret != "" && !CheckCode(secret, code, a.now()) {
 		return "", errWrongCode
 	}
+	// The accounts and the session change together: another tab that asks for a
+	// page in between would find its session no longer valid, and end it.
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	key := sha256.Sum256([]byte(token))
+	s := a.sessions[key]
+	if s == nil {
+		return "", NotAllowed
+	}
 	var mark [32]byte
 	err = a.users.Change(func(all *Accounts) error {
 		u := all.User(v.Name)
@@ -448,15 +464,8 @@ func (a *Auth) SetOwn(token, password, secret, code string) (renewed string, err
 	if err != nil {
 		return "", err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	if secret != "" {
 		a.lastCode[v.Name] = max(a.lastCode[v.Name], verifyCode(secret, code, a.now()))
-	}
-	key := sha256.Sum256([]byte(token))
-	s := a.sessions[key]
-	if s == nil {
-		return "", NotAllowed
 	}
 	delete(a.sessions, key)
 	s.mark = mark

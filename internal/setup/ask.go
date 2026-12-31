@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/MrThomish/faraman/internal/pki"
 )
 
 // Questions are plain lines, one after the other: they work over any
@@ -106,18 +106,13 @@ func split(list string) []string {
 	return strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' })
 }
 
-var hostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
-
 // isHost accepts a name or an IP address, without a port.
 func isHost(a string) error {
-	if net.ParseIP(a) == nil && (len(a) > 253 || !hostName.MatchString(a) || onlyDigits(a)) {
+	if !pki.ValidHost(a) {
 		return fmt.Errorf("%q is neither a name nor an IP address; leave out https:// and the port", a)
 	}
 	return nil
 }
-
-// onlyDigits finds a mistyped IPv4 address, which looks like a name.
-func onlyDigits(a string) bool { return strings.Trim(a, "0123456789.") == "" }
 
 func areHosts(a string) error {
 	if len(split(a)) == 0 {

@@ -4,9 +4,9 @@
 
 A lightweight, read-only web view of your self-hosted infrastructure: DHCP leases, VPN sessions, virtual machines and more, in one accessible place.
 
-Faraman is named after a French lighthouse, in the Camargue. Up to version 0.3.0, it was called Planier.
+Faraman is named after a French lighthouse, in the Camargue.
 
-> **Status: prototype.** All the modules have been tried on one real installation, [within some limits](docs/testing.md#real-installation).
+> **Status: prototype.** Earlier versions were tried on one real installation, [within some limits](docs/testing.md#real-installation).
 
 ## What it does
 
@@ -40,7 +40,9 @@ Then open <http://localhost:8080>. The sign-in page shows two accounts to use: a
 On each machine with Debian or Ubuntu, as root, tell `apt` where Faraman is, install it, then answer a few questions:
 
 ```sh
+apt install ca-certificates curl
 curl -fsSLo /etc/apt/sources.list.d/faraman.sources https://github.com/MrThomish/Faraman/releases/latest/download/faraman.sources
+chmod 644 /etc/apt/sources.list.d/faraman.sources
 apt update && apt install faraman
 faraman setup
 ```
@@ -96,28 +98,20 @@ Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machi
 
 ## Supported versions
 
-| Service | Tested with files written by |
+| Service | Tried |
 | --- | --- |
-| Kea DHCPv4 | 2.6.3 and 3.0.3, leases stored in a file |
-| OpenVPN server | 2.6.14 and 2.7.10, status formats 1, 2 and 3 |
+| Kea DHCPv4, leases stored in a file | 2.2.0, 2.4.1, 2.6.3, 2.6.5, 3.0.3, 3.2.1 |
+| OpenVPN server, status formats 1, 2 and 3 | 2.5.11, 2.6.14, 2.6.19, 2.7.0, 2.7.10 |
+| chrony | 4.3, 4.5, 4.6.1, 4.8, 4.9 |
+| WireGuard, by its `wireguard-tools` | 1.0.20210914, 1.0.20250521, 1.0.20260223 |
 
 | Service | Tried on a real server | Tested with made-up answers only |
 | --- | --- | --- |
 | Proxmox VE | 9.3.1, one host with virtual machines | 9.0 to 9.2, containers, and clusters of several hosts, written from the official source code |
 
-| State of Linux machines | Updates read with | Services read with |
-| --- | --- | --- |
-| Debian 13 | apt 3.0 | systemd 257 |
-| Ubuntu 24.04 LTS | apt 2.8 | systemd 255 |
-| AlmaLinux 10 | dnf 4.20 | systemd 257 |
-| Fedora 45 | dnf 5.4 | systemd 262 |
+The state of a Linux machine is read on every system of the list above, with apt from 2.6 to 3.2, dnf 4 and 5, and systemd from 252 to 262. An unknown format is shown as "not supported", never guessed.
 
-| Service | Tested versions |
-| --- | --- |
-| chrony | 4.5, 4.6.1, 4.8, 4.9 |
-| WireGuard, by its `wireguard-tools` | 1.0.20210914, 1.0.20250521, 1.0.20260223 |
-
-Linux, chrony and WireGuard were tried on these four systems with real packages, in containers. An unknown format is shown as "not supported", never guessed.
+The authors of Kea and OpenVPN no longer maintain [Kea 2.6](https://www.isc.org/blogs/kea-2-6-eol/) and [OpenVPN 2.5](https://community.openvpn.net/openvpn/wiki/SupportedVersions), nor what came before. Only the systems that supply these versions still correct them. Keep the package of your system, and its updates.
 
 ## Licence
 

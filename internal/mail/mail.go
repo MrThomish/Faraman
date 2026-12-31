@@ -16,6 +16,7 @@ import (
 	"net/mail"
 	"net/smtp"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,8 @@ import (
 // Server is the mail server and what it needs, as written in the configuration.
 type Server struct {
 	Host string `json:"host"`
-	// Port is 465 with "tls" and 587 with "starttls" when it is left out.
+	// Port is 465 with "tls", 587 with "starttls" and 25 with "none" when it is
+	// left out.
 	Port int `json:"port"`
 	// Security is "tls" from the first byte, "starttls", or "none", which is
 	// accepted for this machine only.
@@ -200,11 +202,25 @@ func (s *Server) Test(ctx context.Context) error {
 // Send sends a plain text message. Errors never quote the address, so that
 // they can be written in a log.
 func (s *Server) Send(ctx context.Context, to, subject, text string) error {
-	err := s.send(ctx, to, subject, text)
-	if err != nil && to != "" && strings.Contains(err.Error(), to) {
-		return errors.New(strings.ReplaceAll(err.Error(), to, "the address"))
+	if err := s.send(ctx, to, subject, text); err != nil {
+		return errors.New(hide(err.Error(), to))
 	}
-	return err
+	return nil
+}
+
+// anyAddress is what looks like an e-mail address in the answer of a server,
+// which can write it in its own way: without its capitals, or another one to
+// which it leads.
+var anyAddress = regexp.MustCompile(`[^\s<>()\[\]"',;:=]*@[^\s<>()\[\]"',;:=]*`)
+
+// hide takes the addresses out of an error, and the name of the mailbox alone.
+func hide(text, to string) string {
+	text = anyAddress.ReplaceAllString(text, "[address]")
+	if box, _, found := strings.Cut(to, "@"); found && box != "" {
+		alone := regexp.MustCompile(`(?i)(^|[^\pL\pN])` + regexp.QuoteMeta(box) + `($|[^\pL\pN])`)
+		text = alone.ReplaceAllString(text, "${1}[address]$2")
+	}
+	return text
 }
 
 func (s *Server) send(ctx context.Context, to, subject, text string) error {

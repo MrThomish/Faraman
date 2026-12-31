@@ -27,6 +27,7 @@
   <label for="signed">{{$p.T "demo.sign.text"}}</label>
   <textarea id="signed" class="pem" rows="5" readonly spellcheck="false">{{.Signed}}</textarea></section>{{end}}
 <form method="post" action="{{.Action}}" class="stacked"{{if .Upload}} enctype="multipart/form-data"{{end}}{{if .Problem}} aria-describedby="problem"{{end}}>
+{{with .Seen}}<input type="hidden" name="seen" value="{{.}}">{{end}}
 {{if eq .Name "user"}}
   {{if .NewUser}}<label for="name">{{$p.T "users.name"}}</label>
   <p class="hint" id="name-help">{{$p.T "users.name.help"}}</p>

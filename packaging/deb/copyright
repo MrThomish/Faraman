@@ -11,10 +11,15 @@ License: AGPL-3.0-only
 Files: usr/bin/faraman
 Copyright: 2026 The authors of Faraman
  2009 The Go Authors
-License: AGPL-3.0-only and BSD-3-Clause
+ 1994-1999 Lucent Technologies Inc.
+ 2000-2007 Vita Nuova Holdings Limited
+License: AGPL-3.0-only and BSD-3-Clause and Expat
 
 License: AGPL-3.0-only
 @LICENSE@
 
 License: BSD-3-Clause
 @BSD@
+
+License: Expat
+@MIT@

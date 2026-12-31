@@ -34,12 +34,42 @@ const askEvery = 10 * time.Minute
 // dialTime leaves the module enough time to answer when an address does not.
 const dialTime = 2 * time.Second
 
-func (r *reader) readCertificates(ctx context.Context, missing func(en, fr string)) []certificate {
-	var list []certificate
-	var addresses []string
+// answers are the certificates that the services gave.
+type answers struct {
+	wait      sync.WaitGroup
+	addresses []string
+	served    []certificate
+	errs      []error
+}
+
+// askCertificates asks all the services at the same time, and does not wait.
+func (r *reader) askCertificates(ctx context.Context) *answers {
+	a := &answers{}
 	for _, one := range r.certificates {
 		if !strings.HasPrefix(one, "/") {
-			addresses = append(addresses, one)
+			a.addresses = append(a.addresses, one)
+		}
+	}
+	a.served, a.errs = make([]certificate, len(a.addresses)), make([]error, len(a.addresses))
+	for i, address := range a.addresses {
+		// Some services write a line in their log each time they are asked.
+		if c, ok := r.served.Load(address); ok && r.Now().Sub(c.(asked).at).Abs() < askEvery {
+			a.served[i] = c.(asked).certificate
+			continue
+		}
+		a.wait.Go(func() {
+			if a.served[i], a.errs[i] = servedCertificate(ctx, address); a.errs[i] == nil {
+				r.served.Store(address, asked{a.served[i], r.Now()})
+			}
+		})
+	}
+	return a
+}
+
+func (r *reader) readCertificates(a *answers, missing func(en, fr string)) []certificate {
+	var list []certificate
+	for _, one := range r.certificates {
+		if !strings.HasPrefix(one, "/") {
 			continue
 		}
 		paths := []string{one}
@@ -69,29 +99,14 @@ func (r *reader) readCertificates(ctx context.Context, missing func(en, fr strin
 			list = append(list, c)
 		}
 	}
-	served := make([]certificate, len(addresses))
-	errs := make([]error, len(addresses))
-	var wg sync.WaitGroup
-	for i, a := range addresses {
-		// Some services write a line in their log each time they are asked.
-		if c, ok := r.served.Load(a); ok && r.Now().Sub(c.(asked).at).Abs() < askEvery {
-			served[i] = c.(asked).certificate
-			continue
-		}
-		wg.Go(func() {
-			if served[i], errs[i] = servedCertificate(ctx, a); errs[i] == nil {
-				r.served.Store(a, asked{served[i], r.Now()})
-			}
-		})
-	}
-	wg.Wait()
-	for i, a := range addresses {
-		if errs[i] != nil {
-			missing(fmt.Sprintf("%s does not give its certificate: nothing answers there, or not with TLS.", a),
-				fmt.Sprintf("%s ne donne pas son certificat : rien n’y répond, ou pas en TLS.", a))
+	a.wait.Wait()
+	for i, address := range a.addresses {
+		if a.errs[i] != nil {
+			missing(fmt.Sprintf("%s does not give its certificate: nothing answers there, or not with TLS.", address),
+				fmt.Sprintf("%s ne donne pas son certificat : rien n’y répond, ou pas en TLS.", address))
 		}
 	}
-	list = append(list, served...)
+	list = append(list, a.served...)
 	// The first to expire comes first, after those that are not known.
 	slices.SortStableFunc(list, func(a, b certificate) int { return cmp.Or(a.until.Compare(b.until), strings.Compare(a.place, b.place)) })
 	return list
@@ -134,20 +149,35 @@ func servedCertificate(ctx context.Context, address string) (certificate, error)
 	}
 	ctx, cancel := context.WithTimeout(ctx, dialTime)
 	defer cancel()
-	// Nothing is sent after the certificate is received, and an expired one
-	// must be shown too: it is read, not trusted.
-	d := tls.Dialer{Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}} // #nosec G402
+	// Nothing is sent after the certificate is received. An expired one must be
+	// shown too, and that of an old service: it is read, not trusted.
+	var suites []uint16
+	for _, one := range slices.Concat(tls.CipherSuites(), tls.InsecureCipherSuites()) {
+		suites = append(suites, one.ID)
+	}
+	given := false
+	d := tls.Dialer{Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS10, CipherSuites: suites, InsecureSkipVerify: true, // #nosec G402
+		// Some services then ask for a certificate of ours, and hang up.
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error { // #nosec G123 -- no session is kept to be resumed
+			if len(raw) == 0 {
+				return errNoCertificate
+			}
+			found, err := x509.ParseCertificate(raw[0])
+			if err != nil {
+				return errNoCertificate
+			}
+			c.fill(found)
+			given = true
+			return nil
+		}}}
 	conn, err := d.DialContext(ctx, "tcp", address)
-	if err != nil {
-		return c, err
+	if err == nil {
+		_ = conn.Close()
 	}
-	defer conn.Close()
-	t, ok := conn.(*tls.Conn)
-	if !ok || len(t.ConnectionState().PeerCertificates) == 0 {
-		return c, errNoCertificate
+	if given {
+		return c, nil
 	}
-	c.fill(t.ConnectionState().PeerCertificates[0])
-	return c, nil
+	return c, cmp.Or(err, errNoCertificate)
 }
 
 func (c *certificate) fill(found *x509.Certificate) {

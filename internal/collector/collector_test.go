@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -176,6 +177,23 @@ func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 	}
 }
 
+// What was said of data still holds when only that data is left.
+func TestMessagesOfKeptDataAreKept(t *testing.T) {
+	doc := good()
+	doc.Status, doc.Messages = contract.StatusPartial, []contract.Text{{"en": "2 lines left out"}}
+	c := New([]Source{{ID: "s", Runners: []*module.Runner{runner("m", fake{func() contract.Document { return doc }})}}}, nil, time.Hour)
+	c.ReadAll(t.Context())
+	doc = contract.Document{Title: contract.Text{"en": "Test"}, Status: contract.StatusUnavailable, ReadAt: time.Now(),
+		Messages: []contract.Text{{"en": "stopped"}}}
+	for range 2 {
+		c.ReadAll(t.Context())
+		d := c.States()[0].Documents[0]
+		if len(d.Messages) != 1 || d.Messages[0]["en"] != "stopped" || len(d.KeptMessages) != 1 || d.KeptMessages[0]["en"] != "2 lines left out" {
+			t.Errorf("%v, kept %v", d.Messages, d.KeptMessages)
+		}
+	}
+}
+
 // An update restarts the interface and the agent of one machine, in any order.
 func TestAgentThatStartsLaterIsReadSoon(t *testing.T) {
 	l := newLab(t)
@@ -282,7 +300,14 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 		"duplicate":        {envelope(func(e *contract.Envelope) { e.Documents = append(e.Documents, e.Documents[0]) }), ReasonInvalid},
 		"path in an id":    {envelope(func(e *contract.Envelope) { e.Documents[0].ID = "../x" }), ReasonInvalid},
 		"text as version":  {envelope(func(e *contract.Envelope) { e.Version = "1.0 <b>" }), ReasonInvalid},
-		"long version":     {envelope(func(e *contract.Envelope) { e.Version = strings.Repeat("1", 64) }), ReasonInvalid},
+		"too many documents": {envelope(func(e *contract.Envelope) {
+			for i := range contract.MaxDocuments {
+				d := e.Documents[0]
+				d.ID = fmt.Sprint("m", i)
+				e.Documents = append(e.Documents, d)
+			}
+		}), ReasonInvalid},
+		"long version": {envelope(func(e *contract.Envelope) { e.Version = strings.Repeat("1", 64) }), ReasonInvalid},
 	} {
 		url := l.serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(c.body)) }))
 		if s := one(t, l.client, url); s.Failure != c.want {
@@ -291,6 +316,24 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 	}
 	if s := one(t, l.client, "https://127.0.0.1:1"); s.Failure != ReasonRefused {
 		t.Errorf("closed port: %q", s.Failure)
+	}
+}
+
+// What would fill the memory is refused before it is decoded.
+func TestAnswersTooLarge(t *testing.T) {
+	c := New(nil, nil, time.Hour)
+	const right = `{"contract":"faraman/1","documents":[]}`
+	if _, err := c.decode([]byte(right + strings.Repeat(" ", contract.MaxBytes-len(right)))); err != nil {
+		t.Errorf("the largest answer allowed: %v", err)
+	}
+	for name, body := range map[string]string{
+		"bytes":   right + strings.Repeat(" ", contract.MaxBytes-len(right)+1),
+		"values":  `{"contract":"faraman/1","documents":[` + strings.Repeat("[],", contract.MaxValues) + `[]]}`,
+		"objects": `{"contract":"faraman/1","documents":[` + strings.Repeat("{},", contract.MaxObjects) + `{}]}`,
+	} {
+		if _, err := c.decode([]byte(body)); err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Errorf("too many %s: %v", name, err)
+		}
 	}
 }
 

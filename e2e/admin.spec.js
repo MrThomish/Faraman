@@ -104,6 +104,36 @@ for (const javaScriptEnabled of [true, false]) {
   });
 }
 
+test("the longest names fit a narrow screen and very large text", async ({ browser, site }) => {
+  test.setTimeout(90_000);
+  const context = await browser.newContext({ locale: "fr-FR", viewport: { width: 320, height: 640 } });
+  const page = await context.newPage();
+  const used = await signIn(page, site);
+  const group = "Administrateurs_des_machines_de_Provence";
+  const person = "jean-christophe.vandenbroucke-ma";
+  await page.goto(site + "/admin/new-group");
+  await confirm(page, "demo", used);
+  await page.fill("#name", group);
+  await page.getByLabel("DHCP-DEMO").check();
+  await page.click("main button");
+  await page.goto(site + "/admin/new-user");
+  await page.fill("#name", person);
+  await page.fill("#email", person + "@messagerie.example.org");
+  await page.getByLabel(group).check();
+  await page.click("main button");
+  await expect(page.locator("input[readonly]")).toBeVisible();
+  const groups = await page.goto(site + "/admin/groups").then(() => page.locator("tbody a").evaluateAll((all) => all.map((a) => a.getAttribute("href"))));
+  await page.goto(site + "/display");
+  await page.check("input[name=size][value=larger]");
+  await page.click("main button");
+  for (const path of ["/admin/users", `/admin/users/${person}`, `/admin/users/${person}/edit`, `/admin/users/${person}/delete`, ...groups, ...groups.map((g) => g + "/delete")]) {
+    await page.goto(site + path);
+    const excess = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(excess, path).toBeLessThanOrEqual(0);
+  }
+  await context.close();
+});
+
 test("someone who forgot their password chooses another one", async ({ browser, site }) => {
   test.setTimeout(90_000);
   const page = await (await browser.newContext({ locale: "fr-FR" })).newPage();
