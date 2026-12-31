@@ -147,7 +147,14 @@ Not tried: a real device such as a phone, an interface that cannot be read.
 
 In December 2026, the same path was followed in Chromium 159, which knew the new authority and not the original one. After the import, the page came back through the new certificate, although the browser still held connections opened with the previous one. After a trial that was given up, the browser let people go on after its warning. After a certificate that was kept, then replaced with the original one, it refused without a button to go on, and the IP address of the machine still opened the pages.
 
-Not tried: a real installation, an authority that is really used, such as that of Active Directory, step-ca or a public one, another browser than Chromium, an Apple device.
+The draft of 0.6.0 was then followed in Firefox 162 on Linux, with four containers of Debian 13 updated from the published 0.5.0 and an authority made with `openssl` for the test:
+
+- After a trial left without an answer for 10 minutes, the previous certificate served again, the page said so, and the exception that Firefox had kept for it still worked.
+- After a certificate that was kept, nobody was signed out.
+- After `faraman certificate original`, Firefox refused the name without a button to go on, even when it was started again, and the IP address opened the pages. The first page asked right after the command can still open, through a connection that began before it.
+- Faraman, Firefox 162 and Chromium 159 accepted the certificate of an authority limited to some names (`nameConstraints`, critical).
+
+Not tried: a real installation, an authority that is really used, such as that of Active Directory, step-ca or a public one, Safari, an Apple device.
 
 ## Systems
 
@@ -217,7 +224,7 @@ Not tried: a real Raspberry Pi, Debian 12, AlmaLinux 9 and Fedora on ARM.
 
 The workflow of a version checks each [attestation](releasing.md#the-attestation) with the command of the guide, before it creates the draft. Pull requests do not make any: they would stay for ever in a public log.
 
-On 31 December 2026, the job that makes them was tried on GitHub with three made-up text files, which are still under [Attestations](https://github.com/MrThomish/Faraman/attestations). `gh` 2.107 and 2.68 accepted these files, without an account on GitHub. It refused a changed file, a file that was left out, and the right file with another branch, another workflow or another repository. Not tried yet: the job in a real version. The first one is 0.6.0.
+On 31 December 2026, the job that makes them was tried on GitHub with three made-up text files, which are still under [Attestations](https://github.com/MrThomish/Faraman/attestations). `gh` 2.107 and 2.68 accepted these files, without an account on GitHub. It refused a changed file, a file that was left out, and the right file with another branch, another workflow or another repository. The first real version that it made is 0.6.0: the command of the guide accepted the 16 files that it covers, on another machine than those of GitHub, and refused a changed file and another commit.
 
 ## Container
 
