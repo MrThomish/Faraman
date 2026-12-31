@@ -22,7 +22,11 @@
 <h1>{{.Heading}}</h1>
 {{with .Problem}}<p class="warn bad" role="alert" id="problem">{{template "tone" "bad"}} <span>{{.}}</span></p>{{end}}
 {{with .Text}}<p>{{.}}</p>{{end}}
-<form method="post" action="{{.Action}}" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
+{{with .Warning}}<p class="warn">{{template "tone" "warning"}} <span>{{.}}</span></p>{{end}}
+{{if .Signed}}<section class="panel stacked"><h2>{{$p.T "demo.sign"}}</h2>
+  <label for="signed">{{$p.T "demo.sign.text"}}</label>
+  <textarea id="signed" class="pem" rows="5" readonly spellcheck="false">{{.Signed}}</textarea></section>{{end}}
+<form method="post" action="{{.Action}}" class="stacked"{{if .Upload}} enctype="multipart/form-data"{{end}}{{if .Problem}} aria-describedby="problem"{{end}}>
 {{if eq .Name "user"}}
   {{if .NewUser}}<label for="name">{{$p.T "users.name"}}</label>
   <p class="hint" id="name-help">{{$p.T "users.name.help"}}</p>
@@ -59,6 +63,16 @@
   <label for="email">{{$p.T "users.email.optional"}}</label>
   <p class="hint" id="email-help">{{$p.T "users.email.help"}} {{if .Mailing}}{{$p.T "users.email.use"}}{{else}}{{$p.T "users.email.unused"}}{{end}}</p>
   <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" maxlength="254" aria-describedby="email-help">
+{{else if eq .Name "certificate-request"}}
+  <label for="names">{{$p.T "certificate.names"}}</label>
+  <p class="hint" id="names-help">{{$p.T "certificate.names.help"}}</p>
+  <textarea id="names" name="names" rows="3" autocapitalize="none" spellcheck="false" aria-describedby="names-help" required>{{.Names}}</textarea>
+{{else if eq .Name "certificate-import"}}
+  <label for="file">{{$p.T "certificate.file"}}</label>
+  <p class="hint" id="file-help">{{$p.T "certificate.file.help"}}</p>
+  <input id="file" name="file" type="file" accept=".crt,.cer,.pem,.der,.txt" aria-describedby="file-help">
+  <label for="pasted">{{$p.T "certificate.pasted"}}</label>
+  <textarea id="pasted" name="pasted" class="pem" rows="6" autocomplete="off" autocapitalize="none" spellcheck="false">{{.Pasted}}</textarea>
 {{else if eq .Name "own-password"}}
   <input type="hidden" name="user" value="{{.User}}" autocomplete="username">
   {{template "new-password" (dict "page" $p "form" .)}}

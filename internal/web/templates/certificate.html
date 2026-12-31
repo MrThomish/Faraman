@@ -1,0 +1,40 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<h1>{{$p.Title}}</h1>
+<nav class="tabs" aria-label="{{$p.T "nav.admin"}}"><ul>{{range .Tabs}}<li><a href="{{.Link}}"{{if .Current}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}</ul></nav>
+{{with .Problem}}<p class="warn bad" role="alert">{{template "tone" "bad"}} <span>{{.}}</span></p>{{end}}
+{{template "done" (dict "text" .Done)}}
+{{if .Until}}<section class="panel" aria-labelledby="trial">
+  <h2 id="trial">{{$p.T "certificate.trial" "at" .Until}}</h2>
+  {{if .Fresh}}<p>{{$p.T "certificate.trial.text"}}</p>
+  <div class="actions"><form method="post" action="/admin/certificate/keep"><button>{{$p.T "certificate.keep"}}</button></form>
+  <form method="post" action="/admin/certificate/stop"><button class="button plain">{{$p.T "certificate.stop"}}</button></form></div>
+  {{else}}<p>{{$p.T "certificate.trial.old"}}</p>
+  <p><a class="button" href="/admin/certificate">{{$p.T "refresh"}}</a></p>{{end}}
+  {{if $p.Demo}}<p class="hint">{{$p.T "demo.trial"}}</p>{{end}}
+</section>{{end}}
+{{range .Warnings}}<p class="warn">{{template "tone" "warning"}} <span>{{.}}</span></p>{{end}}
+{{if .ReadOnly}}<p class="warn">{{template "tone" "warning"}} <span>{{$p.T "certificate.read-only"}}</span></p>{{end}}
+<p class="note">{{$p.T "certificate.hint"}}</p>
+<section class="part">
+  <h2>{{$p.T "certificate.now"}}</h2>
+  <dl class="facts">{{range .Facts}}<div><dt>{{.Title}}</dt><dd>{{with .Tone}}{{template "tone" .}} {{end}}{{.Text}}</dd></div>{{end}}
+    <div class="full"><dt>{{$p.T "certificate.fingerprint"}}</dt><dd>{{range $i, $two := .Fingerprint}}{{if $i}}:<wbr>{{end}}{{$two}}{{end}}</dd></div></dl>
+  {{range .Notes}}<p class="note">{{.}}</p>{{end}}
+  {{if and .Original (not .ReadOnly)}}<p><a class="button plain" href="/admin/certificate/original">{{$p.T "certificate.original"}}</a></p>{{end}}
+</section>
+{{with .Waiting}}<section class="part">
+  <h2>{{$p.T "certificate.waiting"}}</h2>
+  <p>{{$p.T "certificate.waiting.text" "at" .Made "names" .Names}}</p>
+  <ul class="actions"><li><a class="button plain" href="/admin/certificate/faraman.csr" download>{{$p.T "certificate.get"}}</a></li>
+  {{if not $.Body.ReadOnly}}<li><a class="button" href="/admin/certificate/import">{{$p.T "certificate.import"}}</a></li>{{end}}</ul>
+  <div class="stacked">
+    <label for="request">{{$p.T "certificate.waiting.label"}}</label>
+    <textarea id="request" class="pem" rows="6" readonly spellcheck="false">{{.Text}}</textarea>
+  </div>
+</section>{{end}}
+{{if not (or .ReadOnly .Until)}}<section class="part">
+  <h2>{{if .Waiting}}{{$p.T "certificate.ask.other"}}{{else}}{{$p.T "certificate.ask"}}{{end}}</h2>
+  <p>{{$p.T "certificate.ask.why"}}</p>
+  <p><a class="button{{if .Waiting}} plain{{end}}" href="/admin/certificate/new-request">{{$p.T "certificate.ask.button"}}</a></p>
+</section>{{end}}
+{{end}}{{end}}

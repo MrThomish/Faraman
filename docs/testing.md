@@ -90,6 +90,14 @@ Two interfaces of the kernel with 1,001 peers were then tried by hand, on an emu
 
 Not tried: a real device such as a phone, an interface that cannot be read.
 
+## Certificate of the pages
+
+`scripts/deploy-test.sh` goes the whole way over HTTPS with the real program: the request, its signature with `openssl` by an authority that has another one above it, the trial, the certificate kept, then the original one brought back by the command line. At each step, `curl` trusts one authority only, as a browser would.
+
+In December 2026, the same path was followed in Chromium 159, which knew the new authority and not the original one. After the import, the page came back through the new certificate. After a trial that was given up, the browser let people go on after its warning. After a certificate that was kept, then replaced with the original one, it refused without a button to go on, and the IP address of the machine still opened the pages.
+
+Not tried: a real installation, an authority that is really used, such as that of Active Directory, step-ca or a public one, another browser than Chromium, an Apple device.
+
 ## Systems
 
 The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea, a real OpenVPN server, a real WireGuard and a real chrony from the packages of the system, and made-up clients. The agent must then return the lease, both VPN sessions, the client of chrony and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.

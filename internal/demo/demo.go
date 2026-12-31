@@ -24,6 +24,7 @@ import (
 	"github.com/MrThomish/faraman/internal/config"
 	"github.com/MrThomish/faraman/internal/module"
 	"github.com/MrThomish/faraman/internal/pki"
+	"github.com/MrThomish/faraman/internal/webcert"
 )
 
 const (
@@ -49,6 +50,9 @@ const (
 type Demo struct {
 	Users     *auth.Users
 	Collector *collector.Collector
+	// Certificate is that of the pages, although the demonstration serves them
+	// without HTTPS.
+	Certificate *webcert.Store
 
 	hash     string // of the password written on the sign-in page
 	messages [][3]string
@@ -104,6 +108,9 @@ func (d *Demo) start(ctx context.Context, version string) error {
 	}
 	pool, err := pki.Pool(ca.Cert)
 	if err != nil {
+		return err
+	}
+	if err := d.certificate(ca, now); err != nil {
 		return err
 	}
 	start := func(id string, all []string, runners []*module.Runner) error {

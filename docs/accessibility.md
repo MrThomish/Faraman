@@ -26,6 +26,7 @@ The other sets of colours only change colours: on every page and in both themes,
 - The blocks of the overview can be dragged, but never have to be (criterion 2.5.7): the same handle opens a menu that moves or removes the block, with a click or the keyboard, and without JavaScript. The focus stays on the button that was pressed, so that a block can be moved several times in a row. A message says what was done and where the block is now, and a removal can be undone. The order on the screen is the order of the page.
 - Pages do not refresh by themselves. A message offers to do it.
 - The session length is chosen at sign-in, up to 24 hours (criterion 2.2.1).
+- The trial of a certificate ends after 10 minutes, which cannot be made longer: this limit is what lets people in again when browsers refuse the certificate. The page gives the time of its end, one button is enough to keep the certificate, and the trial can be started again.
 - The QR code of a second factor always comes with its key in letters, in groups of four.
 - A form that is refused keeps what was typed, except passwords and codes, and says why at its top. The title of the page then starts with "Error". The QR code stays the same, so that it is not scanned twice.
 - Removing or blocking an account has a page of its own, which says what will happen before it does (criterion 3.3.4).

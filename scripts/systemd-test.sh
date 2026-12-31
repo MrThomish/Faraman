@@ -299,7 +299,8 @@ sign_in() {
   echo "the interface does not show the open session of WireGuard:"; cat answer.html; exit 1
 }
 
-# The interface writes the accounts, and nothing else.
+# The interface writes the accounts and the certificate of its pages, and
+# nothing else.
 accounts() {
   sign_in
   # A code works once: the next one confirms the change.
@@ -309,6 +310,21 @@ accounts() {
   [ "$(stat -c '%U %a' /var/lib/faraman/users.json)" = "faraman 600" ]
   if grep -q claire@ /var/lib/faraman/users.json; then echo "the address is in clear"; exit 1; fi
   if runuser -u faraman -- test -w /etc/faraman/users.key; then echo "the service can change its key"; exit 1; fi
+
+  # Another authority signs the certificate, which is tried, then kept.
+  made=/var/lib/faraman/certificate
+  expect 303 -d names=localhost "$(site)/admin/certificate/new-request"
+  [ "$(stat -c '%U %a' $made $made/request.pem | tr '\n' ' ')" = "faraman 700 faraman 600 " ]
+  expect 200 "$(site)/admin/certificate/faraman.csr"
+  openssl req -batch -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -keyout other.key -out other.pem -subj "/CN=Example Web Authority" 2> /dev/null
+  openssl x509 -req -in answer.html -CA other.pem -CAkey other.key -CAcreateserial -days 20 -copy_extensions copy -out signed.pem 2> /dev/null
+  expect 303 -F "file=@signed.pem" "$(site)/admin/certificate/import"
+  expect 303 --cacert other.pem -X POST "$(site)/admin/certificate/keep"
+  [ "$(stat -c '%U %a' $made/web.pem)" = "faraman 600" ]
+  faraman certificate show -config /etc/faraman/faraman.json | grep "signed by Example Web Authority"
+  # Root brings the original one back, without a restart.
+  faraman certificate original -config /etc/faraman/faraman.json
+  expect 200 "$(site)/admin/certificate"
 }
 
 accounts_kept() {

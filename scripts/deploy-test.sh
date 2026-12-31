@@ -220,6 +220,40 @@ grep -q 'message sent' web.log
 if grep -qE "dora@|${link#*=}|made-up" web.log; then echo "the log says too much"; exit 1; fi
 jar=admin
 
+echo "== certificate of the pages, signed by another authority"
+mkdir other
+openssl req -batch -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -keyout other/root.key -out other/root.pem -subj "/CN=Example Root" 2>/dev/null
+openssl req -batch -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout other/ca.key -out other/ca.csr -subj "/CN=Example Web Authority" 2>/dev/null
+printf 'basicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign\n' > other/ca.ext
+openssl x509 -req -in other/ca.csr -CA other/root.pem -CAkey other/root.key -CAcreateserial -days 1825 -extfile other/ca.ext -out other/ca.pem 2>/dev/null
+# seen AUTHORITY HEADER... opens the page as a browser that trusts only this authority.
+seen() { authority=$1; shift; curl --noproxy localhost,127.0.0.1 -sS --cacert "$authority" -b admin.jar -c admin.jar "$@" $base/admin/certificate; }
+expect 303 -d names=localhost $base/admin/certificate/new-request
+get -o other/faraman.csr $base/admin/certificate/faraman.csr
+if grep -q PRIVATE other/faraman.csr; then echo "the key left the machine"; exit 1; fi
+[ "$(stat -c %a accounts/certificate accounts/certificate/request.pem | tr '\n' ' ')" = "700 600 " ]
+openssl req -in other/faraman.csr -noout -verify -text > request.txt 2>&1
+grep -q "DNS:localhost" request.txt && grep -q "TLS Web Server Authentication" request.txt
+openssl x509 -req -in other/faraman.csr -CA other/ca.pem -CAkey other/ca.key -CAcreateserial -days 365 -copy_extensions copy -out other/faraman.pem 2>/dev/null
+cat other/faraman.pem other/ca.pem > other/chain.pem
+expect 422 -F "file=@other/faraman.csr" $base/admin/certificate/import
+expect 303 -F "file=@other/chain.pem" $base/admin/certificate/import
+if seen pki/ca.crt > /dev/null 2>&1; then echo "the original certificate still serves"; exit 1; fi
+[ ! -e accounts/certificate/web.pem ]     # on trial: nothing is written yet
+if seen other/root.pem -D - | grep -qi strict-transport; then echo "browsers insist on a certificate on trial"; exit 1; fi
+curl --noproxy localhost -sS --cacert other/root.pem -b admin.jar -c admin.jar -o /dev/null -X POST $base/admin/certificate/keep
+[ "$(stat -c %a accounts/certificate/web.pem)" = 600 ] && [ ! -e accounts/certificate/request.pem ]
+seen other/root.pem -D - | grep -qi strict-transport
+"$faraman" certificate show -config faraman.json | tee certificate.txt
+grep -q "signed by Example Web Authority" certificate.txt
+"$faraman" serve -config faraman.json -check | grep -q "signed by Example Web Authority"     # as after a restart
+# When browsers refuse the pages, the command line brings the original one back.
+"$faraman" certificate original -config faraman.json
+seen pki/ca.crt | grep -q "Faraman private authority"
+"$faraman" certificate original -config faraman.json | grep -q "Nothing to do"
+grep 'certificate of the pages' web.log | sed 's/.*action=//'
+if grep -qE "BEGIN|MII" web.log; then echo "the log holds a certificate or a key"; exit 1; fi
+
 # An agent refuses anyone without the certificate of the interface.
 if get https://127.0.0.1:19443/v1/documents >/dev/null 2>&1; then echo "the agent answers anyone"; exit 1; fi
 

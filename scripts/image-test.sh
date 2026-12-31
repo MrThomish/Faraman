@@ -100,6 +100,10 @@ before=$(sha256sum data/users.json)
 [ "$(page -o answer.html -w '%{http_code}' -d name=claire -d role=user --data-urlencode "current-password=$password" \
   -d "current-code=$(account code "$key" 30)" https://localhost:8443/admin/new-user)" = 200 ]
 [ "$(sha256sum data/users.json)" != "$before" ] || fail "the account was not written"
+[ "$(page -o /dev/null -w '%{http_code}' -d names=localhost https://localhost:8443/admin/certificate/new-request)" = 303 ]
+[ "$(stat -c '%u %a' data/certificate/request.pem)" = "65532 600" ] || fail "the request of a certificate was not written"
+console certificate show -config /etc/faraman/faraman.json | grep '^certificate: the original one'
+console certificate original -config /etc/faraman/faraman.json | grep '^Nothing to do'
 $engine compose logs 2>&1 | grep -E 'signed in|accounts changed'
 
 echo "== update and return"

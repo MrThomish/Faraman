@@ -79,7 +79,7 @@ The package creates:
 | The program | `/usr/bin/faraman` |
 | The user that runs it, without a password | `faraman` |
 | The folder of the configuration, still empty | `/etc/faraman` |
-| The folder of the accounts, used by the interface only | `/var/lib/faraman` |
+| The folder of the accounts and of the certificate made in the interface, used by the interface only | `/var/lib/faraman` |
 | Two services, disabled: the interface and the agent | `faraman` and `faraman-agent` |
 | How long the log of sign-ins is kept: 180 days | `/etc/systemd/journald@faraman.conf` |
 | Examples of configuration | `/usr/share/faraman` |
@@ -175,7 +175,7 @@ Then open TCP port 9443 of this machine to the interface only.
 - **Put the authority away.** Move the folder `/root/faraman-authority` to a safe place, away from the machine of the interface. Its file `ca.key` can create access to all agents. You need it to add an agent, or to renew the certificates after 825 days.
 - **Create your own account.** See [Accounts, in the browser](#accounts-in-the-browser).
 - **Tell your browser about the certificate**, or it warns you at each visit. Either:
-  - use a certificate from an authority that it already trusts: replace `/etc/faraman/web.crt` and `/etc/faraman/web.key`;
+  - use a certificate from an authority that it already trusts: see [The certificate of the pages](#the-certificate-of-the-pages);
   - or accept the warning, after comparing the SHA-256 fingerprint that the browser shows with that of `openssl x509 -in /etc/faraman/web.crt -noout -fingerprint -sha256`;
   - or import `/etc/faraman/ca.crt`. **This authority is not limited to Faraman**: whoever gets its `ca.key` can then imitate any site for this browser. Only import it once `ca.key` is in a safe place.
 
@@ -199,7 +199,7 @@ faraman pki agent     -dir pki -name dhcp -hosts 192.0.2.10
 faraman pki agent     -dir pki -name vpn  -hosts 192.0.2.20
 ```
 
-`-hosts` must hold the name or address that is used to connect. Certificates last 825 days, the authority 10 years. The web certificate can come from another authority that your browsers already trust.
+`-hosts` must hold the name or address that is used to connect. Certificates last 825 days, the authority 10 years. The web certificate can come from another authority that your browsers already trust, now or [later, in the interface](#the-certificate-of-the-pages).
 
 | Machine | Files to copy to `/etc/faraman` |
 | --- | --- |
@@ -293,7 +293,7 @@ With Kea, this check says that its files cannot be read, unless you add `-g fara
 "settings": { "certificates": ["/etc/faraman/*.crt", "/etc/ssl/certs/web.example.org.pem", "127.0.0.1:443"] }
 ```
 
-Prefer an address when the agent cannot open the file, as with the folder of certbot, which only root can enter. Do not give it a group that also opens private keys, such as `ssl-cert` on Debian. An address also shows what the service really uses, which is still the old certificate if nobody restarted it. The agent asks each address every 10 minutes, and the service may write a line in its log each time.
+Prefer an address when the agent cannot open the file, as with the folder of certbot, which only root can enter. Do not give it a group that also opens private keys, such as `ssl-cert` on Debian. An address also shows what the service really uses, which is still the old certificate if nobody restarted it. For Faraman itself, `127.0.0.1:8443` shows the certificate that its pages use, also when it was made in the interface. The agent asks each address every 10 minutes, and the service may write a line in its log each time.
 
 **Lists of packages.** The updates that wait are those of the lists already on the machine. AlmaLinux and Fedora download them by themselves. Debian does not, unless you asked for it: after 7 days, Faraman says that the lists are old. To download them every day, without installing anything:
 
@@ -461,7 +461,7 @@ faraman user init -config /etc/faraman/faraman.json            # creates the key
 
 The second command asks for a password of at least 15 characters, then shows a QR code and the same key in letters: add one of them to an authenticator application, then type the code it shows. With a screen reader, add `-qr=false` to show the key only. Another name than `admin` can be given with `-name`.
 
-It also creates `/etc/faraman/users.key`, which encrypts the e-mail addresses and the second factors in `/var/lib/faraman/users.json`, the only file that the interface writes. Back up both files, **in two different places**: together they give access, and the accounts cannot be read without the key.
+It also creates `/etc/faraman/users.key`, which encrypts the e-mail addresses and the second factors in `/var/lib/faraman/users.json`. The interface writes in the folder of this second file only. Back up both files, **in two different places**: together they give access, and the accounts cannot be read without the key.
 
 ### Start
 
@@ -501,6 +501,34 @@ An account that belongs to no group sees nothing. A source added to the configur
 **If no administrator can sign in**, for example after the loss of a phone, run the `faraman user init` command above again. It gives the first account a new password and a new second factor, unblocks it, and changes nothing else. Faraman cannot know that a phone was lost: `admin` stays blocked until this command, as long as another administrator exists.
 
 `faraman user list -config /etc/faraman/faraman.json` shows the accounts in a terminal, with their rights and their state.
+
+### The certificate of the pages
+
+A browser warns people about Faraman as long as it does not know the authority that signed its certificate. If you have an authority that your browsers already trust, for example that of your organisation, an administrator can have a certificate signed by it, in **Administration**, **Certificate**:
+
+1. **Prepare a request.** Check the names and addresses: they are what people type in their browser, without `https://` nor the port. Faraman makes a private key, which never leaves this machine, and a signing request. Nothing else changes yet.
+2. **Have it signed.** Download the request, `faraman.csr`, and give it to your authority, which must return a certificate for a web server. With an authority made with `openssl`, version 3 or later:
+
+   ```sh
+   openssl req -in faraman.csr -noout -text        # shows the names, before you sign them
+   openssl x509 -req -in faraman.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 365 -copy_extensions copy -out faraman.pem
+   ```
+
+3. **Import the signed certificate.** If your authority also gave intermediate certificates, put them all in the same PEM file. Faraman checks that the certificate was made for this request, that it is valid, and that it suits a web page.
+4. **Keep it.** The new certificate serves at once, on trial for 10 minutes. If the page opens again without a warning, press **Keep this certificate**. Otherwise do nothing: the previous one comes back by itself. A restart of Faraman also brings it back.
+
+Nobody is signed out. Faraman does not renew this certificate: the page says when it expires, and the same steps replace it. To come back to the certificate that `/etc/faraman/faraman.json` names, press **Go back to the original certificate**, which is on trial for 10 minutes too.
+
+**If a browser refuses to open Faraman.** Once a browser has opened Faraman with a certificate that it trusts, it refuses for a year any other one that it does not trust, [without a button to go on](https://www.rfc-editor.org/rfc/rfc6797#section-12.1). This can happen when you come back to the original certificate. Open Faraman with the IP address of its machine: this rule [does not apply to addresses](https://www.rfc-editor.org/rfc/rfc6797#section-8.1.1), and the browser lets you go on after its warning. If the pages cannot be opened in any way, bring the original certificate back from the machine, as root:
+
+```sh
+faraman certificate show -config /etc/faraman/faraman.json         # which certificate serves. Changes nothing
+faraman certificate original -config /etc/faraman/faraman.json     # deletes the one made in the interface. No restart needed
+```
+
+**Without the interface.** You can also replace `/etc/faraman/web.crt` and `/etc/faraman/web.key` by hand, with the same owner and the same mode, then run `systemctl restart faraman`. Do so if your authority only accepts RSA keys: those of Faraman are ECDSA, on the curve P-256. These two files are the original certificate: they do not serve as long as one made in the interface is kept.
+
+The certificate made in the interface and its key are in `/var/lib/faraman/certificate`, which only the interface reads. You do not need to back them up: a new request replaces them. If someone else may have read this folder, ask your authority to revoke the certificate, and prepare a new request.
 
 ### Lost access, by e-mail (optional)
 
@@ -577,7 +605,7 @@ The next report lists the files that are no longer watched as removed, once. Rea
 cp -p /var/lib/aide/aide.db.new /var/lib/aide/aide.db
 ```
 
-Two things still appear, on purpose: `/var/lib/faraman/users.json` when an account changes, and the program and its services when you update Faraman.
+Two things still appear, on purpose: the files of `/var/lib/faraman` when an account or the certificate of the pages changes, and the program and its services when you update Faraman.
 
 These rules use names that Debian 13 defines. On another system, exclude the same files in the way of its own configuration.
 
@@ -642,7 +670,7 @@ install -m 755 /usr/local/bin/faraman.previous /usr/local/bin/faraman
 systemctl restart faraman-agent                                    # on the machine of the interface: faraman
 ```
 
-Faraman keeps no data but the accounts. When a version changes their file, its section below says how to go back.
+Faraman keeps no data but the accounts and the certificate made in the interface. When a version changes the file of the accounts, its section below says how to go back.
 
 ### From a manual installation to the package
 
@@ -743,10 +771,10 @@ Then, in both cases, to delete the rest as well. This cannot be undone. If you c
 systemctl stop 'systemd-journald*@faraman.*'           # keeps the log of sign-ins, and would write it again
 rm -rf /etc/faraman /etc/systemd/system/faraman*.d     # configuration, certificates, rights of the services
 rm -f /etc/systemd/system/faraman-{chrony,wireguard}*  # the sockets for chrony and WireGuard
-rm -rf /var/lib/faraman                                # the accounts, on the machine of the interface
+rm -rf /var/lib/faraman                                # accounts and certificate made in the interface, on its machine
 rm -rf /var/log/journal/*.faraman                      # the log of sign-ins
 rm -f /etc/tmpfiles.d/10-faraman-openvpn.conf /etc/systemd/journald@faraman.conf* /etc/aide/aide.conf.d/31_aide_faraman
 userdel faraman
 ```
 
-On Debian and Ubuntu, `apt purge faraman` deletes the accounts, their key and the log of sign-ins by itself, but leaves your configuration and your certificates.
+On Debian and Ubuntu, `apt purge faraman` deletes the accounts, their key, the certificate made in the interface and the log of sign-ins by itself, but leaves your configuration and the certificates of `/etc/faraman`.

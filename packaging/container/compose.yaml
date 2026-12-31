@@ -11,7 +11,7 @@ services:
       - "8443:8443" # port of the machine, then port of the container
     volumes:
       - ./config:/etc/faraman:ro,z # the service cannot change its configuration
-      - ./data:/var/lib/faraman:z # the accounts, the only thing that it writes
+      - ./data:/var/lib/faraman:z # the accounts and the certificate of the pages, the only things that it writes
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

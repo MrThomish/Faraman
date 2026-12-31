@@ -27,6 +27,7 @@ import (
 	"github.com/MrThomish/faraman/internal/auth"
 	"github.com/MrThomish/faraman/internal/collector"
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/webcert"
 )
 
 //go:embed templates/*.html
@@ -43,6 +44,8 @@ type Demo interface {
 	// Messages returns the last e-mails, which are not sent: the address, the
 	// subject and the text of each, the most recent first.
 	Messages() [][3]string
+	// Sign plays the authority that signs the certificate of the pages.
+	Sign(request []byte) string
 	// Situations returns the possible situations of a source and the current one.
 	Situations(source string) (all []string, current string)
 	// Apply changes the situation of a source.
@@ -65,6 +68,8 @@ type Server struct {
 	Mail    Mailer
 	MailURL string // address of Faraman, without a final slash
 	Support string // whom to ask for help, may be empty
+	// Certificate is that of the pages themselves.
+	Certificate *webcert.Store
 
 	jobs chan func(context.Context)
 
@@ -77,7 +82,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
 	s.jobs = make(chan func(context.Context), maxWaiting)
 	for _, name := range []string{"overview", "view", "search", "login", "display", "help", "privacy", "message",
-		"accounts", "account", "form", "link", "forgot"} {
+		"accounts", "account", "form", "link", "forgot", "certificate"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
 		if err != nil {
@@ -208,10 +213,14 @@ func (s *Server) protect(next http.Handler) http.Handler {
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
 		h.Set("Cache-Control", "no-store")
-		if !s.Insecure {
+		if s.insist(w, r) {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		limit := int64(16 << 10)
+		if r.URL.Path == certificatePage+"/import" {
+			limit = importLimit
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		start := time.Now()
 		next.ServeHTTP(w, r)
 		// The query is left out: it may hold the name of a person's device.

@@ -4,7 +4,7 @@ A read-only web view of self-hosted services, in one Go program that is both the
 
 ## Rules that never bend
 
-- **Read only.** No feature may change a service, even indirectly. No alerts and no management. Faraman may write its own files only, today the accounts.
+- **Read only.** No feature may change a service, even indirectly. No alerts and no management. Faraman may write its own files only, today the accounts and the certificate of its pages.
 - **No real data.** Nothing from a real installation enters the repository: no name, address, domain, export, screenshot or log. This also covers commits, branches, issues and pull requests, because the repository is meant to become public. Use the documentation ranges listed in `docs/modules.md`.
 - **Rights on every page.** A page reads the sources through `s.states(r)`, never through the collector, so that people see those of their groups only.
 - **Never guess.** An unknown format is `unsupported`, incomplete data is `partial`, an unknown value is an empty cell.

@@ -4,9 +4,16 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
-Small faults seen while trying 0.5.0 on a real installation.
+Administrators can have the certificate of the pages signed by an authority that their browsers trust. Small faults seen while trying 0.5.0 on a real installation are corrected.
 
 **To do when updating from 0.5.0:** nothing. Update the agents too: the corrections about WireGuard, Kea, OpenVPN and Linux machines are in them.
+
+To go back to 0.5.0 after keeping a certificate made in the interface: the older version does not know it, and serves the original one again until you update. Browsers that accepted the other one can then refuse it: open Faraman with the IP address of its machine.
+
+### Added
+
+- **Administration** has a part "Certificate", about the one that browsers check when they open Faraman. It says who signed it, for which names, and when it expires. Faraman can make a key and a signing request, which you give to an authority that your browsers already trust, then take the signed certificate. The private key never leaves the machine. A new certificate serves for 10 minutes only, unless an administrator who reached the pages through it keeps it, so a wrong one locks nobody out. You can go back to the original one in the same way. The certificates of the agents are not managed there. See "The certificate of the pages" in the [installation guide](docs/install.md#the-certificate-of-the-pages).
+- `faraman certificate show` says which certificate serves, and `faraman certificate original` brings the original one back when no browser opens the pages. `faraman serve -check` reports the certificate too.
 
 ### Changed
 
@@ -17,6 +24,7 @@ Small faults seen while trying 0.5.0 on a real installation.
 
 ### Fixed
 
+- The certificates made by Faraman lasted 825 days and one hour. Apple devices [refuse](https://support.apple.com/103769) a web certificate that lasts longer than 825 days, even if you imported its authority. New ones last 825 days. If an iPhone, an iPad or a Mac refuses the certificate that you have, the page "Certificate" says why: have another one signed there, or make it again with `faraman pki web`. This was not tried on an Apple device.
 - The UDP port of a WireGuard interface was written as a quantity, "51,820". It is now "51820". So was the identifier of a Kea subnet above 999. CSV files were already right.
 
 ## [0.5.0] - 2026-12-29

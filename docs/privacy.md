@@ -23,7 +23,7 @@ This page is for the person who installs Faraman. It says what the program holds
 | Data | Where | How long | To erase it |
 | --- | --- | --- | --- |
 | Name of the account, role, groups, e-mail address if one is given, password hashed with Argon2id, key of the second factor. The address and the key are encrypted | `/var/lib/faraman/users.json`, readable by the interface only | Until the account is deleted | **Administration**, or `faraman user remove` |
-| Date, name of the account and IP address of each sign-in, each table saved as CSV and each change of an account | Log of the interface | 180 days with the package or the files of `packaging/`; [in a container](container.md#three-things-that-docker-changes), limited by size only; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
+| Date, name of the account and IP address of each sign-in, each table saved as CSV, each change of an account and of the certificate of the pages | Log of the interface | 180 days with the package or the files of `packaging/`; [in a container](container.md#three-things-that-docker-changes), limited by size only; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
 | IP address of a refused sign-in or of a connection that fails | Log of the interface | The same | The same |
 | Date and name of the account of each message sent, IP address of each request for a link. Never the e-mail address nor the link | Log of the interface, if a mail server is configured | The same | The same |
 | Open sessions: name of the account, IP address, times | Memory of the interface | Until they end, 24 hours at most | **Administration**, or a restart |
@@ -61,7 +61,7 @@ Faraman contacts no third party but the mail server, if you configure one. This 
 
 7. **Write it in your record of processing activities** (article 30), with the entry below.
 
-8. **Treat CSV files and backups as the data itself.** Delete a file once it has served. Backups of `/var/lib/faraman` and `/etc/faraman` hold the accounts and their key: keep them apart, encrypt them, and delete old ones.
+8. **Treat CSV files and backups as the data itself.** Delete a file once it has served. Backups of `/var/lib/faraman` and `/etc/faraman` hold the accounts and their key, and the private key of the pages: keep them apart, encrypt them, and delete old ones.
 
 If you want to use Faraman to watch people rather than services, stop here: this needs its own legal study, probably an impact assessment (article 35), and Faraman is not made for it.
 

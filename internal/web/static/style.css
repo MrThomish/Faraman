@@ -152,8 +152,10 @@ main:focus { outline: none; }
 .skip:focus { top: 0.5rem; outline-color: var(--on-lamp); }
 
 /* Controls */
-input, select, button, .button { font: inherit; min-height: 2.75rem; border-radius: 6px; }
-input:not([type="radio"], [type="checkbox"]), select { width: 100%; padding: 0.35rem 0.7rem; background: var(--ground); color: var(--ink); border: 1px solid var(--edge); }
+input, select, textarea, button, .button { font: inherit; min-height: 2.75rem; border-radius: 6px; }
+input:not([type="radio"], [type="checkbox"]), select, textarea { width: 100%; padding: 0.35rem 0.7rem; background: var(--ground); color: var(--ink); border: 1px solid var(--edge); }
+textarea { display: block; resize: vertical; }
+.pem { font-family: ui-monospace, Consolas, monospace; font-size: 0.875rem; }
 button, .button { display: inline-flex; align-items: center; justify-content: center; padding: 0.35rem 1.1rem; border: 1px solid var(--action); background: var(--action); color: var(--on-action); font-weight: 600; text-decoration: none; cursor: pointer; }
 button:hover, .button:hover { text-decoration: underline; }
 .button.plain, .heading .button { background: transparent; color: var(--link); }
@@ -357,7 +359,10 @@ button.danger { border-color: var(--bad); background: var(--bad); color: var(--m
 .qr .ground { fill: #ffffff; }
 .key { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 .facts dd { overflow-wrap: anywhere; }
+.facts .full { grid-column: 1 / -1; }
 .stacked + h2 { margin-top: 2rem; }
+.part > :is(p, dl, .actions) + :is(p, .actions, .stacked) { margin-top: 1rem; }
+.part > .stacked { max-width: 40rem; }
 .message { max-width: none; margin-top: 0.6rem; overflow-wrap: anywhere; }
 .message + p { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .choices button { grid-column: 1 / -1; justify-self: start; }
