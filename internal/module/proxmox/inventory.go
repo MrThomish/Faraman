@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // value is a text or a number: Perl, in which Proxmox VE is written, does not
@@ -103,6 +104,7 @@ type guest struct {
 	offline bool // its node does not answer
 	read    bool // the settings below are known
 	onBoot  bool
+	created time.Time // empty when not known
 	cards   []card
 }
 

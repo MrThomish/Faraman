@@ -398,6 +398,7 @@ type world struct {
 	devices []device
 	clients []vpnClient
 	booted  int64
+	night   int64 // when the backups of last night started
 }
 
 func newWorld(leases int, now time.Time) *world {
@@ -431,7 +432,7 @@ func newWorld(leases int, now time.Time) *world {
 		d.subnet = 40
 	}
 	h := now.Unix()
-	w.booted = h - 1_987_000
+	w.booted, w.night = h-1_987_000, h-10*3600
 	w.clients = []vpnClient{
 		{"laptop-alice", "203.0.113.24:51820", "198.18.200.2", h - 7260, 48_300_211, 512_003_120},
 		{"phone-bob", "198.51.100.77:40112", "198.18.200.3", h - 540, 1_204_551, 9_882_004},
