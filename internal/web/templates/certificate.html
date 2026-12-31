@@ -25,7 +25,7 @@
 {{with .Waiting}}<section class="part">
   <h2>{{$p.T "certificate.waiting"}}</h2>
   <p>{{$p.T "certificate.waiting.text" "at" .Made "names" .Names}}</p>
-  <ul class="actions"><li><a class="button plain" href="/admin/certificate/faraman.csr" download>{{$p.T "certificate.get"}}</a></li>
+  <ul class="actions" role="list"><li><a class="button plain" href="/admin/certificate/faraman.csr" download>{{$p.T "certificate.get"}}</a></li>
   {{if not $.Body.ReadOnly}}<li><a class="button" href="/admin/certificate/import">{{$p.T "certificate.import"}}</a></li>{{end}}</ul>
   <div class="stacked">
     <label for="request">{{$p.T "certificate.waiting.label"}}</label>

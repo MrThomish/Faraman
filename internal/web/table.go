@@ -24,7 +24,10 @@ const (
 
 // table is a view of the contract, filtered, sorted and formatted.
 type table struct {
+	ID       string // of the caption, on the page
 	Caption  string
+	Lang     string // of the caption, set only when it differs from the page
+	Source   string // follows the caption when the page shows several sources
 	Path     string // address of the table, without parameters
 	Columns  []column
 	Rows     [][]cell
@@ -49,6 +52,9 @@ type table struct {
 	Links          []string
 }
 
+// sheet tells which part of a long table the page holds.
+func (t table) sheet() (page, pages int) { return t.Page, t.Pages }
+
 type column struct {
 	ID, Title, Lang string
 	Numeric         bool
@@ -58,8 +64,13 @@ type column struct {
 }
 
 type filter struct {
-	ID, Title string
-	Options   []choice
+	ID, Title, Lang string
+	Options         []option
+}
+
+type option struct {
+	choice
+	Lang string // set only when it differs from the page
 }
 
 type choice struct {
@@ -250,9 +261,9 @@ func compareText(a, b string) int {
 
 func (l locale) table(v *contract.View, path string, q url.Values) table {
 	rows, sortedBy, desc, filtered := l.selectRows(v, q)
-	caption, _ := l.text(v.Title)
+	caption, lang := l.text(v.Title)
 	t := table{
-		Caption: caption, Path: path, Total: len(v.Rows), Matching: len(rows), Filtered: filtered,
+		ID: "table" + strings.ReplaceAll(path, "/", "-"), Caption: caption, Lang: lang, Path: path, Total: len(v.Rows), Matching: len(rows), Filtered: filtered,
 		Contains: q.Get("q"), All: q.Get("page") == "all" && len(rows) <= maxShown, Page: 1, Pages: 1,
 	}
 	link := func(change ...string) string {
@@ -289,12 +300,12 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 		}
 		t.Columns = append(t.Columns, h)
 		if c.Type == contract.TypeState && len(c.States) > 1 {
-			f := filter{ID: "is-" + c.ID, Title: h.Title}
+			f := filter{ID: "is-" + c.ID, Title: h.Title, Lang: h.Lang}
 			for value, s := range c.States {
-				label, _ := l.text(s.Label)
-				f.Options = append(f.Options, choice{value, label, q.Get(f.ID) == value})
+				label, lang := l.text(s.Label)
+				f.Options = append(f.Options, option{choice{value, label, q.Get(f.ID) == value}, lang})
 			}
-			slices.SortFunc(f.Options, func(a, b choice) int { return compareText(a.Label, b.Label) })
+			slices.SortFunc(f.Options, func(a, b option) int { return compareText(a.Label, b.Label) })
 			t.Filters = append(t.Filters, f)
 		}
 	}
@@ -361,7 +372,7 @@ func (l locale) excerpt(v *contract.View, path, source string, rows [][]string) 
 	some := *v
 	some.Rows = rows
 	t := l.table(&some, path, nil)
-	t.Caption += " – " + source
+	t.Source = source
 	for i := range t.Columns {
 		t.Columns[i].Link = ""
 	}

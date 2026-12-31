@@ -15,6 +15,7 @@ import (
 	"github.com/MrThomish/faraman/internal/auth"
 	"github.com/MrThomish/faraman/internal/contract"
 	"github.com/MrThomish/faraman/internal/qr"
+	"github.com/MrThomish/faraman/internal/webcert"
 )
 
 // accountPages adds the pages about accounts to those that need a session.
@@ -99,6 +100,40 @@ func (l locale) refusal(err error) string {
 	return l.T("refused.error")
 }
 
+// current stands for the password and the code of the person, together: they
+// are never told which one is wrong.
+const current = "current"
+
+// wrongField names the field that a refusal is about, by its id in form.html,
+// or nothing when no field is wrong.
+func wrongField(err error) string {
+	var refused auth.Refusal
+	var weak auth.Weakness
+	var certificate webcert.Refusal
+	switch {
+	case errors.As(err, &refused):
+		switch refused {
+		case auth.BadName, auth.NameTaken, auth.BadGroup, auth.GroupTaken:
+			return "name"
+		case auth.BadEmail:
+			return "email"
+		}
+	case errors.As(err, &weak):
+		return "new-password"
+	case auth.IsWrongCode(err):
+		return "code"
+	case errors.As(err, &certificate):
+		switch certificate {
+		case webcert.BadNames:
+			return "names"
+		case webcert.NoRequest, webcert.TrialIsOver:
+			return ""
+		}
+		return "pasted" // a file that is refused is shown again there
+	}
+	return ""
+}
+
 // --- lists -------------------------------------------------------------------
 
 type accountsPage struct {
@@ -123,6 +158,8 @@ func (s *Server) accountsPage(w http.ResponseWriter, r *http.Request, name strin
 	p.Hint = l.T(name + ".hint")
 	s.render(w, r, http.StatusOK, "accounts", name+".title", p)
 }
+
+func (p accountsPage) sheet() (page, pages int) { return p.Table.sheet() }
 
 func (l locale) groupName(g *auth.Group) string {
 	if g.Name == "" {
@@ -309,6 +346,7 @@ func (s *Server) failed(w http.ResponseWriter, r *http.Request, err error) {
 // --- one account ---------------------------------------------------------------
 
 type accountPage struct {
+	Heading  string
 	Name     string
 	Own      bool
 	Facts    []fact
@@ -354,7 +392,7 @@ func (s *Server) userDetails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := s.locale(r)
-	p := accountPage{Name: u.Name, Facts: s.facts(l, all, u), Obstacle: s.Auth.Obstacle(), Sessions: s.sessionTable(l, r, u.Name, true),
+	p := accountPage{Heading: l.T("users.one", "name", u.Name), Name: u.Name, Facts: s.facts(l, all, u), Obstacle: s.Auth.Obstacle(), Sessions: s.sessionTable(l, r, u.Name, true),
 		Back: "/admin/users", BackText: l.T("users.back")}
 	if done := r.URL.Query().Get("done"); done != "" && catalogs["en"]["done."+done] != "" {
 		p.Done = l.T("done." + done)
@@ -382,7 +420,7 @@ func (s *Server) userDetails(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "account", "", p)
 }
 
-func (p accountPage) title() string { return p.Name }
+func (p accountPage) title() string { return p.Heading }
 
 func (s *Server) ownAccount(w http.ResponseWriter, r *http.Request) {
 	all, err := s.Auth.Accounts()
@@ -397,7 +435,7 @@ func (s *Server) ownAccount(w http.ResponseWriter, r *http.Request) {
 		s.message(w, r, http.StatusNotFound, "notfound")
 		return
 	}
-	p := accountPage{Name: v.Name, Own: true, Facts: s.facts(l, all, u)[1:], Obstacle: s.Auth.Obstacle(),
+	p := accountPage{Heading: l.T("own.title"), Name: v.Name, Own: true, Facts: s.facts(l, all, u)[1:], Obstacle: s.Auth.Obstacle(),
 		Sessions: s.sessionTable(l, r, v.Name, false)}
 	if done := r.URL.Query().Get("done"); slices.Contains([]string{"password", "code", "email"}, done) {
 		p.Done = l.T("done." + done)
@@ -424,6 +462,7 @@ type formPage struct {
 	Text    string
 	Warning string // what to know before going on
 	Problem string
+	Wrong   string // the field that the problem is about, see wrongField
 	Action  string // address that receives the form
 	Button  string
 	Danger  bool
@@ -486,40 +525,43 @@ func (s *Server) demoAccount(name string) [3]string {
 	return [3]string{}
 }
 
-// confirm asks for the password and a code again, unless it was just done. It
-// returns what to tell the person when the form cannot go on.
-func (s *Server) confirm(w http.ResponseWriter, r *http.Request) (problem string) {
+// confirm asks for the password and a code again, unless it was just done. When
+// the form cannot go on, it says why.
+func (s *Server) confirm(w http.ResponseWriter, r *http.Request, p *formPage) bool {
 	v := viewer(r)
 	if v.Confirmed {
-		return ""
+		return true
 	}
 	if _ = r.PostFormValue("current-password"); !r.PostForm.Has("current-password") {
 		// The page did not ask for them: the last confirmation was still valid
 		// when it was made. Nothing was tried, so that nothing is counted.
-		return s.locale(r).T("confirm.again")
+		p.Problem = s.locale(r).T("confirm.again")
+		return false
 	}
 	token, why := s.Auth.Confirm(who(r).token, r.PostFormValue("current-password"), r.PostFormValue("current-code"), address(r))
 	if why != auth.Accepted {
 		slog.Warn("confirmation refused", "user", v.Name, "address", address(r), "reason", string(why))
 		if why == auth.Wrong {
-			return s.locale(r).T("confirm.wrong")
+			p.Problem, p.Wrong = s.locale(r).T("confirm.wrong"), current
+		} else {
+			p.Problem = s.locale(r).T("login." + string(why))
 		}
-		return s.locale(r).T("login." + string(why))
+		return false
 	}
 	s.setToken(w, token)
 	who(r).token, v.Confirmed = token, true // for the rest of this request
-	return ""
+	return true
 }
 
-// submit runs a change once the person is confirmed.
-func (s *Server) submit(w http.ResponseWriter, r *http.Request, change func() error) (problem string) {
-	if problem = s.confirm(w, r); problem != "" {
-		return problem
+// submit runs a change once the person is confirmed. When it is refused, the
+// form says why.
+func (s *Server) submit(w http.ResponseWriter, r *http.Request, p *formPage, change func() error) {
+	if !s.confirm(w, r, p) {
+		return
 	}
 	if err := change(); err != nil {
-		return s.locale(r).refusal(err)
+		p.Problem, p.Wrong = s.locale(r).refusal(err), wrongField(err)
 	}
-	return ""
 }
 
 func (s *Server) editUser(w http.ResponseWriter, r *http.Request) {
@@ -560,7 +602,7 @@ func (s *Server) editUser(w http.ResponseWriter, r *http.Request) {
 		}
 		var link string
 		changed := false
-		p.Problem = s.submit(w, r, func() (err error) {
+		s.submit(w, r, &p, func() (err error) {
 			if name == "" {
 				link, err = s.Auth.Create(viewer(r).Name, p.User, chosenRole, groups, email)
 				return err
@@ -647,7 +689,7 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		var link string
-		p.Problem = s.submit(w, r, func() (err error) {
+		s.submit(w, r, &p, func() (err error) {
 			me := viewer(r).Name
 			switch action {
 			case "block", "unblock":
@@ -709,7 +751,7 @@ func (s *Server) editGroup(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Seen = r.PostFormValue("seen")
 		changed := false
-		p.Problem = s.submit(w, r, func() error {
+		s.submit(w, r, &p, func() error {
 			_, err := s.Auth.SaveGroup(viewer(r).Name, g, p.Seen)
 			changed = errors.Is(err, auth.Changed)
 			return err
@@ -778,7 +820,7 @@ func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
 		p.Text = l.T("groups.delete.text", "n", n)
 	}
 	if r.Method == http.MethodPost {
-		p.Problem = s.submit(w, r, func() error { return s.Auth.RemoveGroup(viewer(r).Name, id) })
+		s.submit(w, r, &p, func() error { return s.Auth.RemoveGroup(viewer(r).Name, id) })
 		if p.Problem == "" {
 			record(r, "delete group", name)
 			http.Redirect(w, r, "/admin/groups?done=delete-group", http.StatusSeeOther)
@@ -800,7 +842,7 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 	p := formPage{Name: "end", Heading: l.T("sessions.end.title", "name", list[i].User), Button: l.T("sessions.end"), Danger: true, Cancel: "/admin/sessions",
 		Text: l.T("sessions.end.text", "address", list[i].Address, "at", l.dateTime(list[i].Created))}
 	if r.Method == http.MethodPost {
-		if p.Problem = s.confirm(w, r); p.Problem == "" {
+		if s.confirm(w, r, &p) {
 			if user, ok := s.Auth.End(id); ok {
 				record(r, "end session", user)
 			}
@@ -835,7 +877,7 @@ func (s *Server) showLink(w http.ResponseWriter, r *http.Request, user, token st
 // access shows what the person must choose. Opening the page uses nothing up:
 // some programs open links before people do.
 func (s *Server) access(w http.ResponseWriter, r *http.Request) {
-	s.showAccess(w, r, r.URL.Query().Get("key"), "", "")
+	s.showAccess(w, r, r.URL.Query().Get("key"), "", "", "")
 }
 
 // badLink does not blame the link when the accounts cannot be read.
@@ -847,7 +889,7 @@ func (s *Server) badLink(w http.ResponseWriter, r *http.Request, err error) {
 	s.message(w, r, http.StatusNotFound, "bad-link")
 }
 
-func (s *Server) showAccess(w http.ResponseWriter, r *http.Request, key, sealed, problem string) {
+func (s *Server) showAccess(w http.ResponseWriter, r *http.Request, key, sealed, problem, wrong string) {
 	u, err := s.Auth.Linked(key)
 	if err != nil {
 		s.badLink(w, r, err)
@@ -855,7 +897,7 @@ func (s *Server) showAccess(w http.ResponseWriter, r *http.Request, key, sealed,
 	}
 	l := s.locale(r)
 	p := formPage{Name: "access", Key: key, User: u.Name, Heading: l.T("access.title"), Text: l.T("access.text"), Action: "/access",
-		Button: l.T("access.button"), NeedPassword: u.Password == "", NeedCode: u.TOTP == "", Problem: problem}
+		Button: l.T("access.button"), NeedPassword: u.Password == "", NeedCode: u.TOTP == "", Problem: problem, Wrong: wrong}
 	switch {
 	case !p.NeedPassword:
 		p.Text = l.T("access.text.code")
@@ -904,14 +946,14 @@ func (s *Server) useAccess(w http.ResponseWriter, r *http.Request) {
 	if u.Password != "" {
 		password = r.PostFormValue("current-password")
 	} else if password != r.PostFormValue("again") {
-		s.showAccess(w, r, key, sealed, l.T("refused.differ"))
+		s.showAccess(w, r, key, sealed, l.T("refused.differ"), "again")
 		return
 	}
 	var secret string
 	if u.TOTP == "" {
 		var ok bool
 		if secret, ok = s.Auth.Enrolled(sealed, u.Link.Hash); !ok {
-			s.showAccess(w, r, key, "", l.T("refused.restarted"))
+			s.showAccess(w, r, key, "", l.T("refused.restarted"), "")
 			return
 		}
 	}
@@ -920,14 +962,14 @@ func (s *Server) useAccess(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, auth.BadLink):
 		s.message(w, r, http.StatusNotFound, "bad-link")
 	case err != nil:
-		s.showAccess(w, r, key, sealed, l.refusal(err))
+		s.showAccess(w, r, key, sealed, l.refusal(err), wrongField(err))
 	case why == auth.Wrong && u.Password == "" && u.TOTP == "":
-		s.showAccess(w, r, key, sealed, l.T("refused.code"))
+		s.showAccess(w, r, key, sealed, l.T("refused.code"), "code")
 	case why == auth.Wrong:
 		slog.Warn("access link refused", "user", name, "address", address(r))
-		s.showAccess(w, r, key, sealed, l.T("confirm.wrong"))
+		s.showAccess(w, r, key, sealed, l.T("confirm.wrong"), current)
 	case why != auth.Accepted:
-		s.showAccess(w, r, key, sealed, l.T("login."+string(why)))
+		s.showAccess(w, r, key, sealed, l.T("login."+string(why)), "")
 	default:
 		slog.Info("access link used", "user", name, "address", address(r))
 		switch {
@@ -1003,7 +1045,7 @@ func (s *Server) ownEmail(w http.ResponseWriter, r *http.Request) {
 	p := formPage{Name: "own-email", User: viewer(r).Name, Email: viewer(r).Email, Heading: l.T("own.email"), Button: l.T("save"), Cancel: "/account"}
 	if r.Method == http.MethodPost {
 		p.Email = strings.TrimSpace(r.PostFormValue("email"))
-		if p.Problem = s.submit(w, r, func() error { return s.Auth.SetOwnEmail(who(r).token, p.Email) }); p.Problem == "" {
+		if s.submit(w, r, &p, func() error { return s.Auth.SetOwnEmail(who(r).token, p.Email) }); p.Problem == "" {
 			record(r, "own email", viewer(r).Name)
 			if p.Email != viewer(r).Email {
 				s.notify(r, "changed-email", viewer(r).Name, viewer(r).Email)
@@ -1061,15 +1103,15 @@ func (s *Server) changeOwn(w http.ResponseWriter, r *http.Request, p *formPage, 
 	if what == "password" {
 		switch {
 		case r.PostFormValue("new-password") == "":
-			p.Problem = s.locale(r).refusal(auth.TooShort)
+			p.Problem, p.Wrong = s.locale(r).refusal(auth.TooShort), "new-password"
 			return
 		case r.PostFormValue("new-password") != r.PostFormValue("again"):
-			p.Problem = s.locale(r).T("refused.differ")
+			p.Problem, p.Wrong = s.locale(r).T("refused.differ"), "again"
 			return
 		}
 	}
 	var token string
-	p.Problem = s.submit(w, r, func() (err error) {
+	s.submit(w, r, p, func() (err error) {
 		token, err = change()
 		return err
 	})

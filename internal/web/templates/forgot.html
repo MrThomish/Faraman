@@ -6,7 +6,7 @@
 <p>{{$p.T "forgot.sent.next"}}</p>
 {{else if .Mailing}}<p>{{$p.T "forgot.text"}}</p>
 <form method="post" action="/forgot" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
-  <label for="name">{{$p.T "login.user"}}</label>
+  <label for="name">{{$p.T "login.user"}}{{template "required" $p}}</label>
   <input id="name" name="name" value="{{.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
   <fieldset><legend>{{$p.T "forgot.what"}}</legend>
   <label><input type="radio" name="lost" value="password"{{if eq .Lost "password"}} checked{{end}}> <span>{{$p.T "forgot.password"}}</span></label>
@@ -18,7 +18,8 @@
 {{with .Support}}<p>{{$p.T "forgot.support"}} <strong>{{.}}</strong></p>{{end}}
 {{if or .Sent (not .Mailing)}}<p><a href="/login">{{$p.T "forgot.back"}}</a></p>{{end}}
 {{if $p.Demo}}{{if .Messages}}<section class="panel"><h2>{{$p.T "forgot.demo"}}</h2>{{range .Messages}}
-<p><strong>{{.Subject}}</strong><br>{{$p.T "forgot.demo.to" "to" .To}}</p>
+<h3>{{.Subject}}</h3>
+<p>{{$p.T "forgot.demo.to" "to" .To}}</p>
 <p class="message">{{range .Lines}}{{if eq (printf "%.4s" .) "http"}}<a href="{{.}}">{{.}}</a>{{else}}{{.}}{{end}}<br>{{end}}</p>{{end}}</section>{{end}}{{end}}
 </div>
 {{end}}{{end}}

@@ -7,10 +7,10 @@
 {{if not .Total}}<p>{{$p.T "search.none.help"}}</p>{{end}}
 {{range .Groups}}
 <section>
-  <h2>{{.Title}} <span class="of">{{.Source}}</span></h2>
+  <h2>{{template "said" (dict "text" .Title "lang" .Lang)}} <span class="of">{{.Source}}</span></h2>
   {{with .Kept}}<p class="kept">{{.}}</p>{{end}}
   {{template "table" (dict "page" $p "table" .Table)}}
-  <p>{{if gt .Total (len .Table.Rows)}}{{$p.T "search.first" "k" (len .Table.Rows) "n" .Total}} {{end}}<a href="{{.Link}}">{{$p.T "search.more"}}<span class="hidden"> – {{.Title}}, {{.Source}}</span></a></p>
+  <p>{{if gt .Total (len .Table.Rows)}}{{$p.T "search.first" "k" (len .Table.Rows) "n" .Total}} {{end}}<a href="{{.Link}}">{{$p.T "search.more"}}<span class="hidden"> – {{template "said" (dict "text" .Title "lang" .Lang)}}, {{.Source}}</span></a></p>
 </section>
 {{end}}
 {{end}}

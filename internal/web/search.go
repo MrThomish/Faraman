@@ -14,6 +14,7 @@ import (
 const maxGroup = 20
 
 type searchPage struct {
+	Heading    string // of the window: it tells one search from another
 	Text       string
 	TooShort   bool
 	Total      int
@@ -21,22 +22,25 @@ type searchPage struct {
 	Incomplete string
 }
 
+func (p searchPage) title() string { return p.Heading }
+
 type searchGroup struct {
-	Source, Title string
-	Kept          string
-	Total         int
-	Link          string
-	Table         table
+	Source, Title, Lang string
+	Kept                string
+	Total               int
+	Link                string
+	Table               table
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	l := s.locale(r)
-	p := searchPage{Text: strings.TrimSpace(r.URL.Query().Get("q"))}
+	p := searchPage{Heading: l.T("search.title"), Text: strings.TrimSpace(r.URL.Query().Get("q"))}
 	if utf8.RuneCountInString(p.Text) < 2 {
 		p.TooShort = true
 		s.render(w, r, http.StatusOK, "search", "search.title", p)
 		return
 	}
+	p.Heading = l.T("search.of", "q", p.Text)
 	var missing []string
 	for _, st := range s.states(r) {
 		if len(st.Documents) == 0 {
@@ -54,9 +58,9 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 				if len(rows) == 0 {
 					continue
 				}
-				title, _ := l.text(v.Title)
+				title, lang := l.text(v.Title)
 				path := viewPath(st.ID, d.ID, v.ID)
-				g := searchGroup{Source: st.Name, Title: title, Total: len(rows), Kept: h.Kept,
+				g := searchGroup{Source: st.Name, Title: title, Lang: lang, Total: len(rows), Kept: h.Kept,
 					Link: path + "?" + url.Values{"q": {p.Text}, "in": {"search"}}.Encode()}
 				if h.Kept != "" {
 					v = old(v)
