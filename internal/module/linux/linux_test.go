@@ -481,7 +481,7 @@ func TestClosedWithoutAWord(t *testing.T) {
 	}
 	for path, machine := range map[string]func(*testing.T) *fake{
 		"/var/lib/apt/lists": debian, "/var/lib/apt": debian,
-		"/etc/yum.repos.d/almalinux-baseos.repo": alma, "/etc/yum.repos.d": alma, "/var/cache/dnf": alma, "/var/cache/dnf/baseos-1": alma,
+		"/etc/yum.repos.d/almalinux-baseos.repo": alma, "/etc/yum.repos.d": alma, "/var/cache/dnf": alma, "/var/cache/dnf/baseos-0123456789abcdef": alma,
 	} {
 		f := machine(t)
 		m, full := f.module(nothing), filepath.Join(f.root, path)
