@@ -6,7 +6,7 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Faraman is named after a French lighthouse, in the Camargue.
 
-> **Status: prototype.** Earlier versions were tried on one real installation, [within some limits](docs/testing.md#real-installation).
+> **Status: prototype.** Version 0.5.0 and earlier ones were tried on one real installation, [within some limits](docs/testing.md#real-installation).
 
 ## What it does
 
