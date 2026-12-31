@@ -199,14 +199,8 @@ func reservationsView(c *config, set *leaseSet, now time.Time) contract.View {
 	}
 	for i := range all.list {
 		h := &all.list[i]
-		mac := h.MAC
-		if h.mac != "" {
-			mac = colons(h.mac)
-		}
-		if _, ok := normalMAC(mac); !ok {
-			mac = ""
-		}
-		row := []string{h.Hostname, "", mac, "", ""}
+		// Empty when Kea does not read the address either.
+		row := []string{h.Hostname, "", colons(h.mac), "", ""}
 		if h.addr.IsValid() {
 			row[1] = h.addr.String()
 		}

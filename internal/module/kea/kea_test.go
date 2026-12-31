@@ -394,6 +394,18 @@ func TestReservationsAndLeases(t *testing.T) {
 	same4(t, "lease", labels(t, view(t, d, "reservations"), "lease"), map[string]string{"global": "Active", "right": "Active"})
 }
 
+// A file that Kea would refuse, because of a slip of the keyboard, must not hide
+// the rest: Kea reads one separator only.
+func TestReservationWithWrongAddress(t *testing.T) {
+	d := read(t, setup(t, `{"Dhcp4": {"subnet4": [{"id": 1, "subnet": "192.0.2.0/24", "reservations": [
+		{"hostname": "right", "hw-address": "00:00:5e:00:53:01"}, {"hostname": "mixed", "hw-address": "00:00:5e:00-53:02"},
+		{"hostname": "long", "hw-address": "000102030405060708090a0b0c0d0e0f1011121314"}, {"hostname": "word", "hw-address": "printer"}
+	]}]}}`, map[string]string{"": header}))
+	same4(t, "MAC address", labels(t, view(t, d, "reservations"), "mac"), map[string]string{
+		"right": "00:00:5e:00:53:01", "mixed": "", "long": "", "word": "",
+	})
+}
+
 // Kea moves devices between the subnets of a shared network.
 func TestReservationInSharedNetwork(t *testing.T) {
 	const conf = `{"Dhcp4": {"shared-networks": [{"name": "floor", "subnet4": [
