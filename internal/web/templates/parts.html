@@ -4,6 +4,9 @@
 {{- else if eq . "bad"}}<path d="M4.7 0h6.6L16 4.7v6.6L11.3 16H4.7L0 11.3V4.7z"/><path class="mark" d="m5.2 5.2 5.6 5.6m0-5.6-5.6 5.6"/>
 {{- else}}<path d="M8 0.8 15.2 8 8 15.2.8 8z" class="hollow"/>{{end}}</svg>{{end}}
 
+{{/* A text of an agent, and its language when it is not that of the page. */}}
+{{define "said"}}{{if .lang}}<span lang="{{.lang}}">{{.text}}</span>{{else}}{{.text}}{{end}}{{end}}
+
 {{define "health"}}{{$p := .page}}{{with .health}}
 <div class="health {{.Tone}}">
   <p class="badge"><span class="hidden">{{$p.T "status.label"}}</span> {{template "tone" .Tone}} {{$p.T (print "status." .Status)}}</p>
@@ -23,12 +26,12 @@
 {{- else}}{{.Text}}{{end}}{{end}}{{end}}
 
 {{define "table"}}{{$p := .page}}{{with .table}}{{$t := .}}
-<div class="scroll" role="region" aria-label="{{.Caption}}" tabindex="0">
+<div class="scroll" role="region" aria-labelledby="{{.ID}}" tabindex="0">
 <table>
-<caption class="hidden">{{.Caption}}</caption>
+<caption class="hidden" id="{{.ID}}">{{template "said" (dict "text" .Caption "lang" .Lang)}}{{with .Source}} – {{.}}{{end}}</caption>
 <thead><tr>{{range .Columns}}
-<th scope="col"{{if .Numeric}} class="number"{{end}}{{with .Sort}} aria-sort="{{.}}"{{end}}{{with .Lang}} lang="{{.}}"{{end}}>
-{{- if .Link}}<a href="{{.Link}}">{{.Title}}<svg class="arrow {{.Sort}}" viewBox="0 0 10 14" width="10" height="14" aria-hidden="true" focusable="false"><path class="up" d="m5 0 4 5H1z"/><path class="down" d="m5 14 4-5H1z"/></svg><span class="hidden">, {{.LinkHint}}</span></a>{{else}}{{.Title}}{{end}}</th>{{end}}{{if .Action}}
+<th scope="col"{{if .Numeric}} class="number"{{end}}{{with .Sort}} aria-sort="{{.}}"{{end}}>
+{{- if .Link}}<a href="{{.Link}}">{{template "said" (dict "text" .Title "lang" .Lang)}}<svg class="arrow {{.Sort}}" viewBox="0 0 10 14" width="10" height="14" aria-hidden="true" focusable="false"><path class="up" d="m5 0 4 5H1z"/><path class="down" d="m5 14 4-5H1z"/></svg><span class="hidden">, {{.LinkHint}}</span></a>{{else}}{{template "said" (dict "text" .Title "lang" .Lang)}}{{end}}</th>{{end}}{{if .Action}}
 <th scope="col">{{$p.T "table.action"}}</th>{{end}}
 </tr></thead>
 <tbody>{{range $r, $row := .Rows}}
@@ -46,7 +49,7 @@
 <form class="filters" action="{{.Path}}" aria-label="{{$p.T "table.filter"}}">
   {{if .Sort}}<input type="hidden" name="sort" value="{{.Sort}}">{{if .Dir}}<input type="hidden" name="dir" value="{{.Dir}}">{{end}}{{end}}
   <div><label for="contains">{{$p.T "table.contains"}}</label><input id="contains" name="q" type="search" value="{{.Contains}}" autocomplete="off" spellcheck="false"></div>
-  {{range .Filters}}<div><label for="{{.ID}}">{{.Title}}</label><select id="{{.ID}}" name="{{.ID}}"><option value="">{{$p.T "table.any"}}</option>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+  {{range .Filters}}<div><label for="{{.ID}}"{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</label><select id="{{.ID}}" name="{{.ID}}"><option value="">{{$p.T "table.any"}}</option>{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}{{with .Lang}} lang="{{.}}"{{end}}>{{.Label}}</option>{{end}}</select></div>
   {{end}}<button>{{$p.T "table.apply"}}</button>
   {{if .Filtered}}<a class="button plain" href="{{.Path}}">{{$p.T "table.clear"}}</a>{{end}}
 </form>
@@ -66,6 +69,8 @@
 {{end}}{{end}}
 
 {{define "demo-account"}}{{$p := .page}}{{with .account}}{{if index . 1}}{{$p.T "demo.login.text" "user" (index . 0) "password" (index . 1) "code" (index . 2)}}{{else}}{{$p.T "demo.login.code" "user" (index . 0) "code" (index . 2)}}{{end}}{{end}}{{end}}
+
+{{define "required"}} <span class="need">{{.T "required"}}</span>{{end}}
 
 {{define "done"}}{{with .text}}<p class="saved" role="status">{{template "tone" "good"}} {{.}}</p>{{end}}{{end}}
 

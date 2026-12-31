@@ -1,6 +1,6 @@
 # Installation
 
-> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. Earlier versions were also tried on [one real installation](testing.md#real-installation), on Debian 13, within the limits written there.
+> Prototype: at each change, `scripts/deploy-test.sh` and `scripts/systemd-test.sh` run this procedure on a single machine. Version 0.5.0 and earlier ones were also tried on [one real installation](testing.md#real-installation), on Debian 13, within the limits written there.
 
 On GitHub, this guide follows the branch `main`, and can describe what the last version does not have yet: see `Unreleased` in the [changelog](../CHANGELOG.md). Each package brings the guide of its own version, `/usr/share/doc/faraman/install.md`.
 
@@ -15,7 +15,7 @@ Everything after that is for those who prefer to do it by hand, or who change so
 
 ## 1. Install the program
 
-It is the same on every machine, for Linux on a 64-bit Intel or AMD processor. Debian 13 is the recommended system; the others that were tried are in the [README](../README.md#supported-systems).
+It is the same on every machine, for Linux on a 64-bit processor, Intel, AMD or ARM. Debian 13 is the recommended system; the others that were tried are in the [README](../README.md#supported-systems). For a Raspberry Pi, or another machine with an ARM processor, first read [On an ARM processor](#on-an-arm-processor).
 
 ### With apt
 
@@ -40,7 +40,7 @@ The machine must be able to open `github.com` and `release-assets.githubusercont
 
 ### With a downloaded package
 
-For AlmaLinux and Fedora, and for a Debian or Ubuntu machine that cannot reach GitHub. Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. Download `SHA256SUMS` and the package of your system, and copy both to `/tmp` on each machine. The number of the version may differ from the one written here.
+For AlmaLinux and Fedora, and for a Debian or Ubuntu machine that cannot reach GitHub. Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. Download `SHA256SUMS` and the package of your system, and copy both to `/tmp` on each machine. The number of the version may differ from the one written here, and an [ARM processor](#on-an-arm-processor) has files of its own.
 
 On Debian and Ubuntu:
 
@@ -82,6 +82,41 @@ gh attestation verify faraman_X.Y.Z_amd64.deb --bundle faraman-X.Y.Z.sigstore.js
 ```
 
 It must answer `Verification succeeded!`. If it answers `Error`, do not install the file. The same command checks any file of the version, and the installed program, `/usr/bin/faraman`.
+
+### On an ARM processor
+
+Such as that of a Raspberry Pi. **Version 0.5.0 and the ones before it have no file for ARM: you need a later one.**
+
+The system must be a 64-bit one, which not every Raspberry Pi has. On Debian, Ubuntu and Raspberry Pi OS, this command must answer `arm64`:
+
+```sh
+dpkg --print-architecture
+```
+
+On AlmaLinux and Fedora, `uname -m` must answer `aarch64`. If it is another answer, for example `armhf`, install the 64-bit version of the system: Raspberry Pi gives the [list of the models](https://www.raspberrypi.com/software/operating-systems/) that can run it.
+
+With `apt`, nothing else changes: the commands above install the right package. In the other commands of this guide, the names of the files change:
+
+| Written in this guide | On an ARM processor |
+| --- | --- |
+| `faraman_0.5.0_amd64.deb` | `faraman_0.5.0_arm64.deb` |
+| `faraman-0.5.0-1.x86_64.rpm` | `faraman-0.5.0-1.aarch64.rpm` |
+| `faraman-0.5.0-linux-amd64` | `faraman-0.5.0-linux-arm64` |
+
+**On Raspberry Pi OS, turn on the limits of memory.** The services of Faraman may only use a part of the memory, so that an attack on the interface cannot take the memory of the other services. Raspberry Pi OS leaves these limits [off by default](https://github.com/raspberrypi/linux/issues/6980), for every service. Faraman works without them, with [its own limits](architecture.md#security) only. To see whether they are on:
+
+```sh
+grep -w memory /sys/fs/cgroup/cgroup.controllers || echo "the limits are off"    # they are on if it shows a line that holds "memory"
+```
+
+To turn them on, add a setting at the end of the only line of this file, then restart the machine:
+
+```sh
+cp /boot/firmware/cmdline.txt /boot/firmware/cmdline.txt.before    # a copy, to go back
+sed -i '1s/$/ cgroup_enable=memory/' /boot/firmware/cmdline.txt    # adds the setting
+cat /boot/firmware/cmdline.txt                                     # must show one line, that ends with it
+systemctl reboot                                                   # restarts the machine
+```
 
 ### What the package creates
 
@@ -137,7 +172,7 @@ git checkout v0.5.0
 sh scripts/build-release.sh final
 ```
 
-With the version of Go given in the notes of the release, the program has the same checksum as the published one. To use exactly that one, write for example `GOTOOLCHAIN=go1.27.5` before `sh`. The packages hold this very program. Their own checksum also depends on the version of `dpkg-deb` or `rpmbuild`.
+It makes the files for both kinds of processors, whatever that of your computer. With the version of Go given in the notes of the release, the programs have the same checksums as the published ones. To use exactly that one, write for example `GOTOOLCHAIN=go1.27.5` before `sh`. The packages hold these very programs. Their own checksum also depends on the version of `dpkg-deb` or `rpmbuild`.
 
 ## 2. Configure with the assistant
 

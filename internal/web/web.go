@@ -252,6 +252,7 @@ func (s *Server) protect(next http.Handler) http.Handler {
 type page struct {
 	locale
 	Title   string
+	Part    string // of a table that takes several pages
 	User    string
 	Admin   bool
 	Section string // part of the site named in the header
@@ -325,6 +326,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	p.Section, _, _ = strings.Cut(p.Section, "/")
 	if t, ok := body.(interface{ title() string }); ok {
 		p.Title = t.title()
+	}
+	if t, ok := body.(interface{ sheet() (page, pages int) }); ok {
+		if n, all := t.sheet(); n > 1 {
+			p.Part = l.T("table.page", "page", n, "pages", all)
+		}
 	}
 	if b, ok := body.(interface{ failed() bool }); ok {
 		// Nothing gets old in a form, and refreshing would empty it.
@@ -790,6 +796,7 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 
 type viewPage struct {
 	Source, Title string
+	Lang          string // of the title, set only when it differs from the page
 	Doc           string
 	Note          problem
 	Health        health
@@ -798,7 +805,8 @@ type viewPage struct {
 	Table         table
 }
 
-func (p viewPage) title() string { return p.Title + " – " + p.Source }
+func (p viewPage) title() string            { return p.Title + " – " + p.Source }
+func (p viewPage) sheet() (page, pages int) { return p.Table.sheet() }
 
 func (s *Server) find(r *http.Request) (*collector.State, *collector.Document, *contract.View) {
 	states := s.states(r)
@@ -840,7 +848,7 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 		Source: st.Name, Health: h, Facts: v.Kind == contract.KindFacts,
 		Table: l.table(v, r.URL.Path, q),
 	}
-	p.Title, _ = l.text(v.Title)
+	p.Title, p.Lang = l.text(v.Title)
 	p.Doc, _ = l.text(d.Title)
 	if len(v.Note) > 0 {
 		p.Note.Text, p.Note.Lang = l.text(v.Note)

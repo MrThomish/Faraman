@@ -34,7 +34,7 @@ const (
 	allowed4  = "--disableexcludes=all "
 	allowed5  = "--setopt=disable_excludes=* "
 	installed = "rpm --query --queryformat " + rpmFormat + " --"
-	manager   = "systemctl show --timestamp=unix --property=Version,UserspaceTimestamp"
+	manager   = "systemctl show --timestamp=unix --property=Version,UserspaceTimestamp,UserspaceTimestampMonotonic"
 	failed    = "systemctl show --timestamp=unix --state=failed --property=Id,Description,Result,StateChangeTimestamp *"
 	simulate  = "apt-get --simulate dist-upgrade"
 	corrected = "apt-get --simulate --target-release /-security$/ dist-upgrade"
@@ -45,6 +45,7 @@ type fake struct {
 	t       *testing.T
 	root    string
 	kernel  string
+	uptime  time.Duration
 	answers map[string]string // by command; "!" and a number for a failure
 	said    string            // what the last program complained about
 	spaces  map[string]Space
@@ -112,6 +113,12 @@ func (f *fake) module(settings string) *reader {
 	f.t.Helper()
 	m, err := NewFor(System{
 		Root: f.root, Now: func() time.Time { return now },
+		Uptime: func() (time.Duration, error) {
+			if f.uptime == 0 {
+				return 0, errors.New("not known")
+			}
+			return f.uptime, nil
+		},
 		Name: func() string { return "machine" }, Kernel: func() string { return f.kernel },
 		Space: func(path string) (Space, error) {
 			if s, ok := f.spaces[path]; ok {
@@ -509,6 +516,48 @@ func TestClosedWithoutAWord(t *testing.T) {
 	}
 }
 
+// A machine without a battery for its clock starts in 1970: seen with the
+// system of the Raspberry Pi, whose systemd said 10 seconds after midnight.
+func TestStarted(t *testing.T) {
+	hour := now.Add(-time.Hour).UTC().Format(time.RFC3339)
+	for name, c := range map[string]struct {
+		answer string
+		uptime time.Duration
+		at     time.Time
+		want   string
+	}{
+		"a right clock":               {"@1798537946\nUserspaceTimestampMonotonic=9500000", time.Hour, now, "2026-12-29T09:52:26Z"},
+		"1970":                        {"@10\nUserspaceTimestampMonotonic=9500000", time.Hour + 9500*time.Millisecond, now, hour},
+		"the first second of 1970":    {"@0\nUserspaceTimestampMonotonic=500000", time.Hour + 500*time.Millisecond, now, hour},
+		"a clock with a flat battery": {"@946684805\nUserspaceTimestampMonotonic=5000000", time.Hour + 5*time.Second, now, hour},
+		"still 1970":                  {"@10\nUserspaceTimestampMonotonic=9500000", time.Hour, time.Unix(3610, 0), "unknown"},
+		"no uptime":                   {"@10\nUserspaceTimestampMonotonic=9500000", 0, now, "unknown"},
+		"no microseconds":             {"@10", time.Hour, now, "unknown"},
+		"zero microseconds":           {"\nUserspaceTimestampMonotonic=0", time.Hour, now, "unknown"},
+		"after now":                   {"@10\nUserspaceTimestampMonotonic=9223372036854775807", time.Hour, now, "unknown"},
+		"not a number":                {"@10\nUserspaceTimestampMonotonic=9.5s", time.Hour, now, "unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := debian(t)
+			f.answers[manager] = "Version=257\nUserspaceTimestamp=" + c.answer + "\n"
+			f.uptime = c.uptime
+			r := f.module(nothing)
+			r.Now = func() time.Time { return c.at }
+			var m machine
+			if err := r.systemd(t.Context(), &m); err != nil {
+				t.Fatal(err)
+			}
+			got := "unknown"
+			if !m.started.IsZero() {
+				got = m.started.UTC().Format(time.RFC3339)
+			}
+			if got != c.want {
+				t.Errorf("%s instead of %s", got, c.want)
+			}
+		})
+	}
+}
+
 func TestRestart(t *testing.T) {
 	for _, c := range []struct {
 		running   string
@@ -525,6 +574,13 @@ func TestRestart(t *testing.T) {
 		{"6.12.0-124.8.1.el10_1.x86_64", []string{"6.12.0-124.el10.x86_64", "6.12.0-124.8.1.el10_1.x86_64", "6.12.0-200.el10.x86_64+rt"}, false, "no"},
 		{"7.0.4-300.fc45.x86_64", []string{"7.0.4-300.fc45.x86_64", "7.0.10-300.fc45.x86_64", "0-rescue-0123456789abcdef"}, false, "kernel"},
 		{"6.14.11-4-pve", []string{"6.14.11-4-pve", "6.17.2-1-pve"}, false, "kernel"},
+		// ARM. A Raspberry Pi holds a kernel for each of its models, and starts one.
+		{"6.12.57+deb13-arm64", []string{"6.12.57+deb13-arm64", "6.12.63+deb13-arm64", "6.12.73+deb13-cloud-arm64"}, false, "kernel"},
+		{"6.18.51+rpt-rpi-v8", []string{"6.18.51+rpt-rpi-2712", "6.18.51+rpt-rpi-v8", "6.18.65+rpt-rpi-2712", "6.18.65+rpt-rpi-v8"}, false, "kernel"},
+		{"6.18.65+rpt-rpi-2712", []string{"6.18.51+rpt-rpi-2712", "6.18.51+rpt-rpi-v8", "6.18.65+rpt-rpi-2712", "6.18.65+rpt-rpi-v8"}, false, "no"},
+		{"6.8.0-1030-raspi", []string{"6.8.0-1030-raspi", "6.8.0-1043-raspi"}, false, "kernel"},
+		{"6.12.0-124.el10.aarch64", []string{"6.12.0-124.el10.aarch64", "6.12.0-124.8.1.el10_1.aarch64"}, false, "kernel"},
+		{"6.12.0-124.8.1.el10_1.aarch64", []string{"6.12.0-124.8.1.el10_1.aarch64", "6.12.0-200.el10.aarch64+64k"}, false, "no"},
 		{"6.12.57+deb13-amd64", []string{"6.12.57+deb13-amd64"}, true, "asked"},
 		// The kernel of a container is that of its host.
 		{"6.14.11-4-pve", nil, false, ""},

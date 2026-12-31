@@ -1,8 +1,10 @@
 #!/bin/sh
-# Builds the files of a version in dist/: the program for Linux, the packages
-# and the container image that hold it, what apt needs to find the package, their
-# SHA-256 checksums, and the notes taken from CHANGELOG.md. The image is left out
-# on a machine without Docker. Nothing is signed here: see docs/releasing.md.
+# Builds the files of a version in dist/. For each processor, amd64 and arm64:
+# the program for Linux, the packages and the container image that hold it. For
+# both together: what apt needs to find the packages, the SHA-256 checksums, and
+# the notes taken from CHANGELOG.md. Any computer builds the files of both. The
+# images are left out on a machine without Docker. Nothing is signed here: see
+# docs/releasing.md.
 # Usage: scripts/build-release.sh [final]
 # Without "final" it is a rehearsal: the program calls itself "dev" and names
 # its commit, so that it can never pass for a published version.
@@ -42,27 +44,30 @@ case "${1-}" in
   *) fail "unknown argument: $1" ;;
 esac
 
-file=faraman-$version-linux-amd64
 rm -rf dist
 mkdir dist
 
 # -trimpath and -buildvcs=false leave out the folder, the commit and the tag.
 # The tag does not exist yet when the program is built: with it, nobody could
 # build the same file again afterwards.
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false \
-  -ldflags "-s -w -X main.version=$version" -o "dist/$file" ./cmd/faraman
+for arch in amd64 arm64; do
+  file=faraman-$version-linux-$arch
+  CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
+    -ldflags "-s -w -X main.version=$version" -o "dist/$file" ./cmd/faraman
+  # The one of this machine can say its name.
+  if [ "$(go env GOHOSTOS GOHOSTARCH | tr '\n' ' ')" = "linux $arch " ]; then
+    said=$("dist/$file" version)
+    [ "$said" = "faraman $version" ] || fail "the program says \"$said\" instead of \"faraman $version\""
+  fi
+  sh scripts/build-packages.sh "dist/$file" "$package" "$date"
+done
 go=$(go version "dist/$file" | sed 's/.*: //')
-if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ]; then
-  said=$("dist/$file" version)
-  [ "$said" = "faraman $version" ] || fail "the program says \"$said\" instead of \"faraman $version\""
-fi
 
-sh scripts/build-packages.sh "dist/$file" "$package" "$date"
 files="faraman*"
 apt=
 if [ -f "$key" ]; then
   cp "$key" dist/
-  sh scripts/build-index.sh "dist/faraman_${package}_amd64.deb" "$date" "$key"
+  sh scripts/build-index.sh "$date" "$key" "dist/faraman_${package}_amd64.deb" "dist/faraman_${package}_arm64.deb"
   files="$files Packages Release"
   apt="- \`faraman.sources\`, \`InRelease\`, \`Release\` and \`Packages\`: what \`apt\` reads to install this version and the next ones.
 - \`SHA256SUMS.asc\`: the signature of \`SHA256SUMS\`. \`faraman.asc\` is the public key that checks it."
@@ -71,29 +76,34 @@ else
 fi
 image=
 if docker info > /dev/null 2>&1; then
-  echo "== container image"
-  sh scripts/build-image.sh "dist/$file" "$version" "$date"
+  for arch in amd64 arm64; do
+    echo "== container image, $arch"
+    sh scripts/build-image.sh "dist/faraman-$version-linux-$arch" "$version" "$date"
+  done
   files="$files compose.yaml"
-  image="- \`faraman-$version-image-amd64.tar.gz\` and \`compose.yaml\`: the interface alone, for Docker or Podman. See \`docs/container.md\`."
+  image="- \`faraman-$version-image-amd64.tar.gz\`, \`faraman-$version-image-arm64.tar.gz\` and \`compose.yaml\`: the interface alone, for Docker or Podman. See \`docs/container.md\`."
 else
   echo "build-release: Docker does not answer, so there is no container image" >&2
 fi
 (cd dist && sha256sum $files > SHA256SUMS)
+sum() { sed -n "s/  faraman-$version-linux-$1\$//p" dist/SHA256SUMS; }
 
 {
   awk -v heading="$heading" '$0 == heading { on = 1; next } /^## / || /^\[[^]]*\]: / { on = 0 } on' CHANGELOG.md | sed '/./,$!d'
   cat <<NOTES
 ### Files
 
-- \`faraman_${package}_amd64.deb\`: the package for Debian and Ubuntu.
-- \`faraman-$package-1.x86_64.rpm\`: the package for AlmaLinux and Fedora.
-- \`$file\`: the program alone, for other systems. The packages hold this very file. Built with $go.
+Those with \`amd64\` or \`x86_64\` in their name are for a 64-bit Intel or AMD processor, those with \`arm64\` or \`aarch64\` for a 64-bit ARM one, such as that of a Raspberry Pi. All are for Linux.
+
+- \`faraman_${package}_amd64.deb\` and \`faraman_${package}_arm64.deb\`: the package for Debian and Ubuntu.
+- \`faraman-$package-1.x86_64.rpm\` and \`faraman-$package-1.aarch64.rpm\`: the package for AlmaLinux and Fedora.
+- \`faraman-$version-linux-amd64\` and \`faraman-$version-linux-arm64\`: the program alone, for other systems. The packages hold these very files. Built with $go.
 ${image:+$image
-}- \`SHA256SUMS\`: their checksums. That of the program is \`$(sed -n "s/  $file\$//p" dist/SHA256SUMS)\`
+}- \`SHA256SUMS\`: their checksums. That of the program is \`$(sum amd64)\` for amd64 and \`$(sum arm64)\` for arm64.
 ${apt:+$apt
 }- \`faraman-$version.sigstore.json\`: the proof that GitHub Actions built these files from this repository.
 
-All are for Linux on a 64-bit Intel or AMD processor. The installation guide, \`docs/install.md\`, says how to check a file, install it, update it and go back.
+The installation guide, \`docs/install.md\`, says how to check a file, install it, update it and go back.
 NOTES
 } > dist/notes.md
 echo "$version" > dist/version

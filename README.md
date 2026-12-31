@@ -6,7 +6,7 @@ A lightweight, read-only web view of your self-hosted infrastructure: DHCP lease
 
 Faraman is named after a French lighthouse, in the Camargue.
 
-> **Status: prototype.** Earlier versions were tried on one real installation, [within some limits](docs/testing.md#real-installation).
+> **Status: prototype.** Version 0.5.0 and earlier ones were tried on one real installation, [within some limits](docs/testing.md#real-installation).
 
 ## What it does
 
@@ -82,19 +82,20 @@ To report a problem or propose a change, read [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Supported systems
 
-Faraman is hosted on Linux with systemd, on a 64-bit Intel or AMD processor. Reading it only takes a browser, on any system.
+Faraman is hosted on Linux with systemd, on a 64-bit processor: Intel, AMD, or ARM as in a Raspberry Pi. ARM needs a version after 0.5.0. Reading it only takes a browser, on any system.
 
-| System | State | Kea tried | OpenVPN tried |
-| --- | --- | --- | --- |
-| Debian 13 | **Recommended**: the guide and the test files are based on it. Checked, restart included | 2.6.3 | 2.6.14 |
-| AlmaLinux 10 | Checked with SELinux, restart included | 3.0.3 | 2.7.10 |
-| Ubuntu 26.04 LTS | Checked | 3.0.3 | 2.7.0 |
-| Ubuntu 24.04 LTS | Checked | 2.4.1 | 2.6.19 |
-| Debian 12 | Tried | 2.2.0 | 2.6.14 |
-| AlmaLinux 9 | Tried, without SELinux | 2.6.5, from EPEL | 2.5.11 |
-| Fedora 45 | Tried, without SELinux | 3.2.1 | 2.7.10 |
+| System | Intel or AMD | ARM | Kea tried | OpenVPN tried |
+| --- | --- | --- | --- | --- |
+| Debian 13 | **Recommended**: the guide and the test files are based on it. Checked, restart included | Checked in a container | 2.6.3 | 2.6.14 |
+| Raspberry Pi OS, 64-bit, based on Debian 13 | Not made for them | Checked in a container, [not on a real Raspberry Pi](docs/testing.md#arm-processors) | 2.6.3 | 2.6.14 |
+| AlmaLinux 10 | Checked with SELinux, restart included | Checked in a container, without SELinux | 3.0.3 | 2.7.10 |
+| Ubuntu 26.04 LTS | Checked | Checked | 3.0.3 | 2.7.0 |
+| Ubuntu 24.04 LTS | Checked | Checked | 2.4.1 | 2.6.19 |
+| Debian 12 | Tried | Not tried | 2.2.0 | 2.6.14 |
+| AlmaLinux 9 | Tried, without SELinux | Not tried | 2.6.5, from EPEL | 2.5.11 |
+| Fedora 45 | Tried, without SELinux | Not tried | 3.2.1 | 2.7.10 |
 
-There is a package for each of them, `.deb` or `.rpm`. "Checked" means that GitHub Actions regularly follows the installation guide on a new virtual machine, with the packages of that system and made-up clients. "Tried" means that the same was done once by hand, in a container, in December 2026. [Tests](docs/testing.md#systems) says exactly what is done, and when.
+There is a package for each of them, `.deb` or `.rpm`. "Checked" means that GitHub Actions regularly follows the installation guide on a new virtual machine, or in a container where the table says so, with the packages of that system and made-up clients. "Tried" means that the same was done once by hand, in a container, in December 2026. [Tests](docs/testing.md#systems) says exactly what is done, and when.
 
 Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machine there. Only the demonstration is checked on Windows.
 

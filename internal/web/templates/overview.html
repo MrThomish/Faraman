@@ -1,11 +1,13 @@
 {{define "trash"}}<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2 4h12M6 4V2h4v2M3.5 4l.8 10h7.4l.8-10M6.5 7v4.5M9.5 7v4.5"/></svg>{{end}}
 
+{{define "of"}}<span class="hidden"> – {{.}}</span>{{end}}
+
 {{define "handle"}}{{$p := .page}}{{with .block}}<details class="handle"{{if or (eq .Focus "before") (eq .Focus "after")}} open{{end}}>
     <summary title="{{$p.T "arrange.handle" "name" .Label}}"{{if eq .Focus "handle"}} autofocus aria-describedby="notice"{{end}}><svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true" focusable="false"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="3" cy="9" r="1.7"/><circle cx="9" cy="9" r="1.7"/><circle cx="3" cy="15" r="1.7"/><circle cx="9" cy="15" r="1.7"/></svg><span class="hidden">{{$p.T "arrange.handle" "name" .Label}}</span></summary>
     <form method="post" action="/layout" class="menu-panel"><input type="hidden" name="block" value="{{.ID}}">
-      <button name="do" value="before"{{if .First}} disabled{{end}}{{if eq .Focus "before"}} autofocus aria-describedby="notice"{{end}}>{{$p.T "arrange.before"}}</button>
-      <button name="do" value="after"{{if .Last}} disabled{{end}}{{if eq .Focus "after"}} autofocus aria-describedby="notice"{{end}}>{{$p.T "arrange.after"}}</button>
-      <button name="do" value="remove">{{template "trash"}} {{$p.T "arrange.remove"}}</button></form></details>{{end}}{{end}}
+      <button name="do" value="before"{{if .First}} disabled{{end}}{{if eq .Focus "before"}} autofocus aria-describedby="notice"{{end}}>{{$p.T "arrange.before"}}{{template "of" .Label}}</button>
+      <button name="do" value="after"{{if .Last}} disabled{{end}}{{if eq .Focus "after"}} autofocus aria-describedby="notice"{{end}}>{{$p.T "arrange.after"}}{{template "of" .Label}}</button>
+      <button name="do" value="remove">{{template "trash"}} <span>{{$p.T "arrange.remove"}}{{template "of" .Label}}</span></button></form></details>{{end}}{{end}}
 
 {{define "content"}}{{$p := .}}{{with .Body}}
 <div class="heading"><h1>{{$p.T "overview.title"}}</h1>
@@ -15,8 +17,8 @@
       {{if .Add}}<p>{{$p.T "arrange.add.text" "n" .Rows}}</p>
       <form method="post" action="/layout"><input type="hidden" name="do" value="add">
       {{range .Add}}{{$g := .}}<h2>{{.Name}}</h2>
-      <ul>{{range .Blocks}}<li><button name="block" value="{{.ID}}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 2v12M2 8h12"/></svg>
-        <span><span{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</span>{{with .Document}} <span class="of">{{.}}</span>{{end}}<span class="hidden"> – {{$g.Name}}</span></span></button></li>{{end}}</ul>
+      <ul role="list">{{range .Blocks}}<li><button name="block" value="{{.ID}}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 2v12M2 8h12"/></svg>
+        <span>{{template "said" (dict "text" .Title "lang" .Lang)}}{{with .Document}} <span class="of">{{.}}</span>{{end}}<span class="hidden"> – {{$g.Name}}</span></span></button></li>{{end}}</ul>
       {{end}}</form>
       {{else}}<p>{{$p.T "arrange.add.none"}}</p>{{end}}
       {{if .Moved}}<form method="post" action="/layout" class="reset"><button class="button plain" name="do" value="reset">{{$p.T "arrange.reset"}}</button></form>{{end}}
@@ -40,13 +42,13 @@
   <h3{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</h3>
   <p class="service">{{.Service}}</p>
   {{template "health" (dict "page" $p "health" .Health)}}
-  {{if .Views}}<ul class="views">{{range .Views}}<li><a href="{{.Link}}"{{with .Lang}} lang="{{.}}"{{end}}><strong>{{.Title}}</strong> <span>{{$p.T "overview.rows" "n" .Count}}</span></a></li>{{end}}</ul>{{end}}
+  {{if .Views}}<ul class="views" role="list">{{range .Views}}<li><a href="{{.Link}}"><span class="name"{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</span> <span>{{$p.T "overview.rows" "n" .Count}}</span></a></li>{{end}}</ul>{{end}}
   {{end}}
 </section>
 {{end}}
 {{with $b.Table}}
 <section class="source wide" aria-labelledby="b-{{$i}}" data-block="{{$b.ID}}">
-  <h2 id="b-{{$i}}"><span{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</span> <span class="of">{{.Source}}</span></h2>
+  <h2 id="b-{{$i}}">{{template "said" (dict "text" .Title "lang" .Lang)}} <span class="of">{{.Source}}</span></h2>
   {{template "handle" (dict "page" $p "block" $b)}}
   {{template "health" (dict "page" $p "health" .Health)}}
   {{if .Missing}}<p>{{$p.T "overview.missing"}}</p>
@@ -54,7 +56,7 @@
   {{if .Facts}}{{template "facts" (dict "page" $p "table" .Table)}}
   {{else if .Total}}{{template "table" (dict "page" $p "table" .Table)}}
   {{else}}<p>{{$p.T "table.empty"}}</p>{{end}}
-  <p class="more">{{if gt .Total (len .Table.Rows)}}{{$p.T "overview.first" "k" (len .Table.Rows) "n" .Total}} {{end}}<a href="{{.Link}}">{{$p.T "overview.open"}}<span class="hidden"> – {{.Title}}, {{.Source}}</span></a></p>
+  <p class="more">{{if gt .Total (len .Table.Rows)}}{{$p.T "overview.first" "k" (len .Table.Rows) "n" .Total}} {{end}}<a href="{{.Link}}">{{$p.T "overview.open"}}<span class="hidden"> – {{template "said" (dict "text" .Title "lang" .Lang)}}, {{.Source}}</span></a></p>
   {{end}}
 </section>
 {{end}}
@@ -70,7 +72,7 @@
   {{range .Demo}}{{$s := .}}
   <form method="post" action="/demo" class="inline">
     <input type="hidden" name="source" value="{{.ID}}">
-    <label for="demo-{{.ID}}">{{.Name}}</label>
+    <label for="demo-{{.ID}}"><span class="hidden">{{$p.T "demo.situation"}} </span>{{.Name}}</label>
     <select id="demo-{{.ID}}" name="situation">{{range .Situations}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     <button>{{$p.T "demo.apply"}}<span class="hidden"> – {{.Name}}</span></button>
   </form>

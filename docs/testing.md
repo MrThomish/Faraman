@@ -20,7 +20,7 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 | First day of the month, and before each version | `ci.yml` and `systems.yml`, whole |
 | First day of the month | `proxmox.yml`, whole. A version does not wait for it |
 
-The rules of the repository require five of these checks before a merge into `main`: `code`, `windows`, `browser` and both `systems`. After a version is published, `published.yml` installs it from GitHub.
+The rules of the repository require five of these checks before a merge into `main`: `code`, `windows`, `browser` and the `systems` of Ubuntu 24.04 and 26.04 on an Intel or AMD processor. Those on [ARM](#arm-processors) must pass too, but nothing blocks the merge by itself. After a version is published, `published.yml` installs it from GitHub, on both kinds of processors.
 
 ## Fixtures
 
@@ -43,7 +43,18 @@ To support a new version, produce the same files with it and add its number to t
 
 In December 2026, Faraman was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`, then with that of 0.4.0, whose checksum starts with `0a0a1f1c`, installed with the guide and the assistant.
 
-At the end of December, a draft of 0.5.0, whose checksum starts with `3c984df9`, was tried on the same installation, then on a new virtual machine for WireGuard. This draft was never published. **The version 0.5.0 that was published after it holds many corrections, and was not tried on a real installation before.** What was done with it is under "[Before 0.5.0](#before-050)".
+At the end of December, a draft of 0.5.0, whose checksum starts with `3c984df9`, was tried on the same installation, then on a new virtual machine for WireGuard. This draft was never published: the version that was holds many corrections since.
+
+The published version 0.5.0, whose checksum starts with `edb86765`, replaced this draft on the same installation on 31 December 2026, the day it came out. It was tried on four machines: the interface on port 443, which also read Proxmox VE, and agents for Kea, OpenVPN, chrony and the state of Linux machines. No fault was found:
+
+- The agents run as `faraman-agent`, and read their configuration and their certificates without any change.
+- The installation restarted neither Kea, nor OpenVPN, nor chrony. After a restart of each machine, everything came back alone.
+- In a browser, the four sources said "Data up to date".
+- AIDE: every difference that came from Faraman was explained, and the files were those of the published package. New databases then showed no difference.
+
+Ansible did the whole installation: the commands of the guide were not typed, nor the assistant used, with this version. Not tried there with it: many connections at the same time, the way back to 0.4.0, `apt` from GitHub, the number of lines that `auditd` writes, WireGuard. What was done in containers is under "[Before 0.5.0](#before-050)".
+
+The table says what was looked at in detail, and with which version:
 
 | | Tried for real | Automatic tests only |
 | --- | --- | --- |
@@ -75,7 +86,7 @@ The files that were then published were tried too, in the same kind of container
 - On AlmaLinux 9 and 10 and Fedora 45, the `.rpm`: installation, update, return and removal.
 - On Debian 12 and 13 and Ubuntu 24.04, `apt` with the real signature: it installed the package, and refused a changed index and a changed package.
 
-Not tried with this version: a real installation, a real WireGuard device.
+Once published, this version was tried on a [real installation](#real-installation). Not tried with it: a real WireGuard device.
 
 ## Proxmox VE
 
@@ -160,18 +171,53 @@ The OpenVPN server of these tests writes its sessions every 2 seconds, where the
 
 ```sh
 sh scripts/build-release.sh
-sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
+sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*_amd64.deb
 ```
+
+`dist/` holds the packages for both kinds of processors: on an ARM machine, write `arm64` in place of `amd64`.
 
 `scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it, checks again, then updates and removes the package. Nothing is left afterwards.
 
-With `apt`, the same script signs the packages with a key made for the test, and checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards. The imitation answers without encryption, from the machine itself. In December 2026, the exact commands of the guide were also run by hand on Debian 12 and 13, in containers without any network, where the addresses of GitHub led to an imitation over HTTPS. The real ones lead to the last published version: the workflow "Published version" tries them after each publication, on Debian 12 and 13, Ubuntu 24.04 and 26.04. It passed for 0.5.0, the first version with a signature.
+With `apt`, the same script signs the packages with a key made for the test. The imitation holds those of both kinds of processors, as a version does, and `apt` must take the right one. The script checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards. The imitation answers without encryption, from the machine itself. In December 2026, the exact commands of the guide were also run by hand on Debian 12 and 13, in containers without any network, where the addresses of GitHub led to an imitation over HTTPS. The real ones lead to the last published version: the workflow "Published version" tries them after each publication, on Debian 12 and 13, Ubuntu 24.04 and 26.04. It passed for 0.5.0, the first version with a signature.
 
 The update from the published package of 0.4.0 to a draft of 0.5.0, then the way back, were tried by hand in December 2026, in containers with Debian 13: one for the interface, one for a real Kea, one for a real OpenVPN server, and a new one for chrony. The interface kept its accounts and its port, 443, which had been given by hand. Kea and OpenVPN were not restarted. An interface and an agent of the two versions understood each other in both directions. After the way back, the agent only started once the module for Linux machines was taken away from its configuration, as the guide says.
 
 The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface or of an agent are no longer reported, while another mode on the log or an unknown file beside it still is.
 
 With SELinux enabled, Faraman works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Faraman: the limits come from the service files.
+
+## ARM processors
+
+The table above is about Intel and AMD processors. For the 64-bit ones of ARM, GitHub lends [real ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), with Ubuntu:
+
+| | Ubuntu 24.04 and 26.04 | Debian 13, Raspberry Pi OS, AlmaLinux 10 |
+| --- | --- | --- |
+| When | At each change | As the virtual machines of Debian and AlmaLinux |
+| Where | The machine itself | A container started with systemd, with the kernel of the machine |
+| What is done | The same as on Intel and AMD | The same as in the virtual machines. Only the container restarts, and SELinux is not covered |
+
+At each change, the job `arm` also runs the tests of the code, `scripts/deploy-test.sh` and `scripts/image-test.sh` on such a machine. The browser tests are not done again: the pages are the same. Before a version is signed, its own program and image go through the two scripts there too.
+
+These machines [offer no virtual machine](https://github.com/actions/runner-images/issues/14062), so `scripts/container-test.sh` starts a container in place of `scripts/vm-test.sh`. For Raspberry Pi OS, it holds the files of the last official image, "Lite", without what a Raspberry Pi does when it starts. This script gives the container all the rights over the machine: use one made for tests.
+
+```sh
+sh scripts/build-release.sh
+install -D dist/faraman-dev-*-linux-arm64 next/faraman
+sh scripts/build-packages.sh next/faraman 9.0.0 2026-12-28          # a later version, to try an update
+sudo sh scripts/container-test.sh raspberry-pi-os dist/*_arm64.deb next/*_arm64.deb
+```
+
+In December 2026, the same steps were also followed by hand in an emulated ARM machine with the official image of Debian 13, its own kernel, and the limits of memory turned off as Raspberry Pi OS does: installation, restart of the whole machine, update, return and removal. All of them passed. systemd then keeps `MemoryMax=` in its settings but does not apply it, as the [guide](install.md#on-an-arm-processor) says.
+
+The official image of Raspberry Pi OS was then started with its own kernel, 6.18, on an emulated Raspberry Pi 3: the package installs, the interface and the agent start with the filter of system calls and the reduced rights of their services, without the limits of memory, and both answer. The interface used 37 MB, the agent 15 MB. This showed that a machine without a battery for its clock was said to have started in 1970, now corrected.
+
+Not tried: a real Raspberry Pi, Debian 12, AlmaLinux 9 and Fedora on ARM.
+
+## Where the files come from
+
+The workflow of a version checks each [attestation](releasing.md#the-attestation) with the command of the guide, before it creates the draft. Pull requests do not make any: they would stay for ever in a public log.
+
+On 31 December 2026, the job that makes them was tried on GitHub with three made-up text files, which are still under [Attestations](https://github.com/MrThomish/Faraman/attestations). `gh` 2.107 and 2.68 accepted these files, without an account on GitHub. It refused a changed file, a file that was left out, and the right file with another branch, another workflow or another repository. Not tried yet: the job in a real version. The first one comes after 0.5.0.
 
 ## Container
 

@@ -1,5 +1,5 @@
 {{define "content"}}{{$p := .}}{{with .Body}}
-<div class="heading"><h1>{{.Title}} <span class="of">{{.Source}}</span></h1><a class="button" href="{{$p.Path}}">{{$p.T "refresh"}}</a></div>
+<div class="heading"><h1>{{template "said" (dict "text" .Title "lang" .Lang)}} <span class="of">{{.Source}}</span></h1><a class="button" href="{{$p.Path}}">{{$p.T "refresh"}}</a></div>
 <nav class="tabs" aria-label="{{$p.T "views" "name" .Doc}}"><ul>{{range .Tabs}}<li><a href="{{.Link}}"{{if .Current}} aria-current="page"{{end}}{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}} <span class="count">{{.Count}}</span></a></li>{{end}}</ul></nav>
 {{template "health" (dict "page" $p "health" .Health)}}
 {{with .Note.Text}}<p class="note"{{with $.Body.Note.Lang}} lang="{{.}}"{{end}}>{{.}}</p>{{end}}

@@ -14,8 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        machine: [ubuntu-latest, ubuntu-24.04-arm] # Intel or AMD, then ARM
         system: ["debian:13", "debian:12", "ubuntu:26.04", "ubuntu:24.04"]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.machine }}
     container: ${{ matrix.system }}
     timeout-minutes: 10
     env:

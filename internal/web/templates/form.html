@@ -1,9 +1,12 @@
+{{/* What describes a field: its help, and the reason when it was refused. */}}
+{{define "about"}}{{if eq .form.Wrong .id}} aria-invalid="true"{{end}}{{if or (eq .form.Wrong .id) (and .own (eq .form.Wrong "current"))}} aria-describedby="problem{{with .help}} {{.}}{{end}}"{{else if .help}} aria-describedby="{{.help}}"{{end}}{{end}}
+
 {{define "new-password"}}{{$p := .page}}{{with .form}}
-  <label for="new-password">{{$p.T "password.new"}}</label>
+  <label for="new-password">{{$p.T "password.new"}}{{template "required" $p}}</label>
   <p class="hint" id="rule">{{.Rule}}</p>
-  <input id="new-password" name="new-password" type="password" autocomplete="new-password" aria-describedby="rule" required>
-  <label for="again">{{$p.T "password.again"}}</label>
-  <input id="again" name="again" type="password" autocomplete="new-password" required>
+  <input id="new-password" name="new-password" type="password" autocomplete="new-password"{{template "about" (dict "form" . "id" "new-password" "help" "rule")}} required>
+  <label for="again">{{$p.T "password.again"}}{{template "required" $p}}</label>
+  <input id="again" name="again" type="password" autocomplete="new-password"{{template "about" (dict "form" . "id" "again")}} required>
 {{end}}{{end}}
 
 {{define "new-code"}}{{$p := .page}}{{with .form}}
@@ -12,9 +15,9 @@
   <p>{{$p.T "code.scan"}}</p>
   {{if .Path}}<svg class="qr" viewBox="0 0 {{.Side}} {{.Side}}" role="img" aria-label="{{$p.T "code.qr"}}" shape-rendering="crispEdges"><path class="ground" d="M0 0h{{.Side}}v{{.Side}}H0z"/><path d="{{.Path}}"/></svg>{{end}}
   <p>{{$p.T "code.key"}} <strong class="key">{{.Secret}}</strong></p>
-  <label for="code">{{$p.T "code.shown"}}</label>
+  <label for="code">{{$p.T "code.shown"}}{{template "required" $p}}</label>
   <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
-  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>
+  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code"{{template "about" (dict "form" . "id" "code" "help" "code-help")}} required>
 {{end}}{{end}}
 
 {{define "content"}}{{$p := .}}{{with .Body}}
@@ -29,19 +32,20 @@
 <form method="post" action="{{.Action}}" class="stacked"{{if .Upload}} enctype="multipart/form-data"{{end}}{{if .Problem}} aria-describedby="problem"{{end}}>
 {{with .Seen}}<input type="hidden" name="seen" value="{{.}}">{{end}}
 {{if eq .Name "user"}}
-  {{if .NewUser}}<label for="name">{{$p.T "users.name"}}</label>
+  {{if .NewUser}}<label for="name">{{$p.T "users.name"}}{{template "required" $p}}</label>
   <p class="hint" id="name-help">{{$p.T "users.name.help"}}</p>
-  <input id="name" name="name" value="{{.User}}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" aria-describedby="name-help" required>{{end}}
+  <input id="name" name="name" value="{{.User}}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"{{template "about" (dict "form" . "id" "name" "help" "name-help")}} required>{{end}}
   <label for="email">{{$p.T "users.email.optional"}}</label>
   <p class="hint" id="email-help">{{$p.T "users.email.help"}} {{if .Mailing}}{{$p.T "users.email.use"}}{{else}}{{$p.T "users.email.unused"}}{{end}}</p>
-  <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="off" maxlength="254" aria-describedby="email-help">
+  <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="off" maxlength="254"{{template "about" (dict "form" . "id" "email" "help" "email-help")}}>
   {{if .RoleFixed}}<p class="note">{{.RoleFixed}}</p>{{else}}<fieldset><legend>{{$p.T "users.role"}}</legend>{{range .Roles}}
   <label><input type="radio" name="role" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}</fieldset>{{end}}
   <fieldset><legend>{{$p.T "groups.title"}}</legend><p class="hint">{{$p.T "users.groups.help"}}</p>{{range .Boxes}}
   <label><input type="checkbox" name="group" value="{{.Value}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{else}}<p>{{$p.T "groups.none"}}</p>{{end}}</fieldset>
 {{else if eq .Name "group"}}
-  <label for="name">{{$p.T "groups.name"}}</label>
-  <input id="name" name="name" value="{{.User}}" autocomplete="off" maxlength="40" required>
+  <label for="name">{{$p.T "groups.name"}}{{template "required" $p}}</label>
+  <p class="hint" id="name-help">{{$p.T "groups.name.help"}}</p>
+  <input id="name" name="name" value="{{.User}}" autocomplete="off" maxlength="40"{{template "about" (dict "form" . "id" "name" "help" "name-help")}} required>
   <fieldset><legend>{{$p.T "groups.sources"}}</legend>
   <label><input type="checkbox" name="all" value="yes"{{if .All}} checked{{end}}> <span>{{$p.T "sources.all"}}</span></label>{{range .Boxes}}
   <label><input type="checkbox" name="source" value="{{.Value}}"{{if .Selected}} checked{{end}}> <span>{{.Label}}</span></label>{{end}}</fieldset>
@@ -54,26 +58,26 @@
   <label for="user">{{$p.T "users.name"}}</label>
   <input id="user" name="user" value="{{.User}}" autocomplete="username" readonly>
   {{if .NeedPassword}}{{template "new-password" (dict "page" $p "form" .)}}{{else}}
-  <label for="current-password">{{$p.T "password.current"}}</label>
-  <input id="current-password" name="current-password" type="password" autocomplete="current-password" required>{{end}}
+  <label for="current-password">{{$p.T "password.current"}}{{template "required" $p}}</label>
+  <input id="current-password" name="current-password" type="password" autocomplete="current-password"{{template "about" (dict "form" . "id" "current-password" "own" true)}} required>{{end}}
   {{if .NeedCode}}{{template "new-code" (dict "page" $p "form" .)}}{{else}}
-  <label for="code">{{$p.T "login.code"}}</label>
+  <label for="code">{{$p.T "login.code"}}{{template "required" $p}}</label>
   <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
-  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>{{end}}
+  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code"{{template "about" (dict "form" . "id" "code" "help" "code-help" "own" true)}} required>{{end}}
 {{else if eq .Name "own-email"}}
   <label for="email">{{$p.T "users.email.optional"}}</label>
   <p class="hint" id="email-help">{{$p.T "users.email.help"}} {{if .Mailing}}{{$p.T "users.email.use"}}{{else}}{{$p.T "users.email.unused"}}{{end}}</p>
-  <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" maxlength="254" aria-describedby="email-help">
+  <input id="email" name="email" type="email" value="{{.Email}}" autocomplete="email" maxlength="254"{{template "about" (dict "form" . "id" "email" "help" "email-help")}}>
 {{else if eq .Name "certificate-request"}}
-  <label for="names">{{$p.T "certificate.names"}}</label>
+  <label for="names">{{$p.T "certificate.names"}}{{template "required" $p}}</label>
   <p class="hint" id="names-help">{{$p.T "certificate.names.help"}}</p>
-  <textarea id="names" name="names" rows="3" autocapitalize="none" spellcheck="false" aria-describedby="names-help" required>{{.Names}}</textarea>
+  <textarea id="names" name="names" rows="3" autocapitalize="none" spellcheck="false"{{template "about" (dict "form" . "id" "names" "help" "names-help")}} required>{{.Names}}</textarea>
 {{else if eq .Name "certificate-import"}}
   <label for="file">{{$p.T "certificate.file"}}</label>
   <p class="hint" id="file-help">{{$p.T "certificate.file.help"}}</p>
-  <input id="file" name="file" type="file" accept=".crt,.cer,.pem,.der,.txt" aria-describedby="file-help">
+  <input id="file" name="file" type="file" accept=".crt,.cer,.pem,.der,.txt"{{template "about" (dict "form" . "id" "file" "help" "file-help")}}>
   <label for="pasted">{{$p.T "certificate.pasted"}}</label>
-  <textarea id="pasted" name="pasted" class="pem" rows="6" autocomplete="off" autocapitalize="none" spellcheck="false">{{.Pasted}}</textarea>
+  <textarea id="pasted" name="pasted" class="pem" rows="6" autocomplete="off" autocapitalize="none" spellcheck="false"{{template "about" (dict "form" . "id" "pasted")}}>{{.Pasted}}</textarea>
 {{else if eq .Name "own-password"}}
   <input type="hidden" name="user" value="{{.User}}" autocomplete="username">
   {{template "new-password" (dict "page" $p "form" .)}}
@@ -82,10 +86,11 @@
 {{end}}
 {{if .Ask}}<fieldset class="ask"><legend>{{$p.T "confirm.title"}}</legend>
   <p class="hint">{{$p.T "confirm.text"}}</p>
-  <label for="current-password">{{$p.T "password.current"}}</label>
-  <input id="current-password" name="current-password" type="password" autocomplete="current-password" required>
-  <label for="current-code">{{if .NeedCode}}{{$p.T "confirm.code.old"}}{{else}}{{$p.T "login.code"}}{{end}}</label>
-  <input id="current-code" name="current-code" inputmode="numeric" autocomplete="one-time-code" required>
+  <label for="current-password">{{$p.T "password.current"}}{{template "required" $p}}</label>
+  <input id="current-password" name="current-password" type="password" autocomplete="current-password"{{template "about" (dict "form" . "id" "current-password" "own" true)}} required>
+  <label for="current-code">{{if .NeedCode}}{{$p.T "confirm.code.old"}}{{else}}{{$p.T "login.code"}}{{end}}{{template "required" $p}}</label>
+  <p class="hint" id="current-code-help">{{$p.T "login.code.help"}}</p>
+  <input id="current-code" name="current-code" inputmode="numeric" autocomplete="one-time-code"{{template "about" (dict "form" . "id" "current-code" "help" "current-code-help" "own" true)}} required>
 </fieldset>{{end}}
 <div class="end"><button{{if .Danger}} class="danger"{{end}}>{{.Button}}</button>{{with .Cancel}} <a class="button plain" href="{{.}}">{{$p.T "cancel"}}</a>{{end}}</div>
 </form>
