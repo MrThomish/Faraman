@@ -50,11 +50,22 @@ A checksum shows that a download is complete, and that an installed program is t
 3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, check that you started this run and that its commit is the last one of `main` that you know, then press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, has GitHub attest the files, checks this too, and creates a draft. Only the people who can write to the repository see it.
 4. **Read the draft** in the [releases](https://github.com/MrThomish/Faraman/releases): number, notes, seventeen files, among them `InRelease`, `SHA256SUMS.asc` and `faraman-X.Y.Z.sigstore.json`.
 5. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built. `apt` proposes the version at once. The workflow "Published version" then installs it from GitHub on Debian and Ubuntu, on both kinds of processors, as the guide says.
-6. **Look at the pages.** What GitHub shows must match what was published: description and topics of the repository, `README.md`, guides, [roadmap](roadmap.md), changelog, releases, tab Security, forms, and open pull requests. Correct what no longer does.
+6. **Look at the pages.** What GitHub shows must match what was published: description and topics of the repository, `README.md`, guides, [roadmap](roadmap.md), changelog, releases, tab Security, forms, and open pull requests. Correct what no longer does. In `README.md`, give the new number to the commands of "Try it", and take the pictures again if the pages changed.
 
 To give up before the last step, delete the draft, then the run in the tab Actions: it keeps the signed files for 7 days, for anyone who has an account on GitHub. If something was merged in the meantime, delete the draft and start again from step 1: give its section of `CHANGELOG.md` the next number and the date of the day, because [a number serves once](#choosing-the-number). When nothing was signed yet, keep the number and start again from step 2. The workflow refuses to make a second draft of the same number, but only sees it after the signature.
 
 `sh scripts/build-release.sh` rehearses the build on any Linux computer with Go, `dpkg-deb` and `rpmbuild`. Its program calls itself `dev`, followed by its commit, and its packages take the number of the last version, followed by `+dev` and the commit. Each pull request is tested with them, and they can be downloaded for 7 days from its checks, under the names `faraman-packages` and `faraman-image`.
+
+### The pictures of the README
+
+They come from the demonstration, never from a real installation, and from the published program, so that they show what people download. With Node.js, in the folder of the repository, the program being in `/tmp`:
+
+```sh
+cd e2e && npm ci && npx playwright install chromium        # once: the browser that takes them
+FARAMAN=/tmp/faraman-X.Y.Z-linux-amd64 node screenshots.js # writes docs/images/*.png
+```
+
+Look at each of them before you commit it. If one no longer shows the same thing, change the text that replaces it in `README.md` for those who do not see it.
 
 ## The packages
 

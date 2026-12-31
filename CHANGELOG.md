@@ -32,6 +32,7 @@ To go back to 0.5.0 after keeping a certificate made in the interface: the older
 - Accessibility, after a review of all the pages with the 106 criteria of RGAA 4.1.2: Safari no longer called some lists "lists", the buttons that move a block did not say which one, a few texts of the help relied on the place or the shape of what they spoke of, and texts that an agent gives in another language were not always said to be. This review is neither an audit nor a trial with a screen reader: see [accessibility.md](https://github.com/MrThomish/Faraman/blob/v0.6.0/docs/accessibility.md).
 - Linux: a machine whose clock has no battery, such as most Raspberry Pi, was said to have started in 1970. The page now gives the right time once the machine knows it, and nothing before.
 - Kea: a reservation whose MAC address mixes separators, such as a slip of the keyboard that Kea would refuse too, no longer hides everything about this server. Its address is now an empty cell.
+- The demonstration, `faraman demo`, no longer writes harmless "TLS handshake error" lines in the terminal, which looked like a failure.
 
 ## [0.5.0] - 2026-12-31
 

@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -210,6 +212,9 @@ func (s *source) listen() error {
 	s.address = l.Addr().String() // the same port is used again after a cut
 	s.server = agent.Server(s.handler)
 	s.server.TLSConfig = s.tls
+	// The connections that a client gives up, which are usual, would look like
+	// failures to someone who tries Faraman.
+	s.server.ErrorLog = log.New(io.Discard, "", 0)
 	go func(server *http.Server) { _ = server.ServeTLS(l, "", "") }(s.server)
 	return nil
 }
