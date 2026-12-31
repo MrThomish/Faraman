@@ -13,6 +13,7 @@ import (
 var (
 	clockStates = map[string]contract.State{
 		"yes":   view.State(contract.ToneGood, "Yes", "Oui"),
+		"far":   view.State(contract.ToneWarning, "Yes, but its time is still wrong by more than a second", "Oui, mais son heure est encore fausse de plus d’une seconde"),
 		"alone": view.State(contract.ToneWarning, "Not any more: no source can be used", "Plus maintenant : aucune source n’est utilisable"),
 		"local": view.State(contract.ToneWarning, "No: it gives the time of its own clock", "Non : il donne l’heure de sa propre horloge"),
 		"no":    view.State(contract.ToneBad, "No", "Non"),
@@ -25,7 +26,7 @@ var (
 		"spare":      view.State(contract.ToneNeutral, "In reserve", "En réserve"),
 		"wrong":      view.State(contract.ToneBad, "Wrong: it disagrees with the others", "Fausse : elle contredit les autres"),
 		"unstable":   view.State(contract.ToneWarning, "Varies too much", "Varie trop"),
-		"unusable":   view.State(contract.ToneWarning, "Not usable yet, or no longer", "Pas encore utilisable, ou plus maintenant"),
+		"unusable":   view.State(contract.ToneWarning, "Not used", "Non utilisée"),
 		"silent":     view.State(contract.ToneBad, "No answer", "Pas de réponse"),
 		"unresolved": view.State(contract.ToneBad, "Name without address", "Nom sans adresse"),
 	}
@@ -68,14 +69,18 @@ func clockView(c *clock) contract.View {
 			"fr": "L’écart est ce que chrony doit encore corriger sur cette machine. La plus grande erreur possible compte aussi le trajet jusqu’à l’horloge de référence, supposée juste. 1 000 µs font un millième de seconde. La strate est le nombre d’étapes jusqu’à cette horloge.",
 		}}
 	measured := func(s string) string {
-		if c.state != "yes" && c.state != "alone" {
+		if c.state != "yes" && c.state != "far" && c.state != "alone" {
 			return ""
 		}
 		return s
 	}
+	followed := view.Column("reference", contract.TypeText, "Source followed", "Source suivie")
+	if c.state == "alone" {
+		followed.Title = contract.Text{"en": "Last source followed", "fr": "Dernière source suivie"}
+	}
 	view.Fill(&v, []*clock{c}, []view.Field[*clock]{
 		{Column: view.States("state", "Synchronised", "Synchronisée", clockStates), Cell: func(c *clock) string { return c.state }},
-		{Column: view.Column("reference", contract.TypeText, "Source followed", "Source suivie"), Cell: func(c *clock) string { return c.reference }},
+		{Column: followed, Cell: func(c *clock) string { return c.reference }},
 		{Column: view.Column("stratum", contract.TypeNumber, "Stratum", "Strate"), Cell: func(c *clock) string { return positive(c.stratum) }},
 		{Column: view.Column("offset", contract.TypeNumber, "Offset (µs)", "Écart (µs)"), Cell: func(c *clock) string { return measured(micro(c.offset)) }},
 		{Column: view.Column("margin", contract.TypeNumber, "Largest possible error (µs)", "Plus grande erreur possible (µs)"), Cell: func(c *clock) string { return measured(micro(c.margin)) }},
@@ -88,8 +93,8 @@ func sourcesView(list []origin) contract.View {
 	v := contract.View{ID: "sources",
 		Title: contract.Text{"en": "Time sources", "fr": "Sources de l’heure"},
 		Note: contract.Text{
-			"en": "The servers and clocks from which chrony takes the time. It follows one, and also uses those that agree with it. The answers are those to its last 8 requests: just after a start, it has made fewer. The offset and the margin are those of the last measure.",
-			"fr": "Les serveurs et les horloges dont chrony prend l’heure. Il en suit une, et utilise aussi celles qui s’accordent avec elle. Les réponses sont celles à ses 8 dernières demandes : juste après un démarrage, il en a fait moins. L’écart et la marge sont ceux de la dernière mesure.",
+			"en": "The servers and clocks from which chrony takes the time. It follows one, and also uses those that agree with it. The answers are those to its last 8 requests: just after a start, it has made fewer. A source is not used while chrony has no good measure from it, or when the setting “noselect” asks to watch it only. The offset and the margin are those of the last measure.",
+			"fr": "Les serveurs et les horloges dont chrony prend l’heure. Il en suit une, et utilise aussi celles qui s’accordent avec elle. Les réponses sont celles à ses 8 dernières demandes : juste après un démarrage, il en a fait moins. Une source n’est pas utilisée tant que chrony n’en a pas de bonne mesure, ou quand le réglage « noselect » demande de seulement la surveiller. L’écart et la marge sont ceux de la dernière mesure.",
 		}}
 	measured := func(o origin, s string) string {
 		if o.last.IsZero() {

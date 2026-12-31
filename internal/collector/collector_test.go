@@ -176,6 +176,23 @@ func TestLastKnownDataIsKeptAndMarked(t *testing.T) {
 	}
 }
 
+// What was said of data still holds when only that data is left.
+func TestMessagesOfKeptDataAreKept(t *testing.T) {
+	doc := good()
+	doc.Status, doc.Messages = contract.StatusPartial, []contract.Text{{"en": "2 lines left out"}}
+	c := New([]Source{{ID: "s", Runners: []*module.Runner{runner("m", fake{func() contract.Document { return doc }})}}}, nil, time.Hour)
+	c.ReadAll(t.Context())
+	doc = contract.Document{Title: contract.Text{"en": "Test"}, Status: contract.StatusUnavailable, ReadAt: time.Now(),
+		Messages: []contract.Text{{"en": "stopped"}}}
+	for range 2 {
+		c.ReadAll(t.Context())
+		d := c.States()[0].Documents[0]
+		if len(d.Messages) != 1 || d.Messages[0]["en"] != "stopped" || len(d.KeptMessages) != 1 || d.KeptMessages[0]["en"] != "2 lines left out" {
+			t.Errorf("%v, kept %v", d.Messages, d.KeptMessages)
+		}
+	}
+}
+
 // An update restarts the interface and the agent of one machine, in any order.
 func TestAgentThatStartsLaterIsReadSoon(t *testing.T) {
 	l := newLab(t)

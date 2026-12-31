@@ -67,6 +67,9 @@ type Document struct {
 	// one gave nothing. KeptFrom is the time of that reading.
 	Kept     bool
 	KeptFrom time.Time
+	// KeptMessages are those that came with these views, and still hold: lines
+	// that were left out, for example.
+	KeptMessages []contract.Text
 }
 
 // Collector reads all the sources.
@@ -193,8 +196,9 @@ func merge(old []Document, fresh []contract.Document, oldTime time.Time) []Docum
 			if o.ID == d.ID && len(o.Views) > 0 {
 				out[i].Views, out[i].DataAt = o.Views, o.DataAt
 				out[i].Kept, out[i].KeptFrom = true, oldTime
+				out[i].KeptMessages = o.Messages
 				if o.Kept {
-					out[i].KeptFrom = o.KeptFrom
+					out[i].KeptFrom, out[i].KeptMessages = o.KeptFrom, o.KeptMessages
 				}
 			}
 		}

@@ -527,7 +527,8 @@ func (l locale) health(st *collector.State, d *collector.Document) health {
 		h.Problems = append(h.Problems, problem{Text: l.T("failure." + string(st.Failure))})
 	}
 	if d != nil {
-		for _, m := range d.Messages {
+		// The messages that came with the data shown still hold for it.
+		for _, m := range slices.Concat(d.Messages, d.KeptMessages) {
 			text, lang := l.text(m)
 			h.Problems = append(h.Problems, problem{text, lang})
 		}
