@@ -124,7 +124,7 @@ func TestAgeIsOneSentence(t *testing.T) {
 
 func TestNothingIsVisibleWithoutSigningIn(t *testing.T) {
 	s := open(t)
-	for _, path := range []string{"/", "/layout", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/search?q=alice", "/anything", "/account", "/account/password", "/admin/users", "/admin/sessions", "/admin/new-user"} {
+	for _, path := range []string{"/", "/layout", "/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/machines", "/search?q=alice", "/anything", "/account", "/account/password", "/admin/users", "/admin/sessions", "/admin/new-user"} {
 		resp, body := s.send("GET", path, nil)
 		if resp.Request.URL.Path != "/login" {
 			t.Errorf("%s leads to %s", path, resp.Request.URL.Path)
@@ -169,6 +169,8 @@ func TestAcceptance(t *testing.T) {
 	s.has(s.get("/s/linux/linux/services"), "backup.service")
 	s.has(s.get("/s/linux/linux/disks"), "/srv/files", "94\u00a0%")
 	s.has(s.get("/s/linux/linux/certificates"), "wiki.example.org", "Expire bientôt", "Valide")
+	s.has(s.get("/s/vpn/linux/integrity"), "37 différences", "51\u202f207", "jamais le nom d’un fichier")
+	s.has(s.get("/s/pve/pve/backups"), "wiki", "Dernière réussie", "Trop ancienne")
 	// A hardware address leads from the lease to the virtual machine.
 	s.has(s.get("/search?q=02:00:5e:00:00:0d"), "Baux", "Cartes réseau", "PVE-DEMO")
 
@@ -177,7 +179,7 @@ func TestAcceptance(t *testing.T) {
 		_, body := s.send("POST", "/demo", url.Values{"source": {source}, "situation": {name}})
 		return body
 	}
-	s.has(situation("vpn", "down"), "Lecture impossible", "l’agent ne fonctionne pas", "1 source sur 4")
+	s.has(situation("vpn", "down"), "Lecture impossible", "l’agent ne fonctionne pas", "1 source sur 5")
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob", "Données anciennes")
 	s.has(s.get("/s/dhcp/dhcp/leases"), "Données à jour", "laptop-alice")
 	s.has(s.get("/search?q=alice"), "La recherche est incomplète", "VPN-DEMO")
@@ -203,7 +205,7 @@ func TestVersionOfTheAgents(t *testing.T) {
 		_, body := s.send("POST", "/demo", url.Values{"source": {"dhcp"}, "situation": {name}})
 		return body
 	}
-	// Three agents, and Proxmox VE which has none.
+	// Three agents that read a service, and Proxmox VE which has none.
 	if n := strings.Count(s.get("/"), "Agent Faraman, version test"); n != 3 {
 		t.Errorf("%d agents give the version of the interface", n)
 	}
@@ -212,9 +214,10 @@ func TestVersionOfTheAgents(t *testing.T) {
 		"old-agent":   "L’agent ne donne pas sa version, car il est plus ancien que l’interface, qui est en version test.",
 	} {
 		body := situation(name)
-		s.has(body, text, "Les 4 sources répondent.") // the data itself is right
-		// Two of them give two services: OpenVPN and WireGuard, Linux and chrony.
-		if n := strings.Count(body, "Données à jour"); n != 6 {
+		s.has(body, text, "Les 5 sources répondent.") // the data itself is right
+		// One of them gives two services: OpenVPN and WireGuard. The machines only
+		// say when something is wrong.
+		if n := strings.Count(body, "Données à jour"); n != 5 {
 			t.Errorf("%s: %d services with data up to date", name, n)
 		}
 	}
@@ -347,15 +350,16 @@ func TestOldDataIsNotShownAsGood(t *testing.T) {
 	s := open(t).signIn()
 	s.arrange("add", "vpn/wireguard/peers")
 	pages := []string{"/s/vpn/vpn/sessions", "/s/vpn/wireguard/peers", "/s/dhcp/dhcp/leases", "/s/pve/pve/guests", "/s/linux/linux/certificates",
-		"/s/linux/time/sources", "/search?q=alice", "/"}
-	// The state of the source itself stays out of this: only tables count.
-	tables := regexp.MustCompile(`(?s)<tbody>.*?</tbody>`)
+		"/s/ntp/time/sources", "/search?q=alice", "/machines", "/"}
+	// The state of the source itself stays out of this, also beside the name of a
+	// machine: only tables count.
+	tables, names := regexp.MustCompile(`(?s)<tbody>.*?</tbody>`), regexp.MustCompile(`(?s)<th scope="row">.*?</th>`)
 	tones := func(path string) (good, neutral, bad int) {
-		body := strings.Join(tables.FindAllString(s.get(path), -1), "")
+		body := names.ReplaceAllString(strings.Join(tables.FindAllString(s.get(path), -1), ""), "")
 		return strings.Count(body, `class="tone good"`), strings.Count(body, `class="tone neutral"`), strings.Count(body, `class="tone bad"`)
 	}
 	all := func(situation string) {
-		for _, source := range []string{"dhcp", "vpn", "pve", "linux"} {
+		for _, source := range []string{"dhcp", "vpn", "pve", "ntp", "linux"} {
 			s.send("POST", "/demo", url.Values{"source": {source}, "situation": {situation}})
 		}
 	}

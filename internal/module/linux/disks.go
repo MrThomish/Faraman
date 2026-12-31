@@ -156,3 +156,17 @@ func octal(s string) string {
 	}
 	return b.String()
 }
+
+// fullest gives the highest share of the disks, or nothing when none is known.
+func fullest(disks []disk) string {
+	most := -1
+	for _, d := range disks {
+		if n, err := strconv.Atoi(d.used()); err == nil {
+			most = max(most, n)
+		}
+	}
+	if most < 0 {
+		return ""
+	}
+	return strconv.Itoa(most)
+}

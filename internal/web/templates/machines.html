@@ -1,0 +1,5 @@
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="heading"><h1>{{$p.T "machines.title"}}</h1><a class="button" href="/machines">{{$p.T "refresh"}}</a></div>
+<p class="note">{{$p.T "machines.note"}}</p>
+{{template "machines" (dict "page" $p "list" .)}}
+{{end}}{{end}}

@@ -101,10 +101,11 @@ func machineView(m *machine, waiting *count, aide *integrity, withAIDE bool, now
 		{Column: view.Column("system", contract.TypeText, "System", "Système"), Cell: fixed(m.system)},
 		{Column: view.Column("kernel", contract.TypeText, "Kernel", "Noyau"), Cell: fixed(m.kernel)},
 		{Column: view.Column("started", contract.TypeTime, "Started", "Démarrée"), Cell: fixed(when(m.started))},
+		{Column: view.States("updates", "Updates waiting", "Mises à jour en attente", updates), Cell: fixed(updatesKey)},
 		{Column: view.States("restart", "Restart needed", "Redémarrage nécessaire", restartStates), Cell: fixed(m.restart)},
 		{Column: view.States("services", "Failed services", "Services en échec", services), Cell: fixed(servicesKey)},
-		{Column: view.States("updates", "Updates waiting", "Mises à jour en attente", updates), Cell: fixed(updatesKey)},
 		{Column: view.Column("held", contract.TypeNumber, "Updates held back", "Mises à jour retenues"), Cell: fixed(held), Hidden: held == "" || held == "0"},
+		{Column: view.Column("fullest", contract.TypePercent, "Fullest disk", "Disque le plus rempli"), Cell: fixed(m.fullest)},
 		{Column: view.Column("lists", contract.TypeTime, "Lists of packages", "Listes de paquets"), Cell: fixed(lists)},
 		{Column: view.States("integrity", "File integrity (AIDE)", "Intégrité des fichiers (AIDE)", aide.states()), Cell: fixed(files), Hidden: !withAIDE},
 	})

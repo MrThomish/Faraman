@@ -9,7 +9,7 @@ const { start, signIn } = require("./faraman");
 const pictures = [
   ["overview", "/", 870, "light"],
   ["search", "/search?q=laptop-alice", 720, "light"],
-  ["linux-machine-dark", "/s/linux/linux/machine", 720, "dark"],
+  ["machines-dark", "/machines", 720, "dark"],
   ["virtual-machines", "/s/pve/pve/guests", 1060, "light"],
   ["leases", "/s/dhcp/dhcp/leases", 1060, "light"],
 ];

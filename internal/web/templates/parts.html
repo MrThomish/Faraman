@@ -75,3 +75,16 @@
 {{define "done"}}{{with .text}}<p class="saved" role="status">{{template "tone" "good"}} {{.}}</p>{{end}}{{end}}
 
 {{define "obstacle"}}{{if .why}}<p class="warn">{{template "tone" "warning"}} <span>{{.page.T (print "obstacle." .why)}}</span></p>{{end}}{{end}}
+
+{{/* The machines, with what needs attention. The rest is on the page of each one. */}}
+{{define "machines"}}{{$p := .page}}{{with .list}}
+<div class="scroll" role="region" aria-labelledby="machines" tabindex="0">
+<table class="machines">
+<caption class="hidden" id="machines">{{$p.T "machines.caption"}}</caption>
+<thead><tr><th scope="col">{{$p.T "machines.one"}}</th>{{range .Columns}}<th scope="col"{{with .Lang}} lang="{{.}}"{{end}}>{{.Text}}</th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}
+<tr><th scope="row">{{if .Link}}<a href="{{.Link}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{with .System}} <span class="detail">{{.}}</span>{{end}}
+  {{- if .Health}} <span class="state">{{template "tone" .Health.Tone}} {{$p.T (print "status." .Health.Status)}}</span>{{if not .Link}}{{range .Health.Problems}} <span class="detail"{{with .Lang}} lang="{{.}}"{{end}}>{{.Text}}</span>{{end}}{{end}}{{with .Health.Kept}} <span class="detail">{{.}}</span>{{end}}{{end}}
+  {{- with .Agent}} <span class="detail">{{template "tone" "warning"}} {{.Text}}</span>{{end}}</th>{{range .Cells}}<td>{{template "cell" (dict "page" $p "cell" .)}}</td>{{end}}</tr>{{end}}
+</tbody></table>
+</div>{{end}}{{end}}

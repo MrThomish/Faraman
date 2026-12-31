@@ -39,7 +39,8 @@
 <nav class="menu" aria-label="{{.T "menu"}}">
   <ul>
     <li><a href="/"{{if .Home}} aria-current="page"{{end}}>{{.T "nav.overview"}}</a></li>
-    {{range .Menu}}<li><details data-source="{{.ID}}"{{if .Open}} open{{end}}><summary>{{.Name}}
+    {{if .Machines}}<li><a href="/machines"{{if ne .Machines "false"}} aria-current="{{.Machines}}"{{end}}>{{.T "machines.title"}}</a></li>
+    {{end}}{{range .Menu}}<li><details data-source="{{.ID}}"{{if .Open}} open{{end}}><summary>{{.Name}}
         <svg class="fold" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true" focusable="false"><path d="m1.5 1.5 4.5 4.5 4.5-4.5"/></svg></summary>
       {{if .Links}}<ul>{{range .Links}}<li><a href="{{.Link}}"{{if .Current}} aria-current="page"{{end}}{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</a></li>{{end}}</ul>
       {{- else}}<p>{{$.T "menu.empty"}}</p>{{end}}</details></li>

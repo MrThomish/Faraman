@@ -83,7 +83,7 @@ type Server struct {
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
 	s.jobs = make(chan func(context.Context), maxWaiting)
-	for _, name := range []string{"overview", "view", "search", "login", "display", "help", "privacy", "message",
+	for _, name := range []string{"overview", "view", "machines", "search", "login", "display", "help", "privacy", "message",
 		"accounts", "account", "form", "link", "forgot", "certificate"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
@@ -112,6 +112,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("GET /s/{source}/{doc}/{view}", s.view)
 	private.HandleFunc("GET /s/{source}/{doc}/{view}/csv", s.csv)
 	private.HandleFunc("GET /search", s.search)
+	private.HandleFunc("GET /machines", s.machinesPage)
 	private.HandleFunc("POST /logout", s.logout)
 	s.accountPages(private)
 	if s.Demo != nil {
@@ -251,26 +252,27 @@ func (s *Server) protect(next http.Handler) http.Handler {
 // page is what every template receives.
 type page struct {
 	locale
-	Title   string
-	Part    string // of a table that takes several pages
-	User    string
-	Admin   bool
-	Section string // part of the site named in the header
-	Version string
-	Assets  string
-	Palette string
-	Theme   string
-	Size    string
-	Spacing string
-	Path    string // current address, to come back to it
-	Query   string
-	Menu    []menuSource
-	StaleMS int64
-	Stale   int // minutes
-	Demo    bool
-	Home    bool
-	Error   bool
-	Body    any
+	Title    string
+	Part     string // of a table that takes several pages
+	User     string
+	Admin    bool
+	Section  string // part of the site named in the header
+	Version  string
+	Assets   string
+	Palette  string
+	Theme    string
+	Size     string
+	Spacing  string
+	Path     string // current address, to come back to it
+	Query    string
+	Menu     []menuSource
+	Machines string // whether the reader is there, see amongMachines
+	StaleMS  int64
+	Stale    int // minutes
+	Demo     bool
+	Home     bool
+	Error    bool
+	Body     any
 }
 
 type menuSource struct {
@@ -320,7 +322,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	p.StaleMS, p.Stale = stale.Milliseconds(), int(stale/time.Minute)
 	if v := viewer(r); v != nil {
 		p.User, p.Admin = v.Name, v.Admin
-		p.Menu = menu(l, s.states(r), r.URL.Path, strings.Split(pref(r, "menu"), "."))
+		all := s.states(r)
+		p.Menu = menu(l, all, r.URL.Path, strings.Split(pref(r, "menu"), "."))
+		p.Machines = amongMachines(all, r.URL.Path)
 	}
 	_, p.Section, _ = strings.Cut(r.URL.Path, "/")
 	p.Section, _, _ = strings.Cut(p.Section, "/")
@@ -414,14 +418,21 @@ func lasting(u *url.URL) string {
 
 func viewPath(source, doc, view string) string { return "/s/" + source + "/" + doc + "/" + view }
 
-// menu lists the sources with their links. A source is unfolded when the reader
+// menu lists the services with their links, by source. Machines have a page of
+// their own, so that nothing is there twice. A source is unfolded when the reader
 // left it so, or when it holds the current page: that link is always visible.
 func menu(l locale, states []collector.State, current string, open []string) []menuSource {
 	var out []menuSource
 	for _, st := range states {
+		if onlyMachine(&st) {
+			continue
+		}
 		m := menuSource{ID: st.ID, Name: st.Name, Open: slices.Contains(open, st.ID)}
 		for i := range st.Documents {
 			d := &st.Documents[i]
+			if isMachine(d) {
+				continue
+			}
 			for j := range d.Views {
 				v := &d.Views[j]
 				link := menuLink{Link: viewPath(st.ID, d.ID, v.ID), Count: len(v.Rows)}
@@ -689,13 +700,14 @@ type overviewPage struct {
 	Demo   []demoSource
 }
 
-// overviewBlock is a service or the beginning of a table.
+// overviewBlock is a service, the machines, or the beginning of a table.
 type overviewBlock struct {
 	ID, Label   string
 	First, Last bool
 	Focus       string // "handle", "before", "after" or nothing
 	Service     *overviewSource
 	Table       *overviewTable
+	Machines    *machineList
 }
 
 type overviewSource struct {
@@ -703,6 +715,7 @@ type overviewSource struct {
 	Agent     *agentVersion // nil when there is nothing to say
 	Health    *health       // set when there is no document to show
 	Documents []overviewDocument
+	Machine   string // page of the machine that runs it, if it is read
 }
 
 type overviewDocument struct {
@@ -717,13 +730,20 @@ type demoSource struct {
 	Situations []choice
 }
 
-func (l locale) overviewSource(st *collector.State) (o overviewSource, good bool) {
-	o, good = overviewSource{ID: st.ID, Name: st.Name}, true
+// overviewSource sums up a source, and tells whether its services and its
+// machine were read without a problem.
+func (l locale) overviewSource(st *collector.State) (o overviewSource, services, machine bool) {
+	o = overviewSource{ID: st.ID, Name: st.Name, Machine: firstPage(st, machineOf(st))}
+	services, machine = true, true
 	for j := range st.Documents {
 		d := &st.Documents[j]
 		od := overviewDocument{ID: d.ID, Health: l.health(st, d), Service: strings.TrimSpace(d.Service.Name + " " + d.Service.Version)}
 		od.Title, od.Lang = l.text(d.Title)
-		good = good && od.Health.Status == "ok"
+		if isMachine(d) {
+			machine = machine && od.Health.Status == "ok"
+			continue
+		}
+		services = services && od.Health.Status == "ok"
 		for k := range d.Views {
 			v := &d.Views[k]
 			link := menuLink{Link: viewPath(st.ID, d.ID, v.ID), Count: len(v.Rows)}
@@ -734,9 +754,9 @@ func (l locale) overviewSource(st *collector.State) (o overviewSource, good bool
 	}
 	if len(st.Documents) == 0 {
 		h := l.health(st, nil)
-		o.Health, good = &h, false
+		o.Health, services = &h, false
 	}
-	return o, good
+	return o, services, machine
 }
 
 func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
@@ -749,14 +769,15 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	var unseen []string
 	for i := range states {
 		st := &states[i]
-		o, good := l.overviewSource(st)
+		o, good, machine := l.overviewSource(st)
 		o.Agent = l.agentVersion(st, s.Version)
 		services[st.ID] = &o
-		if !good {
+		if !good || !machine {
 			bad++
-			if !slices.Contains(y.Shown, st.ID) {
-				unseen = append(unseen, st.Name)
-			}
+		}
+		// A failure that the block of the service already tells is not told twice.
+		if !good && !slices.Contains(y.Shown, st.ID) || good && !machine && !slices.Contains(y.Shown, machinesBlock) {
+			unseen = append(unseen, st.Name)
 		}
 		if s.Demo != nil {
 			all, current := s.Demo.Situations(st.ID)
@@ -775,9 +796,12 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		if q.Get("block") == id {
 			o.Focus = focus(q.Get("did"), i, last)
 		}
-		if b.isTable() {
+		switch {
+		case id == machinesBlock:
+			o.Machines = l.machines(states, s.Version, excerptRows)
+		case b.isTable():
 			o.Table = l.overviewTable(b)
-		} else {
+		default:
 			o.Service = services[id]
 		}
 		p.Blocks = append(p.Blocks, o)
@@ -803,6 +827,11 @@ type viewPage struct {
 	Tabs          []menuLink
 	Facts         bool
 	Table         table
+	Machine       string // page of the machine that runs this service
+	// The rest is only for the page of a machine.
+	IsMachine bool
+	Agent     *agentVersion
+	Services  []menuLink
 }
 
 func (p viewPage) title() string            { return p.Title + " – " + p.Source }
@@ -849,6 +878,11 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 		Table: l.table(v, r.URL.Path, q),
 	}
 	p.Title, p.Lang = l.text(v.Title)
+	if p.IsMachine = isMachine(d); p.IsMachine {
+		p.Agent, p.Services = l.agentVersion(st, s.Version), l.neighbours(st)
+	} else {
+		p.Machine = firstPage(st, machineOf(st))
+	}
 	p.Doc, _ = l.text(d.Title)
 	if len(v.Note) > 0 {
 		p.Note.Text, p.Note.Lang = l.text(v.Note)

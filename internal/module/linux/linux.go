@@ -185,6 +185,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	}
 
 	// An empty table means "none": what is not known has no table.
+	m.fullest = fullest(disks)
 	doc.Views = []contract.View{machineView(&m, waiting, aide, r.aide != "", now)}
 	if waiting != nil {
 		doc.Views = append(doc.Views, updatesView(waiting.list))

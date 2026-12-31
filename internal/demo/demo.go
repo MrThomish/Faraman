@@ -1,5 +1,6 @@
-// Package demo runs the interface, three real agents and an imitation of the
-// Proxmox VE API on this machine, with made-up services. Nothing is read outside the temporary folder it creates.
+// Package demo runs the interface, four real agents and an imitation of the
+// Proxmox VE API on this machine, with made-up services and machines. Nothing is
+// read outside the temporary folder it creates.
 package demo
 
 import (
@@ -153,9 +154,15 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		}
 		return start(id, all, append(runners, others...))
 	}
+	machines := map[string]*module.Runner{}
+	for id := range hosts {
+		if machines[id], err = d.linux(ca, now, id); err != nil {
+			return err
+		}
+	}
 	if err := reader("dhcp", []string{ok, down, unknown, otherAgent, oldAgent}, "kea-dhcp4", map[string]string{
 		"config_file": filepath.Join(d.dir, "kea-dhcp4.conf"), "lease_file": filepath.Join(d.dir, "kea-leases4.csv"),
-	}); err != nil {
+	}, machines["dhcp"]); err != nil {
 		return err
 	}
 	tunnels, err := d.wireguard()
@@ -164,7 +171,7 @@ func (d *Demo) start(ctx context.Context, version string) error {
 	}
 	if err := reader("vpn", []string{ok, down, stopped, unknown}, "openvpn", map[string]string{
 		"status_file": filepath.Join(d.dir, "status.log"),
-	}, tunnels); err != nil {
+	}, tunnels, machines["vpn"]); err != nil {
 		return err
 	}
 
@@ -173,15 +180,14 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		return err
 	}
 
-	machine, err := d.linux(ca, now)
-	if err != nil {
-		return err
-	}
 	clock, err := d.chrony()
 	if err != nil {
 		return err
 	}
-	if err := start("linux", []string{ok, down}, []*module.Runner{machine, clock}); err != nil {
+	if err := start("ntp", []string{ok, down}, []*module.Runner{clock, machines["ntp"]}); err != nil {
+		return err
+	}
+	if err := start("linux", []string{ok, down}, []*module.Runner{machines["linux"]}); err != nil {
 		return err
 	}
 
@@ -197,7 +203,8 @@ func (d *Demo) start(ctx context.Context, version string) error {
 		{ID: "dhcp", Name: "DHCP-DEMO", URL: "https://" + d.sources[0].address},
 		{ID: "vpn", Name: "VPN-DEMO", URL: "https://" + d.sources[1].address},
 		{ID: "pve", Name: "PVE-DEMO", Runners: pve},
-		{ID: "linux", Name: "LINUX-DEMO", URL: "https://" + d.sources[3].address},
+		{ID: "ntp", Name: "NTP-DEMO", URL: "https://" + d.sources[3].address},
+		{ID: "linux", Name: "LINUX-DEMO", URL: "https://" + d.sources[4].address},
 	}, pki.ClientTLS(pool, cert), 10*time.Second)
 	d.Collector.Start(ctx)
 	go d.live(ctx)
