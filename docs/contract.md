@@ -36,10 +36,11 @@ Each module returns one document:
 ```
 
 - **Texts** hold one entry per language. English is mandatory and is used when a language is missing.
-- **`status`** is `ok`, `partial` (right but incomplete), `unavailable` (could not be read) or `unsupported` (unknown format). Any status but `ok` needs a message.
+- **`status`** is `ok`, `partial` (something is missing, or may be out of date), `unavailable` (could not be read) or `unsupported` (unknown format). A module gives a message with any status but `ok`. The interface does not refuse a document that has none.
 - **`data_at`** is when the service last wrote the data, or gave it when an agent keeps an answer for a few minutes. It is left out when unknown.
 - **`kind`** is `table`, or `facts` for a single row shown as labels and values.
-- **Rows** are lists of strings, in the order of the columns. An empty string means "not known". The first column names the row.
+- **Rows** are lists of strings, in the order of the columns. An empty string means that there is no value: the thing does not exist, or is not known. When the difference matters, a module says it with a state or a message. The first column names the row.
+- **`note`**, in a view, is a sentence shown above its table. It can be left out.
 - **`search`** makes a column part of the global search.
 
 | Type | Cell |

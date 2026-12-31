@@ -2,7 +2,7 @@
 
 Faraman shows data about people: who has an account, and whose device or VPN session appears in a service. A name, a user name, an IP address or a MAC address is personal data as soon as it can be linked to a person ([GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng), article 4 and recital 30).
 
-This page is for the person who installs Faraman. It says what the program holds, what it does by itself, and what remains to be done. It was written from official texts, read on 28 December 2026. **No lawyer has reviewed it, and it is not a promise of compliance**: a program cannot be compliant alone, only the way it is used can.
+This page is for the person who installs Faraman. It says what the program holds, what it does by itself, and what remains to be done. It was written from official texts, read between 28 and 31 December 2026. **No lawyer has reviewed it, and it is not a promise of compliance**: a program cannot be compliant alone, only the way it is used can.
 
 ## Who is responsible
 
@@ -23,12 +23,12 @@ This page is for the person who installs Faraman. It says what the program holds
 | Data | Where | How long | To erase it |
 | --- | --- | --- | --- |
 | Name of the account, role, groups, e-mail address if one is given, password hashed with Argon2id, key of the second factor. The address and the key are encrypted | `/var/lib/faraman/users.json`, readable by the interface only | Until the account is deleted | **Administration**, or `faraman user remove` |
-| Date, name of the account and IP address of each sign-in, each table saved as CSV and each change of an account | Log of the interface | 180 days with the package or the files of `packaging/`; [in a container](container.md#three-things-that-docker-changes), limited by size only; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
+| Date, name of the account and IP address of each sign-in, each table saved as CSV, each change of an account, and each wrong password or code given to confirm a change or to use an access link | Log of the interface | 180 days with the package or the files of `packaging/`; [in a container](container.md#three-things-that-docker-changes), limited by size only; otherwise as set for the machine, often without a time limit | By itself, at the end of this time |
 | IP address of a refused sign-in or of a connection that fails | Log of the interface | The same | The same |
 | Date and name of the account of each message sent, IP address of each request for a link. Never the e-mail address nor the link | Log of the interface, if a mail server is configured | The same | The same |
 | Open sessions: name of the account, IP address, times | Memory of the interface | Until they end, 24 hours at most | **Administration**, or a restart |
 | Failed sign-ins and requests for a link: IP address and the name that was typed | Memory of the interface | One hour | By itself |
-| Names, IP and MAC addresses of devices, VPN accounts, public keys of WireGuard and the names you give them, times and volumes of connections, names of virtual machines. On a Linux machine, names of folders, services and certificates, which can hold that of a person. On a time server, if you asked for it, IP address of each device that takes its time from it, and when it last did | Memory of the interface, last reading only, and of the agents of WireGuard and chrony | Until the next reading or a restart, at most 5 minutes later | In the service itself: Faraman only reads |
+| Names, IP and MAC addresses of devices, VPN accounts, public keys of WireGuard and the names you give them, times and volumes of connections, names of virtual machines. On a Linux machine, names of folders, services and certificates, which can hold that of a person. On a time server, if you asked for it, IP address of each device that takes its time from it, and when it last did | Memory of the interface, last reading only, and of the agents of WireGuard and chrony | Until the next reading that succeeds, usually within 5 minutes, or a restart. If a service can no longer be read, its last data stays until then | In the service itself: Faraman only reads. Then restart Faraman and the agent if this service is no longer read |
 | Choices of display | Cookies in the browser of the reader | One year | In the browser |
 
 Faraman contacts no third party but the mail server, if you configure one. This server sees the address of the person, their account name and the IP address from which they, or someone else in their name, asked for a link or changed their access. It keeps no history of the services, measures no audience and decides nothing about people. Its cookies only keep a session or a choice made by the reader. In France, [CNIL](https://www.cnil.fr/sites/cnil/files/atoms/files/lignes_directrices_de_la_cnil_sur_les_cookies_et_autres_traceurs.pdf) counts such cookies among those that need no consent (article 5), so there is no banner. The page "Your data" lists them.
@@ -73,7 +73,7 @@ For the log, or without the interface, on the machine of the interface, as root,
 
 ```sh
 faraman user list -config /etc/faraman/faraman.json                              # does the account exist?
-journalctl --namespace=faraman --no-pager | grep -wE '(user|on|by)=alice'        # its sign-ins, saved tables and changes
+journalctl --namespace=faraman --no-pager | grep -E '(^| )(user|on|by)=alice( |$)'    # its sign-ins, saved tables and changes
 faraman user remove -config /etc/faraman/faraman.json -name alice                # deletes the account and ends its sessions
 ```
 
@@ -110,7 +110,7 @@ To copy and complete. It follows article 30 of the GDPR.
 | Time limits | Account: until it is deleted. Log: 180 days. Data of the services: last reading only |
 | Security | HTTPS, mutual TLS between machines, second factor, Argon2id, encrypted addresses and second factor keys, rights by group, growing delays, read-only access, log of sign-ins, saved tables and changes of accounts |
 
-Today, an organisation under 250 people is exempt only for occasional processing without risk, which running a network is not. A [regulation](https://data.consilium.europa.eu/doc/document/PE-49-2026-INIT/en/pdf) will widen this exemption to organisations under 1,000 people, except for high-risk processing. It was [reported as adopted](https://pitch.law/academy/news/2026-12-omnibus-iv-gdpr-records-exemption) on 11 December 2026 and not yet published when this page was written.
+Until 17 January 2027, an organisation under 250 people is exempt only for occasional processing without risk, which running a network is not. From 18 January 2027, [Regulation (EU) 2026/2835](https://eur-lex.europa.eu/eli/reg/2026/2835/oj) widens this exemption to organisations under 1,000 people. It leaves out high-risk processing, those that must have a data protection officer because of what they do, and public bodies: read the new article 30(5) before you do without a record.
 
 ## In other countries
 
@@ -131,7 +131,7 @@ Most data protection laws share the same core: a stated purpose, no more data th
 - **GDPR.** No data reaches the project. This changes if someone sends real data in an issue, or if the project one day hosts Faraman for others.
 - **Cyber Resilience Act.** Free software that is published without being sold is outside its scope. The [guidance of the European Commission](https://eur-lex.europa.eu/eli/C/2026/6013/oj) gives this very case, with or without voluntary donations (section 3.2, example 20). A paid version, or updates reserved to those who pay, would change this.
 - **Product liability.** [Directive 2024/2853](https://eur-lex.europa.eu/eli/dir/2024/2853/oj) leaves out free software supplied outside a commercial activity (article 2).
-- **Cryptology.** French law may ask for a declaration before publication. This is still open, see the [roadmap](roadmap.md#before-the-repository-becomes-public).
+- **Cryptology.** Faraman encrypts its connections and part of its accounts. French law asks for a [declaration](https://cyber.gouv.fr/controle-relatif-un-moyen-de-cryptologie) before such a program is supplied: ANSSI, the French cybersecurity agency, accepted that of Faraman on 30 December 2026. Someone who supplies a changed version, or supplies it in another country, checks what they have to do.
 
 ## Not checked
 

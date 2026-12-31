@@ -46,7 +46,7 @@ type Status string
 const (
 	// StatusOK means everything was read.
 	StatusOK Status = "ok"
-	// StatusPartial means what is shown is right, but something is missing.
+	// StatusPartial means that something is missing, or may be out of date.
 	StatusPartial Status = "partial"
 	// StatusUnavailable means the source could not be read.
 	StatusUnavailable Status = "unavailable"
@@ -108,7 +108,7 @@ type View struct {
 }
 
 // Type tells the interface how to check, sort and format the cells of a column.
-// An empty cell always means "not known".
+// An empty cell means that there is no value, or that it is not known.
 type Type string
 
 const (

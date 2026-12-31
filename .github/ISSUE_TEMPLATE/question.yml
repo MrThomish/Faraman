@@ -1,0 +1,16 @@
+name: Ask a question
+description: Something in the guide or in the pages is not clear
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [installation guide](https://github.com/MrThomish/Faraman/blob/main/docs/install.md) may already answer, in its part [Troubleshooting](https://github.com/MrThomish/Faraman/blob/main/docs/install.md#troubleshooting) for example.
+
+        **This page is public.** Do not paste any name, address, domain, configuration, log or screenshot of a real installation.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to do, and what you already read or tried. If it is about an installation, give the answer of "faraman version" and the system.
+    validations:
+      required: true

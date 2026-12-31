@@ -34,12 +34,13 @@ install -D -m 644 packaging/sysusers.conf "$root/usr/lib/sysusers.d/faraman.conf
 install -D -m 644 -t "$root/usr/share/faraman" packaging/faraman.json packaging/agent-*.json packaging/agent-*.conf
 install -D -m 644 -t "$root/usr/share/doc/faraman" docs/install.md docs/privacy.md CHANGELOG.md
 # The licences, in the layout of Debian: a space before each line, a dot on the
-# empty ones. That of Go is the block of code of THIRD-PARTY.md.
-awk '/^```/ { on = !on; next } on' THIRD-PARTY.md > "$dir/bsd"
+# empty ones. Those of Go are the two blocks of code of THIRD-PARTY.md.
+awk -v dir="$dir" '/^```/ { if (on = !on) n++; next } on { print > (dir (n == 1 ? "/bsd" : "/mit")) }' THIRD-PARTY.md
 awk -v dir="$dir" '
   function put(file, line) { while ((getline line < file) > 0) print (line == "" ? " ." : " " line) }
   $0 == "@LICENSE@" { put("LICENSE"); next }
   $0 == "@BSD@" { put(dir "/bsd"); next }
+  $0 == "@MIT@" { put(dir "/mit"); next }
   { print }' packaging/deb/copyright > "$dir/copyright"
 install -m 644 "$dir/copyright" "$root/usr/share/doc/faraman/"
 install -D -m 644 -t "$root/etc/systemd" packaging/journald@faraman.conf

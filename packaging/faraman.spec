@@ -4,7 +4,7 @@ Name: faraman
 Version: %{number}
 Release: 1
 Summary: Read-only web view of self-hosted services
-License: AGPL-3.0-only AND BSD-3-Clause
+License: AGPL-3.0-only AND BSD-3-Clause AND MIT
 URL: https://github.com/MrThomish/Faraman
 Requires(pre): systemd >= 245
 Requires(post,preun,postun): systemd

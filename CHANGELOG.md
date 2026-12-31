@@ -4,58 +4,73 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
-Small faults seen while trying 0.5.0 on a real installation.
-
-**To do when updating from 0.5.0:** nothing. Update the agents too: the corrections about WireGuard, Kea, OpenVPN and Linux machines are in them.
-
-### Changed
-
-- When a service cannot be read any more, its last known data no longer has green ticks. "Session open" or "Running" was true at the last reading, and may not be any more: a neutral diamond stands in front of these states, in tables, in the search and on the overview. The words do not change, and a problem keeps its icon. The same goes for the sessions of an OpenVPN server that no longer writes its file, and for "None" under "Updates waiting" when the lists of packages are more than 7 days old.
-- `faraman setup` proposes names that suit both languages of the interface, such as "Linux, WireGuard" instead of "Linux machine, WireGuard VPN". You can still type another one. The names of an existing installation do not change: they are the settings `name` of `/etc/faraman/faraman.json`.
-- The page "Disks" says that `df -h` always rounds sizes up, which Faraman does not.
-- The guide explains the notice "unsandboxed" of `apt`, the memory that systemd shows for a service, and the apostrophe in front of some WireGuard keys in a CSV file.
-
-### Fixed
-
-- The UDP port of a WireGuard interface was written as a quantity, "51,820". It is now "51820". So was the identifier of a Kea subnet above 999. CSV files were already right.
-
-## [0.5.0] - 2026-12-29
+## [0.5.0] - 2026-12-31
 
 `apt` installs and updates Faraman, which also reads Linux machines, chrony and WireGuard.
 
-**To do when updating from 0.4.0:** nothing is required, and a port that you gave to the interface by hand keeps working. To let `apt` install the next versions on Debian and Ubuntu, run once the commands of "With apt" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#with-apt), on each machine.
+**To do when updating from 0.4.0:** nothing is required, and a port that you gave to the interface by hand keeps working. Two things are worth doing:
+
+- To let `apt` install the next versions on Debian and Ubuntu, run once the commands of "With apt" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#with-apt), on each machine.
+- **If you installed Faraman without a package,** the agent keeps the user of the interface until you copy the new files: see "Without a package" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#without-a-package).
 
 Interface and agents can be updated in any order. An interface of version 0.4.0 already shows what the new modules read, but its page "Your data" does not speak of it: update it too before you add one.
 
 To go back to 0.4.0 after adding one of the new modules to an agent, first take it away from `/etc/faraman/agent.json`. An agent of version 0.4.0 does not know it, and would not start.
 
+### Security
+
+- **The agent has a user of its own,** `faraman-agent`. On a machine that also runs the interface, someone who takes over the agent no longer reaches the accounts, nor the keys and passwords of the interface. The package creates this user, and your configuration does not change. In the same way, the agent of Kea can no longer read the password of the Kea API, which the group of Kea opens.
+- A form that stayed open while someone else changed the same account or group is refused, and shows it as it is now. It used to give back rights that had been taken away in the meantime.
+- `faraman setup` always says to put the key of the authority in a safe place, and before you import the authority in a browser.
+- An error of the mail server that quotes an e-mail address no longer brings this address into the log.
+
 ### Added
 
 - `apt` installs Faraman on Debian and Ubuntu, and `apt upgrade` updates it with the rest of the system. There is one file to download on each machine, which tells `apt` where the versions are and which key signs them. A version that is not signed with this key is refused. For AlmaLinux and Fedora, the package is still downloaded at each version.
 - The checksums of the files of a version are signed too: see "With a downloaded package" in the installation guide.
-- Faraman shows the state of Linux machines: updates that wait and those for security, restart needed, services that failed, space on the disks, and certificates about to expire. It installs, downloads and restarts nothing. `faraman setup` proposes it for a new machine. For a machine that already has an agent, three commands are enough: see "Linux machines" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#linux-machines). Nothing changes if you do not use it.
+- Faraman shows the state of Linux machines: updates that wait and those for security, restart needed, services that failed, space on the disks, and certificates about to expire. It installs, downloads and restarts nothing. `faraman setup` proposes it for a new machine. For a machine that already has an agent, see "Linux machines" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#linux-machines). Nothing changes if you do not use it.
 - Faraman reads the time server chrony: whether its clock is right, by how much it can be wrong, and its sources, even when its local port is closed. If you ask for it, it also shows the machines that take their time from it, with their IP addresses: tell their users, as [privacy.md](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/privacy.md) explains. `faraman setup` proposes it for a new machine. For a machine that already has an agent, see "chrony" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#chrony).
 - Faraman reads WireGuard: which peers have a session, since when, from which address, and how much was exchanged. You can give a name to each. The agent never receives a private or preshared key. `faraman setup` proposes it for a new machine. For a machine that already has an agent, see "WireGuard" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#wireguard).
 - The interface can use any port from the start, 443 included: `faraman setup` then gives its service the right to open the ports below 1024, says so in its summary, and nothing else changes. It also refuses a port that another program uses. To change the port of an interface already installed, see "The port" in the [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md#the-port).
 - Five sets of colours to choose from on the page "Display", each in light and dark: Lighthouse, the usual one, Slate, Salt pans, Garrigue and High contrast. The choice stays in the browser, in a cookie named on the page "Your data".
+- Proxmox VE: the page of the guests says when high availability decides where a machine runs, and the network cards show the other VLANs that they carry.
+- The bottom of each page names the time zone of the times that it shows.
+- The [installation guide](https://github.com/MrThomish/Faraman/blob/v0.5.0/docs/install.md) says how to renew the certificates, which settings exist, what to do when a browser refuses the page, and where to look when something does not work.
 
 ### Changed
 
-- The colours of the statuses are further apart. For some people who are colour-blind, "Incomplete" and "Unreachable" had almost the same colour in the light theme, and so did "Data up to date" and "Unreachable" in the dark one. The icon and the words already told them apart, and still do.
-- A device that asks for more contrast now gets the set High contrast, whatever was chosen, and the page "Display" says so.
+- When a service cannot be read any more, its last known data no longer has green ticks. "Session open" or "Running" was true at the last reading, and may not be any more: a neutral diamond stands in front of these states, in tables, in the search and on the overview. A problem keeps its icon. The same goes for the sessions of an OpenVPN server that no longer writes its file.
+- "Cannot be read" replaces "Unreachable", which was wrong when the machine answers and a file is missing. The pages say "source" for what is read, and "service" for what runs on it.
+- The filter "Contains" of a table compares what you see: "Address conflict", "50.9 MiB" or "1,021" now find their lines.
+- The notice that a person receives after an administrator changed their access is in English and in French. It used to follow the language of the administrator.
+- Kea: a reservation is compared with the device, not only with the address. One whose address is taken by another device says so, and one made by a name of the client finds its lease. Reservations that the settings of Kea ignore are not shown as used. The gateway of a subnet is only given when every device receives it.
+- The certificates that Faraman makes last 825 days, and no longer one hour more: some Apple devices refused them.
+- The colours of the statuses are further apart. For some people who are colour-blind, several of them had almost the same colour. The icon and the words already told them apart, and still do.
+- A device that asks for more contrast now gets the set High contrast, whatever was chosen, and the page "Display" says so. With the forced colours of Windows, the arrows and icons follow them too.
 - In the dark theme, the search field of the header has a visible outline.
 - `faraman setup` asks for the ID of the token of Proxmox VE, then for its secret, as Proxmox VE shows them. It used to ask for both in one line, which nothing shows in this form.
+- `faraman setup` no longer asks to copy a file to the very machine where it runs, nor to open a port that only this machine uses. Two services on one machine become one agent. When one of its commands fails, it lists those that remain.
 - The name of a CSV file gives the time when its data was read, instead of that of the export. It also says when the page showed old or incomplete data, for example `faraman-vpn-vpn-sessions-old-data-20261229-1805.csv`. The table itself does not change.
-- `faraman setup` no longer asks to copy a file to the very machine where it runs, nor to open a port that only this machine uses.
-- `faraman agent -check` waits for the end of the count of the updates, which can be long on a slow machine.
-- The guide says how to give its file to an agent that the interface cannot reach, how to keep `apt` from restarting other services, and what importing the authority of Faraman in a browser allows.
+- `faraman agent -check` waits for the end of the count of the updates, which can be long on a slow machine. This check and that of the interface refuse a port written in a wrong way.
+- What follows the last brace of a configuration file is refused. It used to be ignored without a word. So is a file of accounts from which someone deleted a role by hand: such an account used to see everything.
 
 ### Fixed
 
-- Removing the package left the service that keeps the log of sign-ins running. After `apt purge faraman`, this service wrote the end of this log again when the machine stopped. The package now stops it. If you removed Planier from a machine, this log may still be there: `ls -d /var/log/journal/*.planier` shows it, and `rm -r /var/log/journal/*.planier` deletes it.
+- OpenVPN: a device whose certificate is right but whose password is refused was shown as "Connected" for the time of the attempt. Without certificates of the clients, everybody stayed "Signing in". In the status format 1, the address in the tunnel could be that of the network behind the device.
+- The identifier of a Kea subnet above 999 was written as a quantity, "1,000". CSV files were already right.
+- After the reset of the wrong factor of an account, an administrator could not reset the other one.
+- "Your changes are saved" came back when the table of the accounts was sorted.
+- A form sent more than 10 minutes after the last confirmation spoke of a wrong password that had not been asked for.
+- When the file of the accounts cannot be read, the page and the log say why, and the open sessions wait instead of ending.
+- An empty cell was read as "Not known" by screen readers, even where it means "none".
+- "Ends at the latest", in the list of the sessions, was the end without activity: it says so.
+- A very long name no longer makes a page wider than a narrow screen.
+- Removing the package left the service that keeps the log of sign-ins running. After `apt purge faraman`, this service wrote the end of this log again when the machine stopped. The package now stops it.
+- `apt purge faraman` deleted the accounts of an installation made by hand and still in use. It leaves them.
 - With the rules of the guide for AIDE, the daily check failed when the files of root are closed to others by default (umask 027). If you added them, run `chmod 644 /etc/aide/aide.conf.d/31_aide_faraman`.
 - A service that was never read had two full stops at the end of its message.
-- The folders that `faraman setup` creates for systemd are open to reading even when root closes its files by default.
+- The folders that `faraman setup` creates for systemd are open to reading even when root closes its files by default, and it creates `/etc/faraman` again if it was deleted.
+- In a container, the check of the files at an update failed because of the previous `compose.yaml`: the guide checks the image alone.
 
 ## [0.4.0] - 2026-12-29
 
