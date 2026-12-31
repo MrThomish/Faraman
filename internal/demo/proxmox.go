@@ -109,6 +109,10 @@ func (d *Demo) proxmox(s *source) http.Handler {
 			data = object{"/": rights, "/nodes": rights, "/storage": rights, "/vms": rights}
 		case path == "/cluster/resources":
 			data = d.world.resources(node, situation == stopped, wave)
+		case path == "/nodes/"+node+"/tasks":
+			data = d.world.backups(node)
+		case strings.HasPrefix(path, "/nodes/"+node+"/tasks/"):
+			data = backupLog(strings.Contains(path, ":0000A3D1:"))
 		default:
 			for _, m := range machines {
 				if path == fmt.Sprintf("/nodes/%s/%s/%d/config", node, m.kind, m.id) {
@@ -127,6 +131,39 @@ func (d *Demo) proxmox(s *source) http.Handler {
 			_ = json.NewEncoder(w).Encode(object{"data": data})
 		}
 	})
+}
+
+// backups imitates the list of the tasks: a backup of three machines each week,
+// and one of the container, that nobody has started again for weeks.
+func (w *world) backups(node string) []object {
+	var out []object
+	for _, t := range []struct {
+		pid    int
+		days   int64
+		id     string
+		status string
+	}{{0xA3D1, 3, "", "job errors"}, {0x91C4, 10, "", "OK"}, {0x70B2, 24, "200", "OK"}} {
+		start := w.night - t.days*24*3600
+		out = append(out, object{"upid": fmt.Sprintf("UPID:%s:%08X:%08X:%08X:vzdump:%s:root@pam:", node, t.pid, t.pid*99, start, t.id),
+			"node": node, "type": "vzdump", "id": t.id, "user": "root@pam", "starttime": start, "endtime": start + 1900, "status": t.status})
+	}
+	return out
+}
+
+func backupLog(failed bool) (lines []object) {
+	last := "INFO: Finished Backup of VM 101 (00:14:02)"
+	if failed {
+		last = "ERROR: Backup of VM 101 failed - job failed with err -28 - No space left on device"
+	}
+	for i, l := range []string{
+		"INFO: starting new backup job: vzdump 100 101 102 --storage nas-backup",
+		"INFO: Starting Backup of VM 100 (qemu)", "INFO: Finished Backup of VM 100 (00:08:51)",
+		"INFO: Starting Backup of VM 101 (qemu)", last,
+		"INFO: Starting Backup of VM 102 (qemu)", "INFO: Finished Backup of VM 102 (00:03:40)",
+	} {
+		lines = append(lines, object{"n": i + 1, "t": l})
+	}
+	return lines
 }
 
 // resources imitates /cluster/resources. When pvestatd is stopped, Proxmox VE

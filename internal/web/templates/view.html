@@ -1,6 +1,9 @@
 {{define "content"}}{{$p := .}}{{with .Body}}
-<div class="heading"><h1>{{template "said" (dict "text" .Title "lang" .Lang)}} <span class="of">{{.Source}}</span></h1><a class="button" href="{{$p.Path}}">{{$p.T "refresh"}}</a></div>
+{{if .IsMachine}}<p class="above"><a href="/machines">{{$p.T "machines.all"}}</a></p>{{end}}
+<div class="heading"><h1>{{template "said" (dict "text" .Title "lang" .Lang)}} <span class="of">{{.Source}}</span></h1><div class="actions">{{with .Machine}}<a class="button plain" href="{{.}}">{{$p.T "machines.of"}}</a>{{end}}<a class="button" href="{{$p.Path}}">{{$p.T "refresh"}}</a></div></div>
 <nav class="tabs" aria-label="{{$p.T "views" "name" .Doc}}"><ul>{{range .Tabs}}<li><a href="{{.Link}}"{{if .Current}} aria-current="page"{{end}}{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}} <span class="count">{{.Count}}</span></a></li>{{end}}</ul></nav>
+{{with .Agent}}<p class="{{if .Differs}}agent{{else}}service{{end}}">{{if .Differs}}{{template "tone" "warning"}} {{end}}<span>{{.Text}}</span></p>{{end}}
+{{with .Services}}<p>{{$p.T "machines.services"}} {{range $i, $s := .}}{{if $i}}, {{end}}<a href="{{$s.Link}}"{{with $s.Lang}} lang="{{.}}"{{end}}>{{$s.Title}}</a>{{end}}</p>{{end}}
 {{template "health" (dict "page" $p "health" .Health)}}
 {{with .Note.Text}}<p class="note"{{with $.Body.Note.Lang}} lang="{{.}}"{{end}}>{{.}}</p>{{end}}
 {{if .Facts}}

@@ -91,7 +91,7 @@ func (m *machine) put(path, content string, mode fs.FileMode) {
 // units puts the sockets of the package on the machine.
 func (m *machine) units(user string) {
 	m.t.Helper()
-	for _, name := range []string{"faraman-chrony.socket", "faraman-chrony@.service", "faraman-wireguard.socket", "faraman-wireguard@.service"} {
+	for _, name := range []string{"faraman-chrony.socket", "faraman-chrony@.service", "faraman-wireguard.socket", "faraman-wireguard@.service", "faraman-aide.socket", "faraman-aide@.service"} {
 		b, err := os.ReadFile("../../packaging/" + name)
 		if err != nil {
 			m.t.Fatal(err)
@@ -634,6 +634,39 @@ func TestLinux(t *testing.T) {
 	contains(t, m.read("/etc/faraman/agent.json"), `"certificates": []`)
 	if _, err := config.LoadAgent(m.moved("/etc/faraman/agent.json")); err != nil {
 		t.Error(err)
+	}
+}
+
+// The result of AIDE is only proposed where it runs each day, and only shown to
+// those who want it.
+func TestAIDE(t *testing.T) {
+	for answer, shown := range map[string]bool{"": false, "y": true} {
+		m := newMachine(t)
+		m.put(dailyAIDE, "", 0o755)
+		if answer == "y" {
+			if err := m.run(invite(t, func(*invitation) {}, "linux"), "", "y"); err == nil || !strings.Contains(err.Error(), "does not have faraman-aide.socket") {
+				t.Errorf("a socket that systemd does not have: %v", err)
+			}
+		}
+		m.units("_chrony")
+		m.out.Reset()
+		if err := m.run(invite(t, func(*invitation) {}, "linux"), "", answer, "", "", ""); err != nil {
+			t.Fatalf("%v\n%s", err, m.out)
+		}
+		if got, err := config.LoadAgent(m.moved("/etc/faraman/agent.json")); err != nil || len(got.Runners) != 1 {
+			t.Errorf("unexpected agent: %+v %v", got, err)
+		}
+		commands := strings.Join(m.commands, "\n")
+		if !shown {
+			if strings.Contains(m.read("/etc/faraman/agent.json")+commands, "aide") {
+				t.Error("AIDE is read without being asked for")
+			}
+			continue
+		}
+		contains(t, m.read("/etc/faraman/agent.json"), `"aide_socket": "`+aideSocket+`"`)
+		contains(t, m.read("/usr/lib/systemd/system/faraman-aide.socket"), "\nListenStream="+aideSocket+"\n", "\nSocketGroup=faraman\n", "\nSocketMode=0660\n")
+		contains(t, commands, "systemctl enable --now faraman-aide.socket\nrunuser ")
+		contains(t, m.out.String(), aideSocket)
 	}
 }
 

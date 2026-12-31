@@ -35,6 +35,7 @@ Each module returns one document:
 }
 ```
 
+- **`module`** is the type of the module. The interface uses it for one thing: the documents of `linux`, which describe the machine of the agent, are shown among the [machines](architecture.md#choices) and not among the services. In the first view of the kind `facts` of such a document, the columns of the types `state` and `percent` become those of the list of the machines.
 - **Texts** hold one entry per language. English is mandatory and is used when a language is missing.
 - **`status`** is `ok`, `partial` (something is missing, or may be out of date), `unavailable` (could not be read) or `unsupported` (unknown format). A module gives a message with any status but `ok`. The interface does not refuse a document that has none.
 - **`data_at`** is when the service last wrote the data, or gave it when an agent keeps an answer for a few minutes. It is left out when unknown.

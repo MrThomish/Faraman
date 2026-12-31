@@ -1,6 +1,6 @@
 # Adding a module
 
-A module reads one type of service. The interface does not change.
+A module reads one type of service. The interface does not change. What describes the machine itself, whatever runs on it, belongs to the module `linux`, which the interface shows [in a place of its own](architecture.md#choices).
 
 1. Create `internal/module/<name>/`, with a factory and a reader:
 

@@ -106,12 +106,12 @@ func TestAUserSeesOnlyTheirSources(t *testing.T) {
 	s := open(t).as("guest")
 	home := s.get("/")
 	s.has(home, "VPN-DEMO", "La source répond")
-	for _, path := range []string{"/", "/search?q=alice", "/search?q=nas", "/s/vpn/vpn/sessions", "/account", "/help", "/display", "/missing"} {
+	for _, path := range []string{"/", "/machines", "/search?q=alice", "/search?q=nas", "/search?q=files-demo", "/s/vpn/vpn/sessions", "/s/vpn/linux/machine", "/account", "/help", "/display", "/missing"} {
 		_, body := s.send("GET", path, nil)
-		s.lacks(body, "DHCP-DEMO", "PVE-DEMO", "198.18.10.", "Administration", "/admin/")
+		s.lacks(body, "DHCP-DEMO", "PVE-DEMO", "NTP-DEMO", "LINUX-DEMO", "198.18.10.", "Administration", "/admin/")
 	}
 	s.has(s.get("/s/vpn/vpn/sessions"), "phone-bob")
-	for _, path := range []string{"/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/s/pve/pve/guests", "/s/pve/pve/guests/csv"} {
+	for _, path := range []string{"/s/dhcp/dhcp/leases", "/s/dhcp/dhcp/leases/csv", "/s/pve/pve/guests", "/s/pve/pve/guests/csv", "/s/dhcp/linux/machine", "/s/linux/linux/machine"} {
 		resp, body := s.send("GET", path, nil)
 		_, unknown := s.send("GET", strings.Replace(path, "/s/", "/s/no-such-", 1), nil)
 		if resp.StatusCode != http.StatusNotFound || len(body)-len(unknown) > 0 && !strings.Contains(body, "Page introuvable") {

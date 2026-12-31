@@ -11,9 +11,10 @@ const pages = [
   "/", "/s/dhcp/dhcp/subnets", "/s/dhcp/dhcp/leases?sort=name&q=a", "/s/dhcp/dhcp/leases?q=nothing-like-this",
   "/s/dhcp/dhcp/reservations", "/s/dhcp/dhcp/options", "/s/vpn/vpn/sessions",
   "/s/vpn/wireguard/peers", "/s/vpn/wireguard/interfaces",
-  "/s/pve/pve/guests", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network",
+  "/s/pve/pve/guests", "/s/pve/pve/backups", "/s/pve/pve/nodes", "/s/pve/pve/storage", "/s/pve/pve/network",
   "/s/linux/linux/machine", "/s/linux/linux/updates", "/s/linux/linux/services", "/s/linux/linux/disks", "/s/linux/linux/certificates",
-  "/s/linux/time/clock", "/s/linux/time/sources", "/s/linux/time/clients",
+  "/machines", "/s/vpn/linux/machine", "/s/vpn/linux/integrity",
+  "/s/ntp/time/clock", "/s/ntp/time/sources", "/s/ntp/time/clients",
   "/search?q=nas", "/search?q=alice", "/search?q=x",
   "/?did=full", "/?did=remove&block=dhcp/dhcp/leases&at=1", "/?did=before&block=vpn", "/display?saved", "/help", "/privacy", "/forgot", "/forgot?sent", "/missing",
   "/account", "/account/password", "/account/code", "/account/email",
@@ -23,9 +24,9 @@ const pages = [
   "/admin/certificate", "/admin/certificate/new-request",
 ];
 
-// An overview with a service, long and short tables, one that cannot be read,
-// and none at all.
-const layouts = ["dhcp/dhcp/leases.vpn.vpn/vpn/sessions.pve/pve/guests.vpn/vpn/gone.-dhcp", "-dhcp.-vpn.-pve.-linux"];
+// An overview with a service, long and short tables, one that cannot be read, the
+// machines last, and none at all.
+const layouts = ["dhcp/dhcp/leases.vpn.vpn/vpn/sessions.pve/pve/guests.vpn/vpn/gone.-dhcp", "-dhcp.-vpn.-pve.-ntp.-@machines"];
 const choose = (context, site, value) => context.addCookies([{ name: "faraman-overview", value, url: site }]);
 
 // Everything in the menu is unfolded, so that its links are checked too.

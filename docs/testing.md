@@ -29,7 +29,7 @@ The rules of the repository require eight checks before a merge into `main`, all
 - `leases-2.6.3.csv`, `leases-3.0.3.csv`: five new leases, a reservation, a renewal, a release and an address conflict.
 - `status-2.6.14-*.log`, `status-2.7.10-*.log`: one client, in each status format. OpenVPN 2.7 writes the protocol before the address, which 2.6 does not.
 
-`linux/testdata` holds what the programs of new systems answered, in containers started with systemd: `apt-*.txt` and `dnf-*.txt` with older packages installed on purpose, `failed-*.txt` with services made to fail. `linux_test.go` adds cut, damaged and unknown answers, and what `apt` and dnf say, or do not say, of a file that is closed to them.
+`linux/testdata` holds what the programs of new systems answered, in containers started with systemd: `apt-*.txt` and `dnf-*.txt` with older packages installed on purpose, `failed-*.txt` with services made to fail. `linux_test.go` adds cut, damaged and unknown answers, and what `apt` and dnf say, or do not say, of a file that is closed to them. `aide-*.txt` are reports of AIDE: without a difference, with some, with a damaged configuration and without a reference. The test gives them to the very text of the service `faraman-aide@`, then reads its answer.
 
 `chrony/testdata` holds what `chronyc` answered on a network made for the tests, with a made-up server, clients and faults: one file for each version from 4.5 to 4.9, then a pool, names that do not exist, a clock connected to the machine, a server that gives the time of its own clock, a list of clients turned off and a closed port, all with 4.6.1. The last one, `no-port.txt`, is the whole answer of the service `faraman-chrony@`.
 
@@ -90,15 +90,16 @@ Once published, this version was tried on a [real installation](#real-installati
 
 ## Proxmox VE
 
-On 31 December 2026, the module of 0.5.0 read a real Proxmox VE 9.3.1, installed for the test on machines of GitHub Actions, with the commands of the guide for the token. What it said was compared with what had been made:
+On 31 December 2026, the module read a real Proxmox VE 9.3.1, installed for the test on machines of GitHub Actions, with the commands of the guide for the token. What it said was compared with what had been made:
 
 - One host: containers that run or are stopped, virtual machines that run or are paused, a template, their network cards, storage.
 - A token without rights, with a part of them, with a right to change something, expired, deleted, then replaced.
 - The web service stopped then started, a host that does not answer then does again, and a restart of the host.
 - A cluster of two hosts, with machines on both. When one was cut off, the page said so within 8 seconds, and the state of its machines became "No recent measure".
 - The return of this host to the cluster. Its state and that of its machines were shown again 20 seconds after its start.
+- Backups, which came after 0.5.0: a task for one container, then a task for a container and two virtual machines, one of which was locked, so that its backup failed. Each of the four had the right state and date. While a host of the cluster was off, those without a good backup became "Not known".
 
-No fault was found. Not tried: high availability, storage shared between hosts, network cards that carry several VLANs, another version.
+No fault was found. Not tried: backups made each week by the schedule of Proxmox VE or sent to Proxmox Backup Server, more tasks than Proxmox VE remembers, high availability, storage shared between hosts, network cards that carry several VLANs, another version.
 
 `scripts/proxmox-test.sh` does all of this again. It installs Proxmox VE from [its own packages](https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie) in one virtual machine, or in two for the cluster, then removes everything. It needs KVM, and 4 GiB of memory for each host. `proxmox.yml` runs both parts at the same time, in about 8 minutes:
 
@@ -122,6 +123,12 @@ In December 2026, the module was tried by hand on Debian 13, Ubuntu 24.04, AlmaL
 A hardened virtual machine then showed what these trials had missed: with a repository closed to the agent, "None" was shown for updates that nobody had counted. Each file and folder that `apt` 3.0 reads was then closed in turn on Debian 13, and the repositories and their lists on AlmaLinux 10 (dnf 4) and Fedora 45 (dnf 5). Each time, the agent said "Not known" and named the file.
 
 Not tried: a host of Proxmox VE, btrfs and ZFS on a real disk.
+
+### AIDE
+
+On 31 December 2026, the reading of AIDE was tried by hand with the packages of Debian 12 (AIDE 0.18.3), Debian 13 (0.19.1) and Ubuntu 24.04 (0.18.6), in containers started with systemd. The daily check of the system ran three times: without a reference, then without a difference, then with four files that had been added, removed and changed. Each time, the agent gave this result. What the socket gives held no name of a file, and the user of the agent could not read the report by itself. `scripts/systemd-test.sh` does the same on Debian and Ubuntu, with a small folder to watch in place of the whole system: GitHub Actions ran it on Debian 13, Ubuntu 24.04 and Ubuntu 26.04 (0.19.2), on Intel or AMD and on ARM processors.
+
+Not tried: a report on a whole system, a check that is running while the agent reads, and a real installation.
 
 ## chrony
 
@@ -151,7 +158,7 @@ Not tried: a real installation, an authority that is really used, such as that o
 
 ## Systems
 
-The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea, a real OpenVPN server, a real WireGuard and a real chrony from the packages of the system, and made-up clients. The agent must then return the lease, both VPN sessions, the client of chrony and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
+The [list of systems](../README.md#supported-systems) comes from three kinds of tests. All follow [install.md](install.md) with a real Kea, a real OpenVPN server, a real WireGuard, a real chrony and, on Debian and Ubuntu, a real AIDE from the packages of the system, and made-up clients. The agent must then return the lease, both VPN sessions, the client of chrony and the state of the machine, with a service that was made to fail. An administrator also signs in and creates an account in the interface, to check that the service can write this file and nothing else, and that its log is kept apart.
 
 | | Ubuntu 24.04 and 26.04 | Debian 13, AlmaLinux 10 | Debian 12, AlmaLinux 9, Fedora 45 |
 | --- | --- | --- | --- |
@@ -182,7 +189,7 @@ With `apt`, the same script signs the packages with a key made for the test. The
 
 The update from the published package of 0.4.0 to a draft of 0.5.0, then the way back, were tried by hand in December 2026, in containers with Debian 13: one for the interface, one for a real Kea, one for a real OpenVPN server, and a new one for chrony. The interface kept its accounts and its port, 443, which had been given by hand. Kea and OpenVPN were not restarted. An interface and an agent of the two versions understood each other in both directions. After the way back, the agent only started once the module for Linux machines was taken away from its configuration, as the guide says.
 
-The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface or of an agent are no longer reported, while another mode on the log or an unknown file beside it still is.
+The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. The socket that gives the result of AIDE came later: for this one, AIDE only confirmed that the rule covers it. Sign-ins, a new file of the log and a restart of the interface or of an agent are no longer reported, while another mode on the log or an unknown file beside it still is.
 
 With SELinux enabled, Faraman works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Faraman: the limits come from the service files.
 

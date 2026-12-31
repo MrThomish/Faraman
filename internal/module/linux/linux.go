@@ -1,10 +1,11 @@
 // Package linux reads the state of the Linux machine on which the agent runs:
-// updates that wait, restart needed, services that failed, space on the disks
-// and certificates about to expire.
+// updates that wait, restart needed, services that failed, space on the disks,
+// certificates about to expire and, when asked, the last check of AIDE.
 //
 // It reads files, and runs three programs of the system that answer questions
 // without changing anything: systemctl show, the simulation of apt-get or the
-// queries of dnf, and rpm.
+// queries of dnf, and rpm. The report of AIDE is not open to the agent: a socket
+// of systemd gives its numbers.
 package linux
 
 import (
@@ -27,6 +28,9 @@ import (
 type settings struct {
 	// Certificates are files, patterns of files, or addresses to ask.
 	Certificates []string `json:"certificates"`
+	// AIDESocket gives the result of the daily check of AIDE, see
+	// packaging/faraman-aide.socket. Without it, nothing is said about AIDE.
+	AIDESocket string `json:"aide_socket"`
 }
 
 // System is the machine, which tests and the demonstration imitate.
@@ -35,6 +39,8 @@ type System struct {
 	Root string
 	// Run asks a program of the system, and also gives what it complains about.
 	Run func(ctx context.Context, name string, args ...string) (out, said []byte, code int, err error)
+	// Socket reads all that a Unix socket says.
+	Socket func(ctx context.Context, path string) ([]byte, error)
 	// Name is that of the machine, and Kernel the version that runs.
 	Name, Kernel func() string
 	// Space measures the file system of a folder, given by its path on the
@@ -64,11 +70,13 @@ type reader struct {
 	certificates []string
 	updates      updates
 	served       sync.Map // of asked, by address
+	aide         string   // socket, or nothing
+	report       module.Kept
 }
 
 // New builds the module from its settings.
 func New(raw json.RawMessage) (module.Module, error) {
-	return NewFor(System{Root: "/", Run: module.CommandErrors, Name: hostname, Kernel: kernel, Space: space, Now: time.Now, Uptime: uptime}, raw)
+	return NewFor(System{Root: "/", Run: module.CommandErrors, Socket: module.ReadSocket, Name: hostname, Kernel: kernel, Space: space, Now: time.Now, Uptime: uptime}, raw)
 }
 
 // NewFor builds the module for a given machine.
@@ -82,7 +90,10 @@ func NewFor(s System, raw json.RawMessage) (module.Module, error) {
 			return nil, fmt.Errorf("certificates: %w", err)
 		}
 	}
-	return &reader{System: s, certificates: c.Certificates, updates: updates{patience: countPatience}}, nil
+	if c.AIDESocket != "" && !strings.HasPrefix(c.AIDESocket, "/") {
+		return nil, fmt.Errorf("aide_socket: %q must start with /, as in /run/faraman-aide.sock", c.AIDESocket)
+	}
+	return &reader{System: s, certificates: c.Certificates, aide: c.AIDESocket, updates: updates{patience: countPatience}}, nil
 }
 
 // ValidCertificate checks an element of the setting "certificates".
@@ -168,9 +179,14 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 			"Le service de l’agent cache /home, donc un disque monté à cet endroit n’est pas listé : voir « Linux machines » dans le guide d’installation.")
 	}
 	certificates := r.readCertificates(served, missing)
+	var aide *integrity
+	if r.aide != "" {
+		aide = r.integrity(ctx, now, missing)
+	}
 
 	// An empty table means "none": what is not known has no table.
-	doc.Views = []contract.View{machineView(&m, waiting, now)}
+	m.fullest = fullest(disks)
+	doc.Views = []contract.View{machineView(&m, waiting, aide, r.aide != "", now)}
 	if waiting != nil {
 		doc.Views = append(doc.Views, updatesView(waiting.list))
 	}
@@ -182,6 +198,9 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	}
 	if len(r.certificates) > 0 {
 		doc.Views = append(doc.Views, certificatesView(certificates, now))
+	}
+	if aide != nil {
+		doc.Views = append(doc.Views, integrityView(aide))
 	}
 	return doc
 }

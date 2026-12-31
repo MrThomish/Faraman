@@ -1,5 +1,5 @@
 // Package proxmox reads the state of a Proxmox VE 9 server or cluster through
-// its API: guests, nodes, storage and network cards.
+// its API: guests and their backups, nodes, storage and network cards.
 //
 // The API can also change everything. Three things keep this module read-only:
 // it only sends GET requests, it needs a token limited to the role PVEAuditor,
@@ -45,6 +45,7 @@ type settings struct {
 type reader struct {
 	client client
 	now    func() time.Time
+	logs   logs
 }
 
 // New builds the module from its settings.
@@ -61,7 +62,7 @@ func New(raw json.RawMessage) (module.Module, error) {
 	if s.TokenFile == "" {
 		return nil, errors.New("token_file is required")
 	}
-	return &reader{client{"https://" + u.Host, s.CAFile, s.TokenFile}, time.Now}, nil
+	return &reader{client: client{"https://" + u.Host, s.CAFile, s.TokenFile}, now: time.Now}, nil
 }
 
 // Read implements module.Module.
@@ -153,7 +154,18 @@ func (r *reader) read(ctx context.Context, doc *contract.Document) error {
 		partial("The settings of these guests could not be read, so that their network cards are missing: "+en+".",
 			"Les réglages de ces machines n’ont pas pu être lus, donc leurs cartes réseau manquent : "+fr+".")
 	}
-	doc.Views = []contract.View{guestsView(inv), nodesView(inv), storageView(inv), networkView(inv)}
+	doc.Views = []contract.View{guestsView(inv)}
+	// Without this right, Proxmox VE hides the tasks of others without saying so.
+	if !slices.ContainsFunc(missing, func(m string) bool { return strings.HasPrefix(m, "Sys.Audit ") }) {
+		made, failed := r.backups(ctx, s, inv)
+		if len(failed) > 0 {
+			en, fr := module.Some(failed, 20)
+			partial("The tasks of these hosts could not be read, so that some backups are not known: "+en+".",
+				"Les tâches de ces hôtes n’ont pas pu être lues, donc des sauvegardes ne sont pas connues : "+fr+".")
+		}
+		doc.Views = append(doc.Views, backupsView(inv, made, r.now()))
+	}
+	doc.Views = append(doc.Views, nodesView(inv), storageView(inv), networkView(inv))
 	return nil
 }
 
@@ -222,6 +234,7 @@ func (s *session) configs(ctx context.Context, guests []*guest) []string {
 			if s.get(ctx, path, small, &raw) == nil {
 				g.read = true
 				g.onBoot = on(text(raw["onboot"]))
+				g.created = creation(raw["meta"])
 				g.cards = cards(string(g.Type), raw)
 			}
 		})

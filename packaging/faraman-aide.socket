@@ -1,0 +1,17 @@
+# Gives the agent the result of the daily check of AIDE, see "AIDE" in the
+# installation guide. The report names the files of the machine and gives their
+# checksums: the agent gets this socket instead, with numbers and dates only.
+# For Debian and Ubuntu, whose package runs this check.
+[Unit]
+Description=Result of the daily check of AIDE, for the Faraman agent
+Documentation=https://github.com/MrThomish/faraman
+
+[Socket]
+ListenStream=/run/faraman-aide.sock
+SocketGroup=faraman
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

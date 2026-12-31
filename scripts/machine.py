@@ -3,6 +3,8 @@
 machine.py < ANSWER
     prints the state of the machine and of its clock, or stops with what is
     missing, the session of the VPN client included.
+machine.py integrity < ANSWER
+    prints the result of AIDE.
 machine.py ask-time ADDRESS
     asks a server for the time, as its clients do.
 machine.py read-socket PATH
@@ -55,11 +57,17 @@ def show(facts):
     print(", ".join("%s: %s" % (name, value or "?") for name, value in facts.items()))
 
 
+if sys.argv[1:2] == ["integrity"]:
+    print(views("linux")["integrity"][0]["result"])
+    sys.exit()
+
 linux, chrony, wireguard = views("linux"), views("chrony"), views("wireguard")
 machine = linux["machine"][0]
 show(machine)
 for view in ("updates", "services", "disks", "certificates"):
     print("%s: %d, for example %s" % (view, len(linux[view]), linux[view][:1]))
+for facts in linux.get("integrity", []):
+    show(facts)
 print("chrony %s" % documents["chrony"]["service"].get("version", "?"))
 show(chrony["clock"][0])
 for view in ("sources", "clients"):

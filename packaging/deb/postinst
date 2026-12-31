@@ -27,5 +27,5 @@ if [ -e /usr/local/bin/faraman ] || grep -qs /usr/local/bin/faraman /etc/systemd
   echo "faraman: the program installed by hand is still the one in use. To switch to this package, see \"From a manual installation\" in /usr/share/doc/faraman/install.md"
 elif [ -n "$2" ] && [ -d /run/systemd/system ]; then
   # On an update, restart what was running. Nothing is started otherwise.
-  deb-systemd-invoke try-restart faraman-chrony.socket faraman-wireguard.socket faraman-agent.service faraman.service || true
+  deb-systemd-invoke try-restart faraman-aide.socket faraman-chrony.socket faraman-wireguard.socket faraman-agent.service faraman.service || true
 fi

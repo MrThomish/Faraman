@@ -105,7 +105,7 @@ func TestArrangeTheOverview(t *testing.T) {
 		}
 	}
 	first := s.get("/")
-	is(first, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO")
+	is(first, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, NTP-DEMO, Machines")
 	if strings.Contains(first, "Rétablir la vue") || strings.Contains(first, `id="notice"`) {
 		t.Error("the original view speaks of changes")
 	}
@@ -116,33 +116,33 @@ func TestArrangeTheOverview(t *testing.T) {
 	}
 
 	body := s.arrange("add", "vpn/vpn/sessions")
-	is(body, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO, Sessions VPN-DEMO")
-	s.has(body, "« Sessions (VPN-DEMO) » a été ajouté, en position 5 sur 5", "phone-bob", "Rétablir la vue")
+	is(body, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, NTP-DEMO, Machines, Sessions VPN-DEMO")
+	s.has(body, "« Sessions (VPN-DEMO) » a été ajouté, en position 6 sur 6", "phone-bob", "Rétablir la vue")
 	if strings.Contains(body, `name="block" value="vpn/vpn/sessions"><svg`) {
 		t.Error("a table that is shown is offered")
 	}
 	body = s.arrange("add", "dhcp/dhcp/leases", "to", "1")
-	is(body, "DHCP-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO, Sessions VPN-DEMO")
-	s.has(body, "198.18.10.20", "Les 10 premières lignes sur 180", "Les 4 sources répondent")
-	if n := len(rowHeaders(body)); n != 14 { // 4 sessions and 10 leases
+	is(body, "DHCP-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, NTP-DEMO, Machines, Sessions VPN-DEMO")
+	s.has(body, "198.18.10.20", "Les 10 premières lignes sur 180", "Les 5 sources répondent")
+	if n := len(rowHeaders(body)); n != 18 { // 4 sessions, 10 leases and 4 machines
 		t.Errorf("%d rows", n)
 	}
 
 	body = s.arrange("move", "vpn/vpn/sessions", "to", "0", "y", "350")
-	is(body, "Sessions VPN-DEMO, DHCP-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO")
-	s.has(body, "« Sessions (VPN-DEMO) » est maintenant en position 1 sur 6")
-	is(s.arrange("after", "vpn/vpn/sessions"), "DHCP-DEMO, Sessions VPN-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO")
-	is(s.arrange("before", "pve"), "DHCP-DEMO, Sessions VPN-DEMO, Baux DHCP-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
-	is(s.arrange("remove", "dhcp/dhcp/leases"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
+	is(body, "Sessions VPN-DEMO, DHCP-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, NTP-DEMO, Machines")
+	s.has(body, "« Sessions (VPN-DEMO) » est maintenant en position 1 sur 7")
+	is(s.arrange("after", "vpn/vpn/sessions"), "DHCP-DEMO, Sessions VPN-DEMO, Baux DHCP-DEMO, VPN-DEMO, PVE-DEMO, NTP-DEMO, Machines")
+	is(s.arrange("before", "pve"), "DHCP-DEMO, Sessions VPN-DEMO, Baux DHCP-DEMO, PVE-DEMO, VPN-DEMO, NTP-DEMO, Machines")
+	is(s.arrange("remove", "dhcp/dhcp/leases"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, NTP-DEMO, Machines")
 
 	// Removing says so, and can be undone at the same place.
 	body = s.arrange("remove", "dhcp")
-	is(body, "Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
+	is(body, "Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, NTP-DEMO, Machines")
 	s.has(body, "« DHCP-DEMO » a été supprimé de cette page", "Annuler", `name="to" value="0"`)
-	is(s.arrange("add", "dhcp", "to", "0"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
+	is(s.arrange("add", "dhcp", "to", "0"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, NTP-DEMO, Machines")
 
 	// What makes no sense changes nothing, and says nothing.
-	for _, c := range [][]string{{"move", "nothing", "to", "0"}, {"add", "nothing"}, {"add", "vpn"}, {"add", "vpn/<b>/x"}, {"remove", "dhcp/dhcp/leases"}, {"explode", "vpn"}, {"", ""}} {
+	for _, c := range [][]string{{"move", "nothing", "to", "0"}, {"add", "nothing"}, {"add", "linux"}, {"add", "vpn"}, {"add", "vpn/<b>/x"}, {"remove", "dhcp/dhcp/leases"}, {"explode", "vpn"}, {"", ""}} {
 		if body := s.arrange(c[0], c[1], c[2:]...); strings.Contains(body, `id="notice"`) {
 			t.Errorf("%v is told as done", c)
 		}
@@ -152,7 +152,7 @@ func TestArrangeTheOverview(t *testing.T) {
 			t.Errorf("%s is told as done", q)
 		}
 	}
-	is(s.get("/"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, LINUX-DEMO")
+	is(s.get("/"), "DHCP-DEMO, Sessions VPN-DEMO, PVE-DEMO, VPN-DEMO, NTP-DEMO, Machines")
 
 	// A failure is told for a removed service and for a table.
 	s.arrange("remove", "pve")
@@ -160,19 +160,20 @@ func TestArrangeTheOverview(t *testing.T) {
 		t.Error("a removed service is mentioned while it works")
 	}
 	s.send("POST", "/demo", url.Values{"source": {"pve"}, "situation": {"down"}})
-	s.has(s.get("/"), "supprimées de cette page demandent votre attention : PVE-DEMO", "1 source sur 4")
+	s.has(s.get("/"), "supprimées de cette page demandent votre attention : PVE-DEMO", "1 source sur 5")
 	s.send("POST", "/demo", url.Values{"source": {"vpn"}, "situation": {"down"}})
-	s.has(s.get("/"), "phone-bob", "Données anciennes", "2 sources sur 4")
+	s.has(s.get("/"), "phone-bob", "Données anciennes", "2 sources sur 5")
 
 	// Remove everything, then go back to the original view.
 	s.arrange("remove", "vpn")
 	s.arrange("remove", "vpn/vpn/sessions")
-	s.arrange("remove", "linux")
+	s.arrange("remove", "ntp")
+	s.arrange("remove", "@machines")
 	body = s.arrange("remove", "dhcp")
 	is(body, "")
 	s.has(body, "Vous avez tout supprimé de cette page", "supprimées de cette page demandent votre attention : VPN-DEMO, PVE-DEMO")
 	body = s.arrange("reset", "")
-	is(body, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO")
+	is(body, "DHCP-DEMO, VPN-DEMO, PVE-DEMO, NTP-DEMO, Machines")
 	s.has(body, "La vue d’origine est rétablie")
 }
 
@@ -196,12 +197,12 @@ func TestTableThatCannotBeRead(t *testing.T) {
 	base, _ := url.Parse(s.url)
 	s.client.Jar.SetCookies(base, []*http.Cookie{{Name: "faraman-overview", Value: "vpn/vpn/gone.dhcp"}})
 	body := s.get("/")
-	if got := headings(body); got != "gone VPN-DEMO, DHCP-DEMO, VPN-DEMO, PVE-DEMO, LINUX-DEMO" {
+	if got := headings(body); got != "gone VPN-DEMO, DHCP-DEMO, VPN-DEMO, PVE-DEMO, NTP-DEMO, Machines" {
 		t.Errorf("blocks: %s", got)
 	}
 	s.has(body, "Ce tableau ne peut pas être lu pour le moment")
 	// It can be moved and removed like the others.
-	s.has(s.arrange("after", "vpn/vpn/gone"), "« gone (VPN-DEMO) » est maintenant en position 2 sur 5")
+	s.has(s.arrange("after", "vpn/vpn/gone"), "« gone (VPN-DEMO) » est maintenant en position 2 sur 6")
 	s.has(s.arrange("remove", "vpn/vpn/gone"), "« gone (VPN-DEMO) » a été supprimé")
 }
 

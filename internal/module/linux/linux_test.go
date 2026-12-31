@@ -50,6 +50,7 @@ type fake struct {
 	said    string            // what the last program complained about
 	spaces  map[string]Space
 	asked   []string
+	socket  func(ctx context.Context, path string) ([]byte, error)
 }
 
 func recorded(t *testing.T, name string) string {
@@ -120,6 +121,7 @@ func (f *fake) module(settings string) *reader {
 			return f.uptime, nil
 		},
 		Name: func() string { return "machine" }, Kernel: func() string { return f.kernel },
+		Socket: f.socket,
 		Space: func(path string) (Space, error) {
 			if s, ok := f.spaces[path]; ok {
 				return s, nil
@@ -936,7 +938,7 @@ func FuzzAnswers(f *testing.F) {
 		}}}
 		var about machine
 		_ = m.systemd(t.Context(), &about)
-		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c, now), updatesView(c.list), servicesView(about.failed)}}
+		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c, nil, false, now), updatesView(c.list), servicesView(about.failed)}}
 		check(t, d)
 	})
 }

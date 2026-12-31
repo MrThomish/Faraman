@@ -63,6 +63,8 @@ func start(t *testing.T) *server {
 		"/nodes/node-a/lxc/1000/config": `{"data":{"onboot":"0","hostname":"wiki","net0":"name=eth0,bridge=vmbr0,hwaddr=02:00:5E:10:00:03,ip=192.0.2.30/24,ip6=auto,type=veth"}}`,
 		"/nodes/node-b/qemu/101/config": `{"data":{"template":1,"net0":"virtio=02:00:5E:10:00:04,bridge=vmbr0"}}`,
 		"/nodes/node-b/qemu/102/config": 595,
+		"/nodes/node-a/tasks":           `{"data":[]}`,
+		"/nodes/node-b/tasks":           `{"data":[]}`,
 	}}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -326,11 +328,12 @@ func TestOnlyReads(t *testing.T) {
 	s.read()
 	for _, r := range s.seen {
 		path, ok := strings.CutPrefix(r, "GET /api2/json")
-		if !ok || path != "/version" && path != "/access/permissions" && path != "/cluster/resources" && !strings.HasSuffix(path, "/config?current=1") {
+		if !ok || path != "/version" && path != "/access/permissions" && path != "/cluster/resources" && !strings.HasSuffix(path, "/config?current=1") &&
+			!strings.HasSuffix(path, "/tasks?typefilter=vzdump&limit=2000") {
 			t.Errorf("unexpected request: %s", r)
 		}
 	}
-	if len(s.seen) != 7 {
+	if len(s.seen) != 9 {
 		t.Errorf("%d requests", len(s.seen))
 	}
 }
@@ -503,7 +506,7 @@ func TestFailuresWhileRunning(t *testing.T) {
 	}
 	healthy := func(when string) {
 		t.Helper()
-		if d := read(); d.Status != contract.StatusOK || d.Kept || len(d.Views) != 4 {
+		if d := read(); d.Status != contract.StatusOK || d.Kept || len(d.Views) != 5 {
 			t.Fatalf("%s: %s %v, kept %t", when, d.Status, d.Messages, d.Kept)
 		}
 	}
@@ -511,7 +514,7 @@ func TestFailuresWhileRunning(t *testing.T) {
 		t.Helper()
 		d := read()
 		s.expect(d.Document, contract.StatusUnavailable, words)
-		if !d.Kept || len(d.Views) != 4 || len(table(t, d.Document, "guests")) != 4 {
+		if !d.Kept || len(d.Views) != 5 || len(table(t, d.Document, "guests")) != 4 {
 			t.Errorf("%s: the last tables are not kept", words)
 		}
 	}
@@ -577,6 +580,196 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+const day = int64(24 * 3600)
+
+// task writes a line of the list of tasks, as node_tasks of PVE::API2::Tasks.
+// It started some days before now.
+func task(n int, vmid string, days int64, status string) string {
+	at := time.Now().Unix() - days*day
+	return fmt.Sprintf(`{"upid":%q,"node":"node-a","pid":1,"pstart":1,"type":"vzdump","id":%q,"user":"root@pam","starttime":%d,"endtime":%d,"status":%q}`,
+		upid(n, vmid), vmid, at, at+60, status)
+}
+
+func upid(n int, vmid string) string {
+	return fmt.Sprintf("UPID:node-a:%08X:00000001:6A000000:vzdump:%s:root@pam:", n, vmid)
+}
+
+func (s *server) tasks(node string, list ...string) {
+	s.answers["/nodes/"+node+"/tasks"] = `{"data":[` + strings.Join(list, ",") + `]}`
+}
+
+func (s *server) logOf(n int, lines ...string) {
+	var out []map[string]any
+	for i, l := range lines {
+		out = append(out, map[string]any{"n": i + 1, "t": l})
+	}
+	raw, _ := json.Marshal(map[string]any{"data": out, "total": len(lines)})
+	s.answers["/nodes/node-a/tasks/"+upid(n, "")+"/log"] = string(raw)
+}
+
+// backupsOf returns "name=state", with the age in days of the last success.
+func backupsOf(t *testing.T, d contract.Document) string {
+	t.Helper()
+	i := slices.IndexFunc(d.Views, func(v contract.View) bool { return v.ID == "backups" })
+	if i < 0 {
+		return "no table"
+	}
+	var out []string
+	for _, row := range d.Views[i].Rows {
+		one := row[0] + "=" + row[2]
+		if row[3] != "" {
+			at, err := time.Parse(time.RFC3339, row[3])
+			if err != nil {
+				t.Fatal(err)
+			}
+			one += fmt.Sprintf(":%d", int(time.Since(at).Hours()+1)/24)
+		}
+		out = append(out, one)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestBackups(t *testing.T) {
+	// The words of exec_backup and exec_backup_task in PVE::VZDump.
+	const start, good, bad = "INFO: Starting Backup of VM %d (qemu)", "INFO: Finished Backup of VM %d (00:01:02)", "ERROR: Backup of VM %d failed - no space left"
+	line := func(format string, vmid int) string { return fmt.Sprintf(format, vmid) }
+	for name, c := range map[string]struct {
+		prepare func(s *server)
+		want    string
+	}{
+		"none": {func(*server) {}, "web=none db=none wiki=none"},
+		"one task for each guest": {func(s *server) {
+			s.tasks("node-a", task(1, "100", 1, "OK"), task(2, "1000", 9, "OK"))
+			s.tasks("node-b", task(3, "102", 2, "WARNINGS: 1"))
+		}, "web=ok:1 db=ok:2 wiki=old:9"},
+		"the last one failed": {func(s *server) {
+			s.tasks("node-a", task(1, "100", 1, "job errors"), task(2, "100", 3, "OK"), task(3, "1000", 1, "interrupted by signal"), task(4, "102", 1, "unexpected status"))
+		}, "web=failed:3 db=failed wiki=failed"},
+		"repaired since": {func(s *server) {
+			s.tasks("node-a", task(1, "100", 3, "job errors"), task(2, "100", 1, "OK"))
+		}, "web=ok:1 db=none wiki=none"},
+		"another guest had this number": {func(s *server) {
+			s.answers["/nodes/node-a/qemu/100/config"] = fmt.Sprintf(`{"data":{"meta":"creation-qemu=10.1.2,ctime=%d"}}`, time.Now().Unix()-2*day)
+			s.tasks("node-a", task(1, "100", 3, "OK"), task(2, "1000", 3, "OK"))
+		}, "web=none db=none wiki=ok:3"},
+		"a task for several guests": {func(s *server) {
+			s.tasks("node-a", task(1, "", 1, "job errors"), task(2, "", 8, "OK"))
+			s.logOf(1, "INFO: starting new backup job: vzdump 100 102 1000", line(start, 100), line(good, 100),
+				line(start, 102), line(bad, 102), "ERROR: Backup of VM 1000 failed - unable to find VM '1000'", "INFO: Backup job finished with errors", "TASK ERROR: job errors")
+			s.logOf(2, line(good, 100), line(good, 102), "INFO: VM Name: Finished Backup of VM 1000 (", "INFO: about Backup of VM 1000 ")
+		}, "web=ok:1 db=failed:8 wiki=failed"},
+		"stopped in the middle": {func(s *server) {
+			s.tasks("node-a", task(1, "", 1, "interrupted by signal"))
+			s.logOf(1, line(start, 100), line(good, 100), line(start, 102), "INFO:  12% (1.2 GiB of 10.0 GiB) in 3s")
+		}, "web=ok:1 db=failed wiki=none"},
+		// What is not known is not called missing, nor old.
+		"a log that cannot be read": {func(s *server) {
+			s.tasks("node-a", task(1, "", 1, "OK"), task(2, "100", 2, "OK"), task(3, "102", 12, "OK"))
+			s.answers["/nodes/node-a/tasks/"+upid(1, "")+"/log"] = 500
+		}, "web=ok:2 db=unknown:12 wiki=unknown"},
+		"a task without a date": {func(s *server) {
+			s.tasks("node-a", `{"upid":"x","id":"100","status":"OK"}`)
+		}, "web=unknown db=unknown wiki=unknown"},
+		"no right to see the tasks of others": {func(s *server) {
+			s.answers["/access/permissions"] = `{"data":{"/storage":{"Datastore.Audit":1},"/vms":{"VM.Audit":1}}}`
+			s.tasks("node-a", task(1, "100", 1, "OK"))
+		}, "no table"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := start9(t)
+			c.prepare(s)
+			d := s.read()
+			if got := backupsOf(t, d); got != c.want {
+				t.Errorf("got  %s\nwant %s", got, c.want)
+			}
+			if out, _ := json.Marshal(d); strings.Contains(string(out), "no space left") || strings.Contains(string(out), "root@pam") {
+				t.Error("the document holds a part of a log or of a task")
+			}
+		})
+	}
+}
+
+// start9 is a server where every guest can be read.
+func start9(t *testing.T) *server {
+	s := start(t)
+	s.answers["/nodes/node-b/qemu/102/config"] = `{"data":{}}`
+	return s
+}
+
+func TestTasksOfAHostNotRead(t *testing.T) {
+	s := start9(t)
+	s.tasks("node-a", task(1, "100", 1, "OK"))
+	s.answers["/nodes/node-b/tasks"] = 595
+	d := s.read()
+	s.expect(d, contract.StatusPartial, "tasks of these hosts could not be read, so that some backups are not known: node-b.")
+	if got := backupsOf(t, d); got != "web=ok:1 db=unknown wiki=unknown" {
+		t.Error(got)
+	}
+}
+
+// Logs are read once, a few at a time, from the most recent.
+func TestLogsAreReadOnce(t *testing.T) {
+	s := start9(t)
+	var list []string
+	for n := 1; n <= logsAtOnce+2; n++ {
+		list = append(list, task(n, "", int64(n), "OK"))
+		s.logOf(n, "INFO: Finished Backup of VM 100 (00:00:01)")
+	}
+	s.logOf(logsAtOnce+1, "INFO: Finished Backup of VM 102 (00:00:01)")
+	s.tasks("node-a", list...)
+	m := s.module(s.URL)
+	read := func() (string, int) {
+		s.seen = nil
+		d := m.Read(t.Context())
+		asked := 0
+		for _, r := range s.seen {
+			if strings.Contains(r, "/log?") {
+				asked++
+			}
+		}
+		return backupsOf(t, d), asked
+	}
+	for i, want := range []struct {
+		state string
+		asked int
+	}{
+		{"web=ok:1 db=unknown wiki=unknown", logsAtOnce},
+		{fmt.Sprintf("web=ok:1 db=old:%d wiki=none", logsAtOnce+1), 2},
+		{fmt.Sprintf("web=ok:1 db=old:%d wiki=none", logsAtOnce+1), 0},
+	} {
+		if state, asked := read(); state != want.state || asked != want.asked {
+			t.Errorf("reading %d: %s with %d logs, want %s with %d", i+1, state, asked, want.state, want.asked)
+		}
+	}
+	// A log that is refused does not keep the others waiting at each reading.
+	s.answers["/nodes/node-a/tasks/"+upid(99, "")+"/log"] = 500
+	s.tasks("node-a", append(list, task(99, "", 0, "OK"))...)
+	if state, asked := read(); !strings.Contains(state, "wiki=unknown") || asked != 1 {
+		t.Errorf("%s with %d logs", state, asked)
+	}
+	if _, asked := read(); asked != 0 {
+		t.Errorf("asked %d logs again", asked)
+	}
+	m.(*reader).now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	if _, asked := read(); asked != 1 {
+		t.Errorf("asked %d logs after two hours", asked)
+	}
+}
+
+// A long log is read page by page, up to a limit.
+func TestLongLogs(t *testing.T) {
+	s := start9(t)
+	page := `{"data":[` + strings.Repeat(`{"n":1,"t":"INFO: 1%"},`, logLines-1) + `{"n":1,"t":"INFO: Finished Backup of VM 100 (00:00:01)"}]}`
+	s.answers["/nodes/node-a/tasks/"+upid(1, "")+"/log"] = page
+	s.tasks("node-a", task(1, "", 1, "OK"))
+	if got := backupsOf(t, s.read()); got != "web=ok:1 db=unknown wiki=unknown" {
+		t.Error(got)
+	}
+	if last := s.seen[len(s.seen)-1]; !strings.HasSuffix(last, fmt.Sprintf("/log?start=%d&limit=%d", (logPages-1)*logLines, logLines)) {
+		t.Errorf("last request %s", last)
+	}
+}
+
 // Whatever Proxmox VE answers, the document respects the contract.
 func FuzzResources(f *testing.F) {
 	seed, _ := os.ReadFile("testdata/resources-9.json")
@@ -593,7 +786,7 @@ func FuzzResources(f *testing.F) {
 			g.cards = cards(string(g.Type), map[string]json.RawMessage{"net0": raw, "net12": raw, "netx": raw})
 		}
 		d := contract.Document{Contract: contract.Version, ID: "x", Title: contract.Text{"en": "x"}, Status: contract.StatusOK, ReadAt: time.Now(),
-			Views: []contract.View{guestsView(inv), nodesView(inv), storageView(inv), networkView(inv)}}
+			Views: []contract.View{guestsView(inv), backupsView(inv, &backups{}, time.Now()), nodesView(inv), storageView(inv), networkView(inv)}}
 		if err := d.Validate(); err != nil && !strings.Contains(err.Error(), "invalid text") { // cells over 16 KiB
 			t.Error(err)
 		}

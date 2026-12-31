@@ -44,6 +44,15 @@
   {{template "health" (dict "page" $p "health" .Health)}}
   {{if .Views}}<ul class="views" role="list">{{range .Views}}<li><a href="{{.Link}}"><span class="name"{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</span> <span>{{$p.T "overview.rows" "n" .Count}}</span></a></li>{{end}}</ul>{{end}}
   {{end}}
+  {{with .Machine}}<p class="more"><a href="{{.}}">{{$p.T "machines.of"}}<span class="hidden"> – {{$b.Label}}</span></a></p>{{end}}
+</section>
+{{end}}
+{{with $b.Machines}}
+<section class="source wide" aria-labelledby="b-{{$i}}" data-block="{{$b.ID}}">
+  <h2 id="b-{{$i}}">{{$p.T "machines.title"}}</h2>
+  {{template "handle" (dict "page" $p "block" $b)}}
+  {{template "machines" (dict "page" $p "list" .)}}
+  <p class="more">{{if gt .Total (len .Rows)}}{{$p.T "machines.first" "k" (len .Rows) "n" .Total}} {{end}}<a href="/machines">{{$p.T "machines.all"}}</a></p>
 </section>
 {{end}}
 {{with $b.Table}}

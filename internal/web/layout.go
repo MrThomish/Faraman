@@ -21,12 +21,13 @@ const (
 
 // layout is what a reader chose to see on the overview.
 //
-// A block is named after what it shows: "vpn" is a service, and
-// "vpn/vpn/sessions" one of its tables, as in the address of its page.
+// A block is named after what it shows: "vpn" is a service, "vpn/vpn/sessions"
+// one of its tables, as in the address of its page, and "@machines" the list of
+// the machines.
 type layout struct {
 	Shown []string // in order
-	// Removed holds services only. A service in neither list is new: it is
-	// shown last, so that nobody misses it.
+	// Removed holds services and the machines, never a table. What is in neither
+	// list is new: it is shown last, so that nobody misses it.
 	Removed []string
 }
 
@@ -58,13 +59,17 @@ func (y layout) String() string {
 
 func parseLayout(text string, states []collector.State) layout {
 	var y layout
-	known := func(id string) bool {
-		return slices.ContainsFunc(states, func(st collector.State) bool { return st.ID == id })
+	known := func(source string, table bool) bool {
+		if source == machinesBlock {
+			return !table && hasMachines(states)
+		}
+		// A source that only reads its machine is in the list of the machines.
+		return slices.ContainsFunc(states, func(st collector.State) bool { return st.ID == source && (table || !onlyMachine(&st)) })
 	}
 	for part := range strings.SplitSeq(text, ".") {
 		id, removed := strings.CutPrefix(part, "-")
 		source, table, isTable := strings.Cut(id, "/")
-		if !known(source) || slices.Contains(y.Shown, id) || slices.Contains(y.Removed, id) {
+		if !known(source, isTable) || slices.Contains(y.Shown, id) || slices.Contains(y.Removed, id) {
 			continue
 		}
 		if isTable {
@@ -79,11 +84,15 @@ func parseLayout(text string, states []collector.State) layout {
 			y.Shown = append(y.Shown, id)
 		}
 	}
-	for i := range states {
-		if id := states[i].ID; !slices.Contains(y.Shown, id) && !slices.Contains(y.Removed, id) {
+	add := func(id string) {
+		if known(id, false) && !slices.Contains(y.Shown, id) && !slices.Contains(y.Removed, id) {
 			y.Shown = append(y.Shown, id)
 		}
 	}
+	for i := range states {
+		add(states[i].ID)
+	}
+	add(machinesBlock)
 	return y
 }
 
@@ -93,7 +102,7 @@ func (y *layout) place(id string, at int) {
 	y.Shown = slices.Insert(y.Shown, min(max(at, 0), len(y.Shown)), id)
 }
 
-// remove takes a block away. Only a service has to be remembered as removed:
+// remove takes a block away. A service or the machines are remembered as removed:
 // a table is shown when it was asked for.
 func (y *layout) remove(id string) {
 	y.take(id)
@@ -108,7 +117,7 @@ func (y *layout) take(id string) {
 }
 
 // block is a block of the overview with what it shows. Document and View are
-// missing when the service has not given them.
+// missing when the service has not given them, and State for the machines.
 type block struct {
 	ID       string
 	State    *collector.State
@@ -121,6 +130,9 @@ func (b block) isTable() bool { return strings.Contains(b.ID, "/") }
 // locate finds what a block shows. The layout only holds known services.
 func locate(id string, states []collector.State) block {
 	b := block{ID: id}
+	if id == machinesBlock {
+		return b
+	}
 	source, table, _ := strings.Cut(id, "/")
 	doc, view, _ := strings.Cut(table, "/")
 	for i := range states {
@@ -147,6 +159,8 @@ func locate(id string, states []collector.State) block {
 // the name used in its address.
 func (l locale) name(b block) (title, lang string) {
 	switch {
+	case b.ID == machinesBlock:
+		return l.T("machines.title"), ""
 	case !b.isTable():
 		return b.State.Name, ""
 	case b.View == nil:
@@ -308,7 +322,7 @@ func (l locale) missing(y layout, states []collector.State) []addGroup {
 	for i := range states {
 		st := &states[i]
 		g := addGroup{Name: st.Name}
-		if !slices.Contains(y.Shown, st.ID) {
+		if !slices.Contains(y.Shown, st.ID) && !onlyMachine(st) {
 			g.Blocks = append(g.Blocks, addBlock{ID: st.ID, Title: l.T("arrange.service")})
 		}
 		for j := range st.Documents {
@@ -328,6 +342,9 @@ func (l locale) missing(y layout, states []collector.State) []addGroup {
 		if len(g.Blocks) > 0 {
 			out = append(out, g)
 		}
+	}
+	if hasMachines(states) && !slices.Contains(y.Shown, machinesBlock) {
+		out = append(out, addGroup{Name: l.T("machines.title"), Blocks: []addBlock{{ID: machinesBlock, Title: l.T("machines.all")}}})
 	}
 	return out
 }

@@ -4,7 +4,7 @@
 # left afterwards.
 #   host      one host: guests in each state, a token without the rights it needs
 #             or with too many, expired or deleted, a host that does not answer,
-#             a restart
+#             a restart, backups that succeed and one that fails
 #   cluster   two hosts, one of which stops, then comes back
 # Needs root, KVM, 4 GiB of memory for each host, qemu-system-x86, qemu-utils,
 # cloud-image-utils, iptables, curl, Python and an SSH client.
@@ -23,7 +23,7 @@ step() { echo "== $(($(date +%s) - begin)) s: $*"; }
 
 stop() {
   code=$?
-  [ $code = 0 ] || tail -n 30 pve1.console pve2.console install-pve?.log guests.log agent.log 2> /dev/null || true
+  [ $code = 0 ] || tail -n 30 pve1.console pve2.console install-pve?.log guests.log backups.log agent.log 2> /dev/null || true
   for pid in agent.pid pve1.pid pve2.pid; do [ ! -f $pid ] || kill -KILL "$(cat $pid)" 2> /dev/null || true; done
   sleep 1
   for name in pve1 pve2 pve-lan; do ip link delete $name 2> /dev/null || true; done
@@ -294,6 +294,22 @@ see "^guests: name=db; vmid=201; state=Running"
 see "^guests: name=waiting; vmid=202; state=Paused"
 see "^guests: name=base; vmid=203; state=Template"
 see "^network: machine=web; .*ip=192\.0\.2\.101"
+see "^backups: name=web; vmid=101; state=None known"
+
+step "backups"
+on pve1 sh -eu > backups.log 2>&1 <<'END'
+vzdump 101 --storage local --mode snapshot
+# One task for several guests, which are only named in its log. One of them fails.
+qm set 202 --lock backup
+if vzdump 102 202 201 --storage local --mode snapshot; then echo "none of them failed"; exit 1; fi
+qm unlock 202
+END
+grep -E "Backup of VM|mode instead|^ERROR" backups.log
+see "^backups: name=web; vmid=101; state=Successful; done=20"
+see "^backups: name=files; vmid=102; state=Successful; done=20"
+see "^backups: name=db; vmid=201; state=Successful; done=20"
+see "^backups: name=waiting; vmid=202; state=Last try failed; done=$"
+if grep "^backups: name=base" seen.txt; then failed=yes; fi # a template
 cat seen.txt
 
 alone() {
@@ -373,7 +389,8 @@ END
   cat seen.txt
 
   echo "::group::answers of the API"
-  for path in version access/permissions cluster/resources nodes/pve1/lxc/101/config?current=1 nodes/pve1/qemu/202/config?current=1 nodes/pve2/lxc/301/config?current=1; do
+  for path in version access/permissions cluster/resources nodes/pve1/lxc/101/config?current=1 nodes/pve1/qemu/202/config?current=1 nodes/pve2/lxc/301/config?current=1 \
+    "nodes/pve1/tasks?typefilter=vzdump"; do
     echo "$path"
     echo "header = \"Authorization: PVEAPIToken=$(cat pve-token)\"" | curl -sS -K - --noproxy 192.0.2.11 --cacert pve-root-ca.pem "https://192.0.2.11:8006/api2/json/$path"
     echo
@@ -387,11 +404,15 @@ END
   see "^message: Proxmox VE sees these hosts as offline: pve2"
   see "^guests: .*vmid=301; state=No recent measure"
   see "^guests: name=web; vmid=101; state=Running"
+  # It may have made a backup of any guest, unless this one is known to be good.
+  see "^backups: name=waiting; vmid=202; state=Not known"
+  see "^backups: name=web; vmid=101; state=Successful"
   cat seen.txt
 
   step "it comes back"
   start pve2
   see "$ok"
+  see "^backups: name=mail; vmid=301; state=None known"
   see "^guests: name=mail; vmid=301; state=Running; node=pve2"
 }
 
