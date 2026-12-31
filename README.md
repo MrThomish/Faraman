@@ -10,7 +10,7 @@ Faraman is named after a French lighthouse, in the Camargue.
 
 > **Status: prototype.** Version 0.5.0 and earlier ones were tried on one real installation, [within some limits](docs/testing.md#real-installation).
 
-> **Written by an AI.** Claude, the AI model of Anthropic, writes the code, the tests and the documentation. The owner of this repository, a person, decides what Faraman does, approves each version and tries it on a real installation. No independent audit has been made. See [Who writes it](#who-writes-it).
+> **Written by an AI, and reviewed by no person.** Claude, the AI model of Anthropic, writes the code, the tests and the documentation. The owner of this repository, a person, decides what Faraman does and tries it on a real installation, but has not read the code. No independent audit has been made. See [Who writes it](#who-writes-it).
 
 ## What it does
 
@@ -86,9 +86,11 @@ One program plays both roles. A service that has its own API needs no agent. The
 
 ## Who writes it
 
-Claude, the AI model of [Anthropic](https://www.anthropic.com/claude), writes the code, the tests, the documentation and most of the texts on GitHub. The commits name it. The owner of this repository, [MrThomish](https://github.com/MrThomish), is a person, who decides what Faraman does and what it leaves out, approves each version before it is signed, tries it on a real installation and answers the reports of flaws.
+Claude, the AI model of [Anthropic](https://www.anthropic.com/claude), writes the code, the tests, the documentation and most of the texts on GitHub. The commits name it. The owner of this repository, [MrThomish](https://github.com/MrThomish), is a person, who decides what Faraman does and what it leaves out, tries it on a real installation, gives the go-ahead before a version is signed, and answers the reports of flaws.
 
-Neither the code nor its security has been audited by someone independent. What you can check by yourself:
+**No person has reviewed the code:** neither the owner nor someone independent. Its security has not been audited either. What controls it instead is tests and automatic analysis at each change, reviews made by Claude itself, and trials with real services. They find faults, and can miss some: take it into account before you let Faraman read your services. A review by someone who knows Go or security is welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+What you can check by yourself:
 
 - [the rules](CLAUDE.md) that Claude follows here;
 - [what was tried](docs/testing.md), on what, and what was not;
