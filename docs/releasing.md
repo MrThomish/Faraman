@@ -14,6 +14,10 @@ Numbers follow [Semantic Versioning](https://semver.org/). They cover what an ad
 
 A published version never changes. A mistake is fixed in a new version.
 
+**A number serves once.** Once a draft was signed, its number is taken, even if this draft is never published: what comes after it takes the next one. Otherwise two different programs have the same name, and the pages, `faraman version` and `apt` cannot tell them apart. This happened with 0.5.0, whose first draft was tried on a real installation. [Debian](https://www.debian.org/doc/debian-policy/ch-binary.html#uniqueness-of-version-numbers) has the same rule for the packages it accepts. A number that is missing from the releases does no harm.
+
+A draft has no number of its own, such as `0.6.0~rc1`: the number is inside the program, so the files that are published would not be those that were tried.
+
 `apt upgrade` installs a version together with everything else, and nobody reads the changelog at that moment. So a version must keep an installation working **before** its administrator does what the changelog asks. If this is impossible, wait for a version that can.
 
 ## What a version contains
@@ -44,7 +48,7 @@ A checksum shows that a download is complete, and that an installed program is t
 5. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built. `apt` proposes the version at once. The workflow "Published version" then installs it from GitHub on Debian and Ubuntu, as the guide says.
 6. **Look at the pages.** What GitHub shows must match what was published: description and topics of the repository, `README.md`, guides, [roadmap](roadmap.md), changelog, releases, tab Security, forms, and open pull requests. Correct what no longer does.
 
-To give up before the last step, delete the draft, then the run in the tab Actions: it keeps the signed files for 7 days, for anyone who has an account on GitHub. If something was merged in the meantime, delete the draft and start again from step 1 or 2. Delete it before step 3 at the latest: the workflow refuses to make a second draft of the same number, and only sees it after the signature.
+To give up before the last step, delete the draft, then the run in the tab Actions: it keeps the signed files for 7 days, for anyone who has an account on GitHub. If something was merged in the meantime, delete the draft and start again from step 1: give its section of `CHANGELOG.md` the next number and the date of the day, because [a number serves once](#choosing-the-number). When nothing was signed yet, keep the number and start again from step 2. The workflow refuses to make a second draft of the same number, but only sees it after the signature.
 
 `sh scripts/build-release.sh` rehearses the build on any Linux computer with Go, `dpkg-deb` and `rpmbuild`. Its program calls itself `dev`, followed by its commit, and its packages take the number of the last version, followed by `+dev` and the commit. Each pull request is tested with them, and they can be downloaded for 7 days from its checks, under the names `faraman-packages` and `faraman-image`.
 
