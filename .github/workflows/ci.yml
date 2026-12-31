@@ -118,16 +118,16 @@ jobs:
           arch=$(dpkg --print-architecture)
           case ${{ matrix.system }} in
             ubuntu-24.04*)
-              try install dist/faraman-dev-*-linux-$arch
+              try install dist/faraman-dev-*-linux-"$arch"
               try folder
-              try switch dist/*_$arch.deb
+              try switch dist/*_"$arch".deb
               ;;
             *)
-              try install dist/*_$arch.deb
+              try install dist/*_"$arch".deb
               try folder
               ;;
           esac
-          try update next/*_$arch.deb dist/*_$arch.deb
+          try update next/*_"$arch".deb dist/*_"$arch".deb
           try remove
 
   arm:
