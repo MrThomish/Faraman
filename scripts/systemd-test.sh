@@ -168,8 +168,10 @@ END
   fi
   rm -rf release
   mkdir release
-  cp "$1" release/
-  sh "$src/scripts/build-index.sh" "release/$(basename "$1")" 2026-12-28 faraman.asc
+  # With the package of the other processor when it is there, as in a version:
+  # apt must take the right one.
+  for path in "${1%_*}"_*.deb; do cp "$path" release/; done
+  sh "$src/scripts/build-index.sh" 2026-12-28 faraman.asc release/*.deb
 }
 sign() {
   rm -f release/InRelease
@@ -263,8 +265,9 @@ check() {
   exit 1
 }
 
-# The assistant gives the port 443 to the interface, the guide by hand 8443.
-site() { if grep -q '"listen": ":443"' /etc/faraman/faraman.json; then echo https://localhost; else echo https://localhost:8443; fi; }
+# The assistant gives a port under 1024 to the interface, the guide by hand 8443.
+port() { sed -n 's/.*"listen": "[^"]*:\([0-9]*\)".*/\1/p' /etc/faraman/faraman.json; }
+site() { if [ "$(port)" = 443 ]; then echo https://localhost; else echo "https://localhost:$(port)"; fi; }
 
 services() {
   systemctl is-active faraman-agent faraman
@@ -273,8 +276,8 @@ services() {
   runuser -u faraman -- faraman serve -config /etc/faraman/faraman.json -check
   # Active means started: the interface answers a moment later.
   [ "$(curl -sS --retry 10 --retry-connrefused --retry-delay 1 --cacert /etc/faraman/ca.crt -o /dev/null -w '%{http_code}' "$(site)/login")" = 200 ]
-  # Its only right over the system: CAP_NET_BIND_SERVICE, and only for port 443.
-  if [ "$(site)" = https://localhost ]; then right=0000000000000400; else right=0000000000000000; fi
+  # Its only right over the system: CAP_NET_BIND_SERVICE, and only for a port under 1024.
+  if [ "$(port)" -lt 1024 ]; then right=0000000000000400; else right=0000000000000000; fi
   [ "$(sed -n 's/^CapBnd:[[:space:]]*//p' "/proc/$(systemctl show -p MainPID --value faraman)/status")" = $right ]
 }
 
@@ -488,8 +491,15 @@ assistant() {
   packaged
   [ "$(systemctl is-enabled faraman faraman-agent | sort -u)" = disabled ]
   [ "$(started)" = "0 0 " ]
+  # 443, or the next free port: some machines of GitHub use 443 themselves, and
+  # the assistant refuses a port already taken.
+  web=443
+  while ss -Hltnp "sport = :$web" | grep .; do
+    echo "the port $web is already taken on this machine"
+    web=$((web + 1))
+  done
   # Role, address, port, time zone, then one machine with everything, no option.
-  account answer "1|localhost|443|Europe/Paris|1,2,4,5,6|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
+  account answer "1|localhost|$web|Europe/Paris|1,2,4,5,6|127.0.0.1|||||||$password|$password" "y" faraman setup > admin.key
   file=/root/faraman-authority/dhcp-vpn-linux-time-wireguard.faraman
   [ "$(stat -c %a /root/faraman-authority $file | tr '\n' ' ')" = "700 600 " ]
   # Every proposed answer fits: files of Kea and OpenVPN, certificates, start,

@@ -15,6 +15,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | Certificate of the pages, in the interface | Tested with made-up authorities, over HTTPS and in a browser. Not yet tried on a real installation, nor with an authority that is really used. See [testing.md](testing.md#certificate-of-the-pages) |
 | Packages | Tested on the supported systems with made-up clients. Since 0.5.0, `apt` installs the published version from GitHub, checked after each publication on Debian 12 and 13, Ubuntu 24.04 and 26.04. The change from 0.1.0 to the Debian package, then the updates to 0.3.0, from 0.4.0 to a draft of 0.5.0, and from this draft to the published 0.5.0, were done on one real installation, for the interface and the agents. Going back was done there for one agent, from the draft. Neither `apt` from GitHub nor the `.rpm` was tried there |
 | Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0, then for an interface on port 443 and an agent of WireGuard, with the draft of 0.5.0 |
+| 64-bit ARM processors | Tested on ARM machines of GitHub, with made-up clients: Ubuntu directly, Debian, AlmaLinux and Raspberry Pi OS in containers. Not yet published, nor tried on a real Raspberry Pi. See [testing.md](testing.md#arm-processors) |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
 | Accessibility | Reviewed by its authors with the grid of RGAA 4.1.2, and checked by automatic tools at each change. No screen reader and no independent audit yet. See [accessibility.md](accessibility.md) |
@@ -36,10 +37,8 @@ The published version 0.5.0 was tried on this installation on 31 December 2026, 
 - [x] Try the modules for Linux machines, chrony and WireGuard on a real installation.
 - [ ] Add what an administration machine needs: file integrity reports, Ansible runs, backups. Its content is still to be defined.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
-- [ ] Publish a program for 64-bit ARM too, for example for a Raspberry Pi, as a second file of each version.
-  - The code already compiles for ARM without any change, but it has never been run there.
-  - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) to public repositories for this.
-  - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o faraman ./cmd/faraman`
+- [x] Make the packages, the program and the image for 64-bit ARM processors too, for example for a Raspberry Pi. They come with the version after 0.5.0, tried on the [ARM machines](testing.md#arm-processors) of GitHub.
+- [ ] Try them on a real Raspberry Pi.
 - [ ] Keep the layout of the overview with the account rather than in the browser, so that it follows the reader from one device to another.
 - [x] Let administrators manage [the certificate of the pages](install.md#the-certificate-of-the-pages) in the interface: see it, have it signed by an authority of their choice, and go back to the original one, with a trial so that a bad one locks nobody out. The certificates of the agents, and the authority that signs them, stay out of the pages.
 - [ ] Try it on a real installation, with an authority that is really used.

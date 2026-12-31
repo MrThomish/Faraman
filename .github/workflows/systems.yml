@@ -1,8 +1,9 @@
 name: Systems
 # The installation guide in real virtual machines, with the packages, a restart,
-# an update and a removal. Longer
-# than the other checks, so only when what it tests changes, once a month
-# because the systems change too, and before each version.
+# an update and a removal. Then in containers for a 64-bit ARM processor, because
+# the ARM machines of GitHub run no virtual machine. Longer than the other
+# checks, so only when what it tests changes, once a month because the systems
+# change too, and before each version.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -16,6 +17,7 @@ on:
       - internal/module/socket.go
       - internal/module/wireguard/**
       - scripts/build-*.sh
+      - scripts/container-test.sh
       - scripts/machine.py
       - scripts/systemd-test.sh
       - scripts/vm-test.sh
@@ -52,10 +54,39 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends rpm
           sh scripts/build-release.sh
-          install -D dist/faraman-dev-*-linux-amd64 next/faraman
-          sh scripts/build-packages.sh next/faraman 9.0.0 2026-12-28
+          for arch in amd64 arm64; do
+            install -D dist/faraman-dev-*-linux-$arch next/faraman-$arch
+            sh scripts/build-packages.sh next/faraman-$arch 9.0.0 2026-12-28
+          done
       - run: sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
       - name: Installation, restart, update, removal
         run: |
-          case ${{ matrix.system }} in debian-*) type=deb ;; *) type=rpm ;; esac
-          sudo sh scripts/vm-test.sh ${{ matrix.system }} dist/*.$type next/*.$type
+          case ${{ matrix.system }} in debian-*) package=amd64.deb ;; *) package=x86_64.rpm ;; esac
+          sudo sh scripts/vm-test.sh ${{ matrix.system }} dist/*$package next/*$package
+
+  arm:
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [debian-13, raspberry-pi-os, almalinux-10]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27.x"
+      - name: Build the packages, and those of a later version to try an update
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends rpm
+          sh scripts/build-release.sh
+          for arch in amd64 arm64; do
+            install -D dist/faraman-dev-*-linux-$arch next/faraman-$arch
+            sh scripts/build-packages.sh next/faraman-$arch 9.0.0 2026-12-28
+          done
+      - name: Installation, restart, update, removal
+        run: |
+          case ${{ matrix.system }} in almalinux-*) package=aarch64.rpm ;; *) package=arm64.deb ;; esac
+          sudo sh scripts/container-test.sh ${{ matrix.system }} dist/*$package next/*$package

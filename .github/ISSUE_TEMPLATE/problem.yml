@@ -25,6 +25,7 @@ body:
     id: system
     attributes:
       label: System, and version of the service that is read
+      description: Say so if the processor is an ARM one, as in a Raspberry Pi.
       placeholder: Debian 13, Kea 2.6.3
   - type: checkboxes
     id: rules

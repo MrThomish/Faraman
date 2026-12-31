@@ -36,7 +36,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 
 ## Choices
 
-- **Go, one file.** The interface, its texts and styles are inside the program. The only dependencies are `golang.org/x/crypto` and `golang.org/x/term`, maintained by the Go team, and `golang.org/x/sys` that they use.
+- **Go, one file.** The interface, its texts and styles are inside the program. The only dependencies are `golang.org/x/crypto`, `golang.org/x/sys` and `golang.org/x/term`, maintained by the Go team.
 - **Pages made by the server.** They work without JavaScript, which keeps them light, robust and accessible. Two small scripts add comfort: one tells the reader that a page is getting old and remembers which services are unfolded in the menu, the other lets the blocks of the overview be dragged. Dragging sends the same form as the menu of the block, and the server alone decides the result.
 - **Choices of display in cookies.** Colours, theme, language, unfolded menu and layout of the overview stay in the browser of the reader, so they are not part of the accounts. A layout holds only the identifiers of services and tables. It is checked at each reading, and never gives access to anything: a block is looked up among what the reader can see.
 - **No silent failure on a customised overview.** The summary counts every service, and names those in trouble whose block was removed.
@@ -194,5 +194,6 @@ Known limits:
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
 - Behind a reverse proxy, Faraman sees one address only, and the limits by address apply to everybody together: do not put it behind one for now.
 - Many machines together, each with a few connections, can still make the interface slow or keep people out while it lasts. A firewall in front of it, or a VPN, is the answer to that.
+- Raspberry Pi OS does not apply the limits of memory of the service files unless a setting [turns them on](install.md#on-an-arm-processor). Those of the program itself, given above, hold everywhere.
 - An expired certificate between the interface and an agent is reported only once it has expired. The page "Certificate" gives the date of that of the pages, but sends no warning and does not renew it.
 - Faraman does not check whether its authority has revoked the certificate of the pages.

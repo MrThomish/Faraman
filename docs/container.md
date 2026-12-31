@@ -6,11 +6,13 @@ The image holds the **interface only**. An agent reads files of the machine wher
 
 > `scripts/image-test.sh` follows this guide with Docker at each change. It was done once by hand with Podman 5.4 on Debian 13, in December 2026: whole as root, and the first steps without root. Never on a real installation, nor with SELinux.
 
-The image contains two files: the program, which is the one of the packages, byte for byte, and the list of public certificate authorities. There is no shell and no system in it, so there is nothing else to update. It is for 64-bit Intel and AMD processors.
+The image contains two files: the program, which is the one of the packages, byte for byte, and the list of public certificate authorities. There is no shell and no system in it, so there is nothing else to update. There is one image for 64-bit Intel and AMD processors, and one for 64-bit ARM processors.
 
 ## Install
 
 Open the [releases](https://github.com/MrThomish/Faraman/releases) in a browser. Download `faraman-0.5.0-image-amd64.tar.gz`, `compose.yaml` and `SHA256SUMS`, and copy them to a new folder on the machine, for example `/srv/faraman`. The image is not in a public registry: this file replaces the download by Docker.
+
+On a machine with an ARM processor, such as a Raspberry Pi, download the file whose name holds `arm64` instead, and write `arm64` in place of `amd64` in the commands below. Version 0.5.0 has none: you need a later one. On Raspberry Pi OS, the limit of memory is [off by default](install.md#on-an-arm-processor).
 
 Then, as root:
 

@@ -54,7 +54,7 @@ var unescape = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\$`, `$`, "\\`", "`")
 // systemd asks when the system started, and which units failed. "systemctl
 // show" is made for programs, unlike the other outputs of systemctl.
 func (r *reader) systemd(ctx context.Context, m *machine) error {
-	out, _, code, err := r.Run(ctx, "systemctl", "show", "--timestamp=unix", "--property=Version,UserspaceTimestamp")
+	out, _, code, err := r.Run(ctx, "systemctl", "show", "--timestamp=unix", "--property=Version,UserspaceTimestamp,UserspaceTimestampMonotonic")
 	if err != nil || code != 0 {
 		return errors.Join(err, errors.New("systemctl failed"))
 	}
@@ -62,7 +62,7 @@ func (r *reader) systemd(ctx context.Context, m *machine) error {
 	if len(about) != 1 || about[0]["Version"] == "" {
 		return errors.New("unknown answer")
 	}
-	m.started = timestamp(about[0]["UserspaceTimestamp"])
+	m.started = r.start(about[0]["UserspaceTimestamp"], about[0]["UserspaceTimestampMonotonic"])
 
 	out, _, code, err = r.Run(ctx, "systemctl", "show", "--timestamp=unix", "--state=failed",
 		"--property=Id,Description,Result,StateChangeTimestamp", "*")
@@ -86,6 +86,34 @@ func (r *reader) systemd(ctx context.Context, m *machine) error {
 	slices.SortFunc(failed, func(a, b service) int { return strings.Compare(a.name, b.name) })
 	m.failed = failed
 	return nil
+}
+
+// possible is older than any true answer: systemd writes times in this form since
+// its version 251, of May 2022.
+var possible = time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// start tells when systemd started. Without a battery for its clock, as on most
+// Raspberry Pi, a machine starts in 1970 and gets the time from the network a
+// moment later, but systemd keeps the first one. How long ago it was is right:
+// systemd also gives the microseconds since the start of the kernel.
+func (r *reader) start(clock, sinceKernel string) time.Time {
+	t := timestamp(clock)
+	if !t.Before(possible) {
+		return t
+	}
+	after, err := strconv.ParseInt(sinceKernel, 10, 64)
+	if err != nil || after <= 0 {
+		return time.Time{}
+	}
+	up, err := r.Uptime()
+	if err != nil || after > up.Microseconds() {
+		return time.Time{}
+	}
+	t = r.Now().Add(time.Duration(after)*time.Microsecond - up).Round(time.Second)
+	if t.Before(possible) {
+		return time.Time{} // the clock is still wrong
+	}
+	return t
 }
 
 // properties reads blocks of NAME=VALUE lines separated by an empty line.
