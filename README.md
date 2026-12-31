@@ -104,9 +104,9 @@ Hosting Faraman on macOS or Windows is not planned: create a Linux virtual machi
 | chrony | 4.3, 4.5, 4.6.1, 4.8, 4.9 |
 | WireGuard, by its `wireguard-tools` | 1.0.20210914, 1.0.20250521, 1.0.20260223 |
 
-| Service | Tried on a real server | Tested with made-up answers only |
+| Service | Tried with a real server | Tested with made-up answers only |
 | --- | --- | --- |
-| Proxmox VE | 9.3.1, one host with virtual machines | 9.0 to 9.2, containers, and clusters of several hosts, written from the official source code |
+| Proxmox VE | 9.3.1, with virtual machines and containers, on one host and on a cluster of two | 9.0 to 9.2, high availability, written from the official source code |
 
 The state of a Linux machine is read on every system of the list above, with apt from 2.6 to 3.2, dnf 4 and 5, and systemd from 252 to 262. An unknown format is shown as "not supported", never guessed.
 
