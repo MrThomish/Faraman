@@ -32,12 +32,14 @@ A draft has no number of its own, such as `0.6.0~rc1`: the number is inside the 
 | `Packages`, `Release`, `InRelease` | What `apt` reads then: the description of both packages, their checksums, and this checksum with its signature |
 | `SHA256SUMS`, `SHA256SUMS.asc` | The SHA-256 checksums of the files above, except `InRelease`, and their signature |
 | `faraman.asc` | The public key that checks both signatures |
+| `faraman-X.Y.Z.sigstore.json` | The [attestation](#the-attestation) of all the files above: which workflow made them, and from which commit |
 | Notes of the release | The changes, copied from `CHANGELOG.md`, the checksums of the programs and the version of Go |
 
 Every file comes for two kinds of processors: `amd64`, which Red Hat calls `x86_64`, for the 64-bit ones of Intel and AMD, and `arm64`, or `aarch64`, for the 64-bit ones of ARM. Version 0.5.0 and the ones before it only had the first.
 
-A checksum shows that a download is complete, and that an installed program is the published one. The signature shows that this checksum comes from the owner of the key, and `apt` installs nothing without it. Two other things limit the harm that a stolen account could do:
+A checksum shows that a download is complete, and that an installed program is the published one. The signature shows that this checksum comes from the owner of the key, and `apt` installs nothing without it. Three other things limit the harm that a stolen key or a stolen account could do:
 
+- **GitHub attests where the files come from.** A file made elsewhere has no attestation, even if it is signed with the right key. See [below](#the-attestation).
 - **Anyone can build the same file again** from the source, with the same version of Go, and compare. See [install.md](install.md#or-build-it).
 - **GitHub can lock published versions.** In the settings of the repository, section "Releases", "Enable release immutability" prevents any later change of the files and of the tag. It applies to versions published after it was enabled.
 
@@ -45,8 +47,8 @@ A checksum shows that a download is complete, and that an installed program is t
 
 1. **Prepare.** In a pull request, move the lines under `Unreleased` in `CHANGELOG.md` to a new section `## [X.Y.Z] - YYYY-MM-DD`, with the date of the day, start it with what must be done when updating, and update the links at the end of the file. Merge it once the checks pass.
 2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines and the containers of the systems included, and builds the programs, the packages and the images. It then tries a complete installation with these very programs and images, on a machine of each kind of processor.
-3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, check that you started this run and that its commit is the last one of `main` that you know, then press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, and creates a draft. Only the people who can write to the repository see it.
-4. **Read the draft** in the [releases](https://github.com/MrThomish/Faraman/releases): number, notes, sixteen files, among them `InRelease` and `SHA256SUMS.asc`.
+3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, check that you started this run and that its commit is the last one of `main` that you know, then press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, has GitHub attest the files, checks this too, and creates a draft. Only the people who can write to the repository see it.
+4. **Read the draft** in the [releases](https://github.com/MrThomish/Faraman/releases): number, notes, seventeen files, among them `InRelease`, `SHA256SUMS.asc` and `faraman-X.Y.Z.sigstore.json`.
 5. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built. `apt` proposes the version at once. The workflow "Published version" then installs it from GitHub on Debian and Ubuntu, on both kinds of processors, as the guide says.
 6. **Look at the pages.** What GitHub shows must match what was published: description and topics of the repository, `README.md`, guides, [roadmap](roadmap.md), changelog, releases, tab Security, forms, and open pull requests. Correct what no longer does.
 
@@ -67,6 +69,15 @@ There is no server: each version is a small [repository for apt](https://manpage
 - `scripts/systemd-test.sh` installs and updates the package with a real `apt`, from an imitation of these addresses. It also checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards.
 
 `dnf` has nothing similar: it needs a folder, which a release cannot hold. The `.rpm` is downloaded by hand.
+
+## The attestation
+
+The job `attest` of the workflow asks GitHub for an [artifact attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations): a signed statement that gives the checksum of each file, the workflow that made it, its branch and its commit. The key of the owner has no part in it, and there is no secret to keep: GitHub vouches for the workflow, and [Sigstore](https://docs.sigstore.dev/about/overview/) certifies a key that serves once.
+
+- It covers every file of the draft, those of the job `sign` included. The program is attested alone and inside its packages, so the one that is installed can be checked too.
+- It is in three places: with the version, in the tab Actions of the repository under [Attestations](https://github.com/MrThomish/Faraman/attestations), and in the public log of Sigstore. **Nobody can take it out of this log**, so it is only made after the owner has approved the version. It holds the name of the repository, the commit, the run, and the names and checksums of the files.
+- It says where a file comes from. Someone who takes over the account on GitHub can still have a bad version built and attested, but the attestation then names the commit that it was built from. It says neither that the code is safe, nor that the version was published: the files of a draft that was given up keep theirs. For a published version, GitHub makes [another attestation](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) by itself, that `gh release verify-asset` reads.
+- The workflow checks each file with the command that the [guide](install.md#where-a-file-comes-from) gives, which requires `release.yml` and the branch `main`. **Do not rename this file or this branch** without changing the guide: the command would refuse the next versions.
 
 ## The key
 
@@ -123,7 +134,7 @@ A workflow changed in another branch or in a pull request cannot read it.
 
 ### Sign on another machine
 
-The owner can take the signature back at any time, without any change for the users: in `.github/workflows/release.yml`, write `if: false` in the job `sign`, which the next job then does without, and delete the secret. Then, before publishing, download `Release` and `SHA256SUMS` from the draft, run these commands where the key is, and add the two files that they create to the draft:
+The owner can take the signature back at any time, without any change for the users: in `.github/workflows/release.yml`, write `if: false` in the job `sign`, which the next jobs then do without, and delete the secret. Then, before publishing, download `Release` and `SHA256SUMS` from the draft, run these commands where the key is, and add the two files that they create to the draft. The attestation does not cover these two, which were not made on GitHub:
 
 ```sh
 gpg --local-user "Faraman packages" --clearsign --output InRelease Release     # creates InRelease

@@ -213,6 +213,12 @@ The official image of Raspberry Pi OS was then started with its own kernel, 6.18
 
 Not tried: a real Raspberry Pi, Debian 12, AlmaLinux 9 and Fedora on ARM.
 
+## Where the files come from
+
+The workflow of a version checks each [attestation](releasing.md#the-attestation) with the command of the guide, before it creates the draft. Pull requests do not make any: they would stay for ever in a public log.
+
+On 31 December 2026, the job that makes them was tried on GitHub with three made-up text files, which are still under [Attestations](https://github.com/MrThomish/Faraman/attestations). `gh` 2.107 and 2.68 accepted these files, without an account on GitHub. It refused a changed file, a file that was left out, and the right file with another branch, another workflow or another repository. Not tried yet: the job in a real version. The first one comes after 0.5.0.
+
 ## Container
 
 `scripts/image-test.sh` follows [container.md](container.md) in a temporary folder: missing folders, assistant, start, sign-in, a new account, update and return, with an agent beside it on the machine. It also checks what the image holds, and what the service can do: its user, no capability, no writing but in the folder of the accounts, the authority out of sight. GitHub Actions runs it with Docker at each change.

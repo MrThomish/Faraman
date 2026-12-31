@@ -101,7 +101,8 @@ Those with \`amd64\` or \`x86_64\` in their name are for a 64-bit Intel or AMD p
 ${image:+$image
 }- \`SHA256SUMS\`: their checksums. That of the program is \`$(sum amd64)\` for amd64 and \`$(sum arm64)\` for arm64.
 ${apt:+$apt
-}
+}- \`faraman-$version.sigstore.json\`: the proof that GitHub Actions built these files from this repository.
+
 The installation guide, \`docs/install.md\`, says how to check a file, install it, update it and go back.
 NOTES
 } > dist/notes.md
