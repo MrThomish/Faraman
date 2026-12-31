@@ -12,7 +12,7 @@ Say which version you use (`faraman version`), what someone could do with the fl
 
 ## What to expect
 
-One person maintains Faraman, in their spare time.
+One person maintains Faraman, in their spare time. An AI writes the code, and no person has reviewed it: see [Who writes it](README.md#who-writes-it).
 
 - An answer within 7 days, to say if the flaw is confirmed.
 - A new version as soon as it is corrected. The [changelog](CHANGELOG.md) says what the flaw allowed and who must update.
