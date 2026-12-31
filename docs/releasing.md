@@ -39,7 +39,7 @@ A checksum shows that a download is complete, and that an installed program is t
 
 1. **Prepare.** In a pull request, move the lines under `Unreleased` in `CHANGELOG.md` to a new section `## [X.Y.Z] - YYYY-MM-DD`, start it with what must be done when updating, and update the links at the end of the file. Merge it once the checks pass.
 2. **Build.** On GitHub, open Actions, then Release, press "Run workflow" and keep the branch `main`. The workflow runs all the checks again, the virtual machines of Debian and AlmaLinux included, builds the program, the packages and the image, and tries a complete installation with that very program and with that image.
-3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, and creates a draft. Only the people who can write to the repository see it.
+3. **Sign.** The workflow then waits for the owner of the key, within 7 days: on its page, check that you started this run and that its commit is the last one of `main` that you know, then press "Review deployments", select `signing`, then "Approve and deploy". It signs, checks the signatures with the public key, and creates a draft. Only the people who can write to the repository see it.
 4. **Read the draft** in the [releases](https://github.com/MrThomish/Faraman/releases): number, notes, twelve files, among them `InRelease` and `SHA256SUMS.asc`.
 5. **Publish**, with the owner's agreement: edit the draft and press "Publish release". This also creates the tag `vX.Y.Z` on the commit that was built. `apt` proposes the version at once. The workflow "Published version" then installs it from GitHub on Debian and Ubuntu, as the guide says.
 
@@ -67,7 +67,7 @@ There is no server: each version is a small [repository for apt](https://manpage
 
 One key signs the versions. Its secret part exists in two places only: a secret of GitHub, which nothing can read before the owner approves a version, and a copy that the owner keeps elsewhere. Its public part is `packaging/faraman.asc`.
 
-This was chosen to stay simple: nothing to install or to type for a version. Its limit is that whoever takes over the account of the owner on GitHub can also sign a version. Protect this account with a second factor.
+This was chosen to stay simple: nothing to install or to type for a version. Its limit is that whoever takes over the account of the owner on GitHub can also sign a version. Protect this account with a [passkey](https://docs.github.com/en/authentication/authenticating-with-a-passkey/about-passkeys): unlike a code, it cannot be given to a false site by mistake.
 
 ### Create it, once
 
