@@ -4,6 +4,25 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
+The machines have a page of their own, apart from the services that they run, and Faraman shows the backups of Proxmox VE and the result of AIDE.
+
+**To do when updating from 0.6.0:** nothing. Interface and agents can be updated in any order.
+
+To go back to 0.6.0 on a machine where the agent reads the result of AIDE, first take the setting `aide_socket` away from `/etc/faraman/agent.json`: the older version does not know it, and its agent would not start.
+
+### Added
+
+- **Machines**, a page and a block of the overview, with one row for each Linux machine: updates that wait, restart needed, services that failed, fullest disk. The name opens the detail, as before.
+- Proxmox VE: the table "Backups" says when each virtual machine and container was last saved with success, and whether the last try failed. Nothing to set: the rights of the token are enough. Read what it does not see under "Proxmox VE" in the [installation guide](docs/install.md#6-proxmox-ve).
+- Linux machines: the result of the daily check of AIDE, on Debian and Ubuntu, if you ask for it. The agent only gets numbers and dates, never the name of a file. See "AIDE" in the [installation guide](docs/install.md#aide). The assistant proposes it on a new agent.
+- Linux machines: the summary gives the share of the fullest disk.
+
+### Changed
+
+- The page of a service no longer holds the tables of its machine. A button leads to them, and the page of a machine names the services that it runs. A source that only reads a machine is no longer in the menu, nor among the blocks: it is under "Machines". On an overview that you arranged, the new block comes last, and can be moved or removed. The addresses of the pages and the rights do not change: who sees a source sees its machine.
+- The demonstration has a time server, and shows the machine of each agent.
+- If AIDE watches a machine where the agent reads its result, add the socket `faraman-aide` to the rules, as "If AIDE watches the machine" says in the [installation guide](docs/install.md#if-aide-watches-the-machine).
+
 ## [0.6.0] - 2026-12-31
 
 Administrators can have the certificate of the pages signed by an authority that their browsers trust, Faraman runs on 64-bit ARM processors, and the pages were reviewed with the grid of the French accessibility rules, the RGAA.

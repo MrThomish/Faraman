@@ -180,8 +180,8 @@ func integrityView(i *integrity) contract.View {
 	v := contract.View{ID: "integrity", Kind: contract.KindFacts,
 		Title: contract.Text{"en": "Integrity", "fr": "Intégrité"},
 		Note: contract.Text{
-			"en": "Each night, AIDE compares the files of the machine with a reference. Packages that changed after this reference often explain differences. A difference that was accepted is counted until the next reference. Faraman only receives these numbers and dates, never the name of a file. To see the files, on the machine: sudo less /var/log/aide/aide.log",
-			"fr": "Chaque nuit, AIDE compare les fichiers de la machine à une référence. Des paquets changés après cette référence expliquent souvent des différences. Une différence acceptée reste comptée jusqu’à la prochaine référence. Faraman ne reçoit que ces nombres et ces dates, jamais le nom d’un fichier. Pour voir les fichiers, sur la machine : sudo less /var/log/aide/aide.log",
+			"en": "Each night, AIDE compares the files of the machine with a reference. Packages that changed after this reference often explain differences. A difference that you accepted is counted until the check that follows a new reference. Faraman only receives these numbers and dates, never the name of a file. To see the files, on the machine: sudo less /var/log/aide/aide.log",
+			"fr": "Chaque nuit, AIDE compare les fichiers de la machine à une référence. Des paquets changés après cette référence expliquent souvent des différences. Une différence que vous avez acceptée reste comptée jusqu’au contrôle qui suit une nouvelle référence. Faraman ne reçoit que ces nombres et ces dates, jamais le nom d’un fichier. Pour voir les fichiers, sur la machine : sudo less /var/log/aide/aide.log",
 		}}
 	number := func(n *int) string {
 		if n == nil {

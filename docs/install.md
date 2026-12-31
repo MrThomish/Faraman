@@ -131,7 +131,7 @@ The package creates:
 | The folder of the configuration, still empty | `/etc/faraman` |
 | The folder of the accounts and of the certificate made in the interface, used by the interface only | `/var/lib/faraman` |
 | Two services, disabled: the interface and the agent | `faraman` and `faraman-agent` |
-| Two sockets, disabled, for agents that read [chrony](#chrony) or [WireGuard](#wireguard) | `faraman-chrony.socket` and `faraman-wireguard.socket` |
+| Sockets, disabled, for agents that read [chrony](#chrony), [WireGuard](#wireguard) or, on Debian and Ubuntu, the result of [AIDE](#aide) | `faraman-chrony.socket`, `faraman-wireguard.socket` and `faraman-aide.socket` |
 | How long the log of sign-ins is kept: 180 days | `/etc/systemd/journald@faraman.conf` |
 | Examples of configuration | `/usr/share/faraman` |
 
@@ -378,6 +378,31 @@ With `apt`, the password of a repository or of a proxy belongs in a file of [`/e
 
 **What it does not see:** a service that still uses the old version of a library after an update, a repository whose list was never downloaded, the updates of Flatpak, Snap or containers, the disks of the network, and the health of the disks themselves.
 
+#### AIDE
+
+[AIDE](https://aide.github.io/) compares the files of a machine with a reference, and reports those that changed. On Debian and Ubuntu, its package does it each night. The module for Linux machines can show the result: how many files were added, removed or changed since the reference, when the last check took place, and whether it went to its end. A check that no longer runs is then as visible as a difference. Faraman neither starts a check nor changes the reference. This has been tried with the packages of Debian 12, Debian 13 and Ubuntu 24.04. On AlmaLinux and Fedora, AIDE is installed and started in another way, which Faraman does not read.
+
+AIDE must already work on the machine, with its reference in `/var/lib/aide/aide.db`. [`aideinit`](https://manpages.debian.org/trixie/aide-common/aideinit.8.en.html) makes the first one.
+
+The report names the files of the machine and gives their checksums, so the agent does not get it. As for chrony, systemd opens a socket to the group `faraman`: whoever connects gets the numbers and the dates, never the name of a file, and nothing else can be asked. AIDE is neither changed nor started. The assistant does all this if you answer yes to "Show the result of AIDE?". By hand, on a machine that already shows its state:
+
+```sh
+systemctl enable --now faraman-aide.socket
+nano /etc/faraman/agent.json
+```
+
+Give the socket to the module, beside its other settings:
+
+```
+{ "id": "linux", "type": "linux", "settings": { "aide_socket": "/run/faraman-aide.sock" } }
+```
+
+Then check and restart the agent, as above. The agent keeps each answer for 15 minutes.
+
+**What the numbers mean.** They are those of the last check. An update of the system changes many files, and the page says when packages last changed, to compare with the date of the reference. A difference that you accepted is counted until the check that follows a new reference. Only the report says which files these are: `less /var/log/aide/aide.log`, as root on the machine. If this machine also has to ignore what Faraman itself changes, see [If AIDE watches the machine](#if-aide-watches-the-machine).
+
+To stop, take `aide_socket` away, restart the agent, then run `systemctl disable --now faraman-aide.socket`.
+
 ### chrony
 
 An agent beside the time server chrony shows whether the clock of its machine is right, by how much it can be wrong, and the sources that chrony follows. If you want it, it also shows the machines that ask chrony for the time. It has been tried with chrony 4.3, 4.5, 4.6.1, 4.8 and 4.9, which come with Debian 12, Ubuntu 24.04, Debian 13, AlmaLinux 9 and 10, and Fedora 45.
@@ -457,7 +482,7 @@ systemctl restart faraman-agent
 
 **Keys in a CSV file.** A public key can start with `+`, about one in 64 does. In a table saved as CSV, it then has an apostrophe in front, `'+`: take it away before you use the key. Faraman adds it to any text that starts with a sign such as `=`, `+`, `-` or `@`, because a spreadsheet [could run it as a formula](https://owasp.org/www-community/attacks/CSV_Injection), and the devices choose some of these texts themselves.
 
-**How recent it is.** The agent keeps each answer of this socket for 2 minutes, and that of the socket of chrony for 5 minutes. Faraman shows its age. An answer that shows a problem, such as a WireGuard that is stopped or a chrony that has just started, is asked again after 30 seconds, then less and less often.
+**How recent it is.** The agent keeps each answer of this socket for 2 minutes, that of the socket of chrony for 5 minutes, and that of [AIDE](#aide) for 15 minutes. Faraman shows its age. An answer that shows a problem, such as a WireGuard that is stopped or a chrony that has just started, is asked again after 30 seconds, then less and less often.
 
 **On a machine that has `auditd`,** systemd starts a service for each answer, and the log of `auditd` receives lines each time: about 5,600 a day for WireGuard (0.6 MB) and 1,130 for chrony (0.2 MB). They say that a service started and stopped, and that systemd loaded then removed the filters that keep it away from the network and the devices (`type=BPF`). This was measured on Debian 13.
 
@@ -489,6 +514,12 @@ nano /etc/faraman/pve-token     # faraman@pve!web=THE-SECRET
 Copy `/etc/pve/pve-root-ca.pem` of Proxmox VE, which is a public certificate, to `/etc/faraman/pve-root-ca.pem`, then run `chown root:faraman /etc/faraman/pve-root-ca.pem && chmod 640 /etc/faraman/pve-root-ca.pem`. For the assistant, put this copy anywhere on the machine of the interface, for example with `scp root@192.0.2.30:/etc/pve/pve-root-ca.pem /root/`, and give its place when it asks. Leave `ca_file` out if the web interface of Proxmox VE has a certificate that the system already trusts. The address in `url` must be one of those in the certificate, usually the IP address or the name of the server.
 
 Open TCP port 8006 of Proxmox VE to the interface.
+
+**Backups.** Faraman shows the last successful backup of each guest, from the tasks of `vzdump` that Proxmox VE remembers. The role `PVEAuditor` is enough. The list of the files on the storage would say more, for example whether a backup was deleted since, but Proxmox VE only gives it to [who may make backups](https://github.com/proxmox/pve-storage/blob/master/src/PVE/Storage.pm), so Faraman does not ask for it. Three things to know:
+
+- Proxmox VE only keeps its latest tasks. A guest can be "None known" because its backup is older than all of them.
+- After 8 days, a backup is "Too old". This fits a backup made each week, or more often.
+- A backup made without `vzdump`, such as by an agent in the guest or by the storage itself, is not seen.
 
 To remove this access: `pveum user delete faraman@pve`, which also deletes the token.
 
@@ -625,7 +656,7 @@ Faraman signs in to the mail server with a password, not with OAuth. Google only
 [AIDE](https://aide.github.io/) reports the files that change on a machine. The rules that come with it on Debian do not know those of Faraman:
 
 - **On the machine of the interface**, the log is kept apart from that of the machine, in a folder of its own: `/var/log/journal/`, then the identifier of the machine followed by `.faraman`. Each report names this folder, and `/run/systemd/journal.faraman`.
-- **Beside chrony or WireGuard**, systemd creates the socket that answers the agent, `/run/faraman-chrony.sock` or `/run/faraman-wireguard.sock`, again each time that the machine starts. The report names it each time.
+- **Beside chrony or WireGuard, or where the agent reads the result of AIDE**, systemd creates the socket that answers the agent, `/run/faraman-chrony.sock`, `/run/faraman-wireguard.sock` or `/run/faraman-aide.sock`, again each time that the machine starts. The report names it each time.
 - **On every machine where Faraman runs**, systemd creates an empty folder again each time that the service starts: `/run/systemd/propagate/faraman.service` for the interface, `/run/systemd/propagate/faraman-agent.service` for an agent. The report names it after each restart.
 
 On Debian 13, this adds the missing rules. The file is the same on every machine: rules about a folder or a socket that a machine does not have do nothing there.
@@ -644,9 +675,9 @@ cat > /etc/aide/aide.conf.d/31_aide_faraman <<'END'
 !/@@{RUN}/systemd/journal\\.faraman/streams/[[:digit:]]+:[[:digit:]]+$ f
 # The folder that systemd creates at each start of the interface or of an agent.
 !/@@{RUN}/systemd/propagate/faraman(-agent)?\\.service$ d
-# The sockets that answer for chrony and WireGuard, created at each start of the
-# machine: only their owner and their mode count.
- /@@{RUN}/faraman-(chrony|wireguard)\\.sock$ s OwnerMode
+# The sockets that answer for AIDE, chrony and WireGuard, created at each start
+# of the machine: only their owner and their mode count.
+ /@@{RUN}/faraman-(aide|chrony|wireguard)\\.sock$ s OwnerMode
 END
 chmod 644 /etc/aide/aide.conf.d/31_aide_faraman      # the daily check does not run as root: it must be able to read this file
 aide --config=/etc/aide/aide.conf --config-check     # says nothing when the rules are correct
@@ -726,6 +757,7 @@ Faraman says in words what it cannot read, and why. Then look at the machine it 
 | An agent reads one thing but not another | The check of [section 5](#5-by-hand-the-agents), `faraman agent … -check`, with the user and the group given there: it names the file or the program at fault |
 | OpenVPN: the file cannot be read | `ls -l /run/openvpn-server/` must say `root faraman` and `-rw-r-----`. Otherwise `systemd-tmpfiles --create /etc/tmpfiles.d/10-faraman-openvpn.conf` |
 | chrony or WireGuard does not answer | `systemctl is-active faraman-chrony.socket` must say `active`, and `journalctl -u 'faraman-chrony@*' -n 20 --no-pager` holds what the program answered. For WireGuard, write `wireguard` instead of `chrony` |
+| The result of AIDE is not known | The same two commands, with `aide` instead of `chrony`. "Check not completed" means that AIDE itself stopped: `systemctl status dailyaidecheck --no-pager`, and `tail /var/log/aide/aide.log` |
 | The interface does not start, or a message was not sent | `journalctl --namespace=+faraman -u faraman --since today`, and the check of [Start](#start) |
 | The code of the second factor is always wrong | The clock of the machine of the interface, or that of the phone: `timedatectl` must say "System clock synchronized: yes" |
 | "Accounts can only be read here", without the key | Add `"users_key": "/etc/faraman/users.key"` to `/etc/faraman/faraman.json`, then run the command `faraman user init` of [section 7](#the-first-administrator) again: it creates the key and gives the first administrator a new password. Then `systemctl restart faraman` |
@@ -763,7 +795,7 @@ To change from a downloaded package to `apt`, run the commands of [With apt](#wi
 
 Restarting the interface signs everyone out. The help page then shows its new version, at the very bottom, and the overview shows the version of each agent. Until all of them are updated, it says which ones differ from the interface. Their data stays readable in the meantime, unless the changelog says otherwise.
 
-To go back, first look in the changelog whether the previous version knows all the modules in `/etc/faraman/agent.json`. If not, take the others away from this file: an agent does not start with a module that it does not know. Then download the previous package from the [releases](https://github.com/MrThomish/Faraman/releases), check it as in section 1, and install it:
+To go back, first look in the changelog whether the previous version knows all the modules and settings in `/etc/faraman/agent.json`. If not, take the others away from this file: an agent does not start with a module or a setting that it does not know. Then download the previous package from the [releases](https://github.com/MrThomish/Faraman/releases), check it as in section 1, and install it:
 
 ```sh
 apt install --allow-downgrades ./faraman_0.6.0_amd64.deb     # AlmaLinux, Fedora: dnf downgrade ./faraman-0.6.0-1.x86_64.rpm
@@ -842,6 +874,7 @@ Without the package:
 
 ```sh
 systemctl disable --now faraman-agent              # on the machine of the interface: faraman
+systemctl disable --now faraman-aide.socket        # if the agent used it
 systemctl disable --now faraman-chrony.socket      # if the agent used it
 systemctl disable --now faraman-wireguard.socket   # if the agent used it
 rm /usr/local/bin/faraman* /etc/systemd/system/faraman*.service /etc/systemd/system/faraman*.socket
