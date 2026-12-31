@@ -8,7 +8,7 @@
   <fieldset><legend>{{$p.T "display.language"}}</legend>{{range .Languages}}
   <label lang="{{.Code}}"><input type="radio" name="lang" value="{{.Code}}"{{if eq .Code $p.Lang}} checked{{end}}> {{.Name}}</label>{{end}}</fieldset>
   <fieldset><legend>{{$p.T "display.palette"}}</legend>{{range .Palettes}}
-  <label><input type="radio" name="palette" value="{{.}}"{{if eq . $p.Palette}} checked{{end}}> {{$p.T (print "display.palette." .)}} <span class="swatch" data-palette="{{.}}" aria-hidden="true"><i></i><i></i><i></i><i></i></span></label>{{end}}
+  <label><input type="radio" name="palette" value="{{.}}"{{if eq . $p.Palette}} checked{{end}}> {{$p.T (print "display.palette." .)}} <span class="swatch" data-palette="{{.}}" aria-hidden="true"><span></span><span></span><span></span><span></span></span></label>{{end}}
   <p class="hint more-contrast">{{$p.T "display.palette.device"}}</p></fieldset>
   {{template "radios" (dict "page" $p "name" "theme" "values" .Themes "current" $p.Theme)}}
   {{template "radios" (dict "page" $p "name" "size" "values" .Sizes "current" $p.Size)}}

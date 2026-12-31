@@ -235,3 +235,105 @@ test("targets are large enough", async ({ browser, site, session }) => {
   }
   await context.close();
 });
+
+test("forms, lists and tags keep their meaning", async ({ browser, site, session }) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext({ storageState: session, locale: "fr-FR" });
+  const page = await context.newPage();
+  const faults = () => page.evaluate(() => {
+    const all = (selector) => [...document.querySelectorAll(selector)];
+    const show = (e) => e.outerHTML.slice(0, 100);
+    return [
+      // A field that must be filled says so in its label, in words (RGAA 11.10).
+      ...all("[required]").filter((e) => ![...e.labels].some((l) => l.innerText.includes("(obligatoire)"))).map((e) => `not said to be required: ${show(e)}`),
+      // Safari no longer calls a list without markers a list, except in a menu
+      // or when it has the role (RGAA 9.3).
+      ...all("ul:not(nav ul, [role=list])").filter((e) => getComputedStyle(e).listStyleType === "none").map((e) => `not a list in Safari: ${show(e)}`),
+      // Tags are not there for their look (RGAA 8.9).
+      ...all("i, b, u, s, big, center, font, p:empty, h1:empty, h2:empty, h3:empty").map((e) => `only for its look: ${show(e)}`),
+    ];
+  });
+  for (const path of pages) {
+    await page.goto(site + path);
+    expect(await faults(), path).toEqual([]);
+  }
+  await context.clearCookies();
+  await page.goto(site + "/login");
+  await expect(page.locator("[required]")).toHaveCount(3);
+  expect(await faults(), "sign-in").toEqual([]);
+  await context.close();
+});
+
+for (const colorScheme of ["light", "dark"]) {
+  test(`a refused form points at the field, ${colorScheme} theme`, async ({ browser, site, session }) => {
+    const context = await browser.newContext({ storageState: session, colorScheme, locale: "fr-FR", reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.goto(site + "/account/password");
+    await expect(page.locator("[aria-invalid]")).toHaveCount(0);
+    const border = () => page.locator("#again").evaluate((e) => getComputedStyle(e).border);
+    const before = await border();
+    await page.fill("#new-password", "Tr0uble-in-Paris");
+    await page.fill("#again", "Tr0uble-in-Pari");
+    await page.fill("#current-password", "-");
+    await page.fill("#current-code", "0");
+    await page.click("main form button");
+    await expect(page.getByRole("alert")).toContainText("sont différents");
+    await expect(page.locator("[aria-invalid=true]")).toHaveCount(1);
+    await expect(page.locator("#again")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#again")).toHaveAccessibleDescription(/sont différents/);
+    // Seen without colour too: the border is thicker.
+    expect(before).toMatch(/^1px/);
+    expect(await border()).toMatch(/^2px/);
+    await check(page);
+    await context.close();
+  });
+}
+
+test("nothing is lost with wide spaces or with text twice as large", async ({ browser, site, session }) => {
+  test.setTimeout(180_000);
+  const context = await browser.newContext({ storageState: session, viewport: { width: 1280, height: 800 }, locale: "fr-FR" });
+  const page = await context.newPage();
+  const styles = {
+    // WCAG 1.4.12 (RGAA 10.12)
+    "wide spaces": "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important } p { margin-bottom: 2em !important }",
+    // WCAG 1.4.4 (RGAA 10.4)
+    "text twice as large": "html { font-size: 200% !important }",
+  };
+  const losses = (css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [sheet];
+    const out = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) out.push(`the page is ${root.scrollWidth - root.clientWidth} px too wide`);
+    for (const e of document.querySelectorAll("body *:not(svg, svg *, .hidden, .skip, .swatch, .swatch *)")) {
+      const { overflowX, overflowY } = getComputedStyle(e);
+      if (/hidden|clip/.test(overflowX + overflowY) && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)) out.push(`cut: ${e.outerHTML.slice(0, 100)}`);
+    }
+    // Texts that cover each other
+    const lines = [];
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const parent = texts.currentNode.parentElement;
+      if (!texts.currentNode.data.trim() || !parent.checkVisibility() || parent.closest(".hidden, .skip, .menu-panel, option, textarea")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      const frame = parent.closest(".scroll")?.getBoundingClientRect();
+      for (const r of range.getClientRects()) if (r.width > 1 && !(frame && (r.left > frame.right || r.right < frame.left))) lines.push([r, parent]);
+    }
+    lines.sort(([a], [b]) => a.top - b.top);
+    lines.forEach(([a, one], i) => {
+      for (let j = i + 1; j < lines.length && lines[j][0].top < a.bottom - 5; j++) {
+        const [b, other] = lines[j];
+        if (one !== other && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2) out.push(`"${one.textContent.trim().slice(0, 40)}" covers "${other.textContent.trim().slice(0, 40)}"`);
+      }
+    });
+    return out;
+  };
+  for (const path of pages) {
+    await page.goto(site + path);
+    await page.evaluate(() => document.querySelectorAll("nav details").forEach((d) => (d.open = true)));
+    for (const [name, css] of Object.entries(styles)) expect(await page.evaluate(losses, css), `${path}, ${name}`).toEqual([]);
+  }
+  await context.close();
+});
