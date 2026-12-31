@@ -68,6 +68,12 @@ On 31 December 2026, after a review of the whole repository, most parts of the p
 - Attacks from a network of containers, the interface and the agent having the memory that their services allow, 256 and 128 MB. Four machines opened up to 6,000 connections each without finishing them, sent requests in advance without reading the answers, or forms without an end. The interface used up to 140 MB and still answered someone else, sometimes after 5 seconds. During the attack with forms, signing in only gave "try again later". Under the same attack, the agent answered the interface within a second. An agent and a Proxmox VE taken over were imitated too, with answers made to take as much memory as possible, and an account that opens 60 large pages at once and reads them slowly: up to 200 MB. Before the corrections, several of these attacks stopped the program.
 - 60,000 DHCP leases: the agent used up to 107 MB, the interface 114, and the table came in 0.02 seconds a page.
 
+The files that were then published were tried too, in the same kind of containers:
+
+- On Debian 13, the update from the published package of 0.4.0, the way back, and the update again. Accounts and configuration stayed, and Kea and OpenVPN were read each time.
+- On AlmaLinux 9 and 10 and Fedora 45, the `.rpm`: installation, update, return and removal.
+- On Debian 12 and 13 and Ubuntu 24.04, `apt` with the real signature: it installed the package, and refused a changed index and a changed package.
+
 Not tried with this version: a real installation, a real WireGuard device.
 
 ## Proxmox VE
@@ -140,7 +146,7 @@ sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
 
 `scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it, checks again, then updates and removes the package. Nothing is left afterwards.
 
-With `apt`, the same script signs the packages with a key made for the test, and checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards. The imitation answers without encryption, from the machine itself. In December 2026, the exact commands of the guide were also run by hand on Debian 12 and 13, in containers without any network, where the addresses of GitHub led to an imitation over HTTPS. The real ones lead to the last published version: the workflow "Published version" tries them after each publication, on Debian 12 and 13, Ubuntu 24.04 and 26.04, from 0.5.0 on.
+With `apt`, the same script signs the packages with a key made for the test, and checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards. The imitation answers without encryption, from the machine itself. In December 2026, the exact commands of the guide were also run by hand on Debian 12 and 13, in containers without any network, where the addresses of GitHub led to an imitation over HTTPS. The real ones lead to the last published version: the workflow "Published version" tries them after each publication, on Debian 12 and 13, Ubuntu 24.04 and 26.04. It passed for 0.5.0, the first version with a signature.
 
 The update from the published package of 0.4.0 to a draft of 0.5.0, then the way back, were tried by hand in December 2026, in containers with Debian 13: one for the interface, one for a real Kea, one for a real OpenVPN server, and a new one for chrony. The interface kept its accounts and its port, 443, which had been given by hand. Kea and OpenVPN were not restarted. An interface and an agent of the two versions understood each other in both directions. After the way back, the agent only started once the module for Linux machines was taken away from its configuration, as the guide says.
 
