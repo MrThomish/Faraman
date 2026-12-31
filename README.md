@@ -25,6 +25,8 @@ Faraman is named after a French lighthouse, in the Camargue.
 
 It never changes a service: it only writes its own files, which are the accounts and, if you make one in the interface, the certificate of its pages. It sends no alerts, keeps no history and contacts no third party, except the mail server if you give one. A page tells people what it holds about them.
 
+These pages follow the branch `main`, which can be ahead of the last version. What `Unreleased` lists in the [changelog](CHANGELOG.md) is not in the packages yet.
+
 ## Try it
 
 You need [Go](https://go.dev/dl/) 1.27.
