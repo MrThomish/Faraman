@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -379,9 +380,6 @@ func TestACertificateIsKeptThroughItself(t *testing.T) {
 
 // Without the right to write, the page only shows the certificate.
 func TestTheCertificateIsOnlyShownWhenNothingCanBeWritten(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("root writes everywhere")
-	}
 	d := open(t).demo
 	folder := t.TempDir()
 	if err := auth.CreateKey(filepath.Join(folder, "users.key")); err != nil {
@@ -416,7 +414,15 @@ func TestTheCertificateIsOnlyShownWhenNothingCanBeWritten(t *testing.T) {
 	jar, _ := cookiejar.New(nil)
 	s := (&site{t, server.URL, d, &http.Client{Jar: jar}}).signIn()
 	page := s.get("/admin/certificate")
-	s.has(page, "Le certificat est ici en lecture seule", "Faraman private authority")
+	s.has(page, "Faraman private authority")
+	if os.Getuid() == 0 || runtime.GOOS == "windows" {
+		// Root writes everywhere. Windows only runs the demonstration, where one
+		// person owns everything.
+		s.has(page, "/new-request")
+		s.lacks(page, "lecture seule")
+		return
+	}
+	s.has(page, "Le certificat est ici en lecture seule")
 	s.lacks(page, "/new-request")
 }
 
