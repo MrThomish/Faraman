@@ -12,11 +12,11 @@ repository=$(realpath "$(dirname "$0")/..")
 package=$(realpath "$2")
 later=$(realpath "$3")
 name=faraman-system
-debian='export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -qy --no-install-recommends iproute2 openssl procps python3 systemd-sysv; rm -f /usr/sbin/policy-rc.d'
+debian='export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -qy --no-install-recommends dbus iproute2 openssl procps python3 systemd-sysv; rm -f /usr/sbin/policy-rc.d'
 dir=$(mktemp -d)
 stop() {
   code=$?
-  [ $code = 0 ] || docker logs --tail 30 $name 2> /dev/null || true
+  [ $code = 0 ] || dmesg | grep 'apparmor="DENIED"' | tail -n 5 || true
   docker rm -f $name > /dev/null 2>&1 || true
   if mountpoint -q "$dir/system"; then umount "$dir/system"; fi
   rm -rf "$dir"
@@ -41,9 +41,9 @@ case "$1" in
     tar -C "$dir/system" -cf - . | docker import - $base > /dev/null
     umount "$dir/system"
     rm "$dir/${file%.xz}"
-    # What such a machine does when it starts would change this one: its disk,
-    # its network. And its own disks are not there.
-    prepare="rm -r /etc/systemd/system/*.wants; touch /etc/cloud/cloud-init.disabled; : > /etc/fstab; $debian"
+    # What a Raspberry Pi does when it starts would change this machine, its disk
+    # and its network for example, or wait for disks that are not there.
+    prepare="rm -r /etc/systemd/system/*.wants /usr/lib/systemd/system-generators/*; : > /etc/fstab; rm -f /etc/machine-id; systemd-machine-id-setup; $debian"
     ;;
   *) echo "unknown system: $1" >&2; exit 1 ;;
 esac
@@ -57,7 +57,9 @@ started() {
     case "$(inside systemctl is-system-running 2> /dev/null)" in running | degraded) return ;; esac
     sleep 1
   done
-  echo "systemd does not start"
+  echo "systemd does not finish to start"
+  inside systemctl list-jobs
+  inside journalctl --no-pager -n 40
   exit 1
 }
 try() { inside sh /repository/scripts/systemd-test.sh "$@"; }
@@ -70,6 +72,9 @@ case "$package" in
 esac
 first=/packages/first/${package##*/}
 later=/packages/later/${later##*/}
+# The rules that AppArmor has here for a path also hold for the same path in the
+# container, where they stop the chrony of another system.
+if [ -f /etc/apparmor.d/usr.sbin.chronyd ]; then apparmor_parser --remove /etc/apparmor.d/usr.sbin.chronyd || true; fi
 docker run --detach --name $name --privileged --cgroupns private --tmpfs /run --stop-signal SIGRTMIN+3 \
   --volume "$repository:/repository:ro" --volume "$dir:/packages:ro" $name /sbin/init > /dev/null
 started
