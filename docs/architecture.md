@@ -36,7 +36,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 
 ## Choices
 
-- **Go, one file.** The interface, its texts and styles are inside the program. The only dependencies are `golang.org/x/crypto` and `golang.org/x/term`, maintained by the Go team, and `golang.org/x/sys` that they use.
+- **Go, one file.** The interface, its texts and styles are inside the program. The only dependencies are `golang.org/x/crypto`, `golang.org/x/sys` and `golang.org/x/term`, maintained by the Go team.
 - **Pages made by the server.** They work without JavaScript, which keeps them light, robust and accessible. Two small scripts add comfort: one tells the reader that a page is getting old and remembers which services are unfolded in the menu, the other lets the blocks of the overview be dragged. Dragging sends the same form as the menu of the block, and the server alone decides the result.
 - **Choices of display in cookies.** Colours, theme, language, unfolded menu and layout of the overview stay in the browser of the reader, so they are not part of the accounts. A layout holds only the identifiers of services and tables. It is checked at each reading, and never gives access to anything: a block is looked up among what the reader can see.
 - **No silent failure on a customised overview.** The summary counts every service, and names those in trouble whose block was removed.

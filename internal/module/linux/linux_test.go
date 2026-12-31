@@ -34,7 +34,7 @@ const (
 	allowed4  = "--disableexcludes=all "
 	allowed5  = "--setopt=disable_excludes=* "
 	installed = "rpm --query --queryformat " + rpmFormat + " --"
-	manager   = "systemctl show --timestamp=unix --property=Version,UserspaceTimestamp"
+	manager   = "systemctl show --timestamp=unix --property=Version,UserspaceTimestamp,UserspaceTimestampMonotonic"
 	failed    = "systemctl show --timestamp=unix --state=failed --property=Id,Description,Result,StateChangeTimestamp *"
 	simulate  = "apt-get --simulate dist-upgrade"
 	corrected = "apt-get --simulate --target-release /-security$/ dist-upgrade"
@@ -45,6 +45,7 @@ type fake struct {
 	t       *testing.T
 	root    string
 	kernel  string
+	uptime  time.Duration
 	answers map[string]string // by command; "!" and a number for a failure
 	said    string            // what the last program complained about
 	spaces  map[string]Space
@@ -112,6 +113,12 @@ func (f *fake) module(settings string) *reader {
 	f.t.Helper()
 	m, err := NewFor(System{
 		Root: f.root, Now: func() time.Time { return now },
+		Uptime: func() (time.Duration, error) {
+			if f.uptime == 0 {
+				return 0, errors.New("not known")
+			}
+			return f.uptime, nil
+		},
 		Name: func() string { return "machine" }, Kernel: func() string { return f.kernel },
 		Space: func(path string) (Space, error) {
 			if s, ok := f.spaces[path]; ok {
@@ -506,6 +513,48 @@ func TestClosedWithoutAWord(t *testing.T) {
 		if d := check(t, m.Read(t.Context())); d.Status != contract.StatusOK {
 			t.Errorf("%s: still %v", path, d.Messages)
 		}
+	}
+}
+
+// A machine without a battery for its clock starts in 1970: seen with the
+// system of the Raspberry Pi, whose systemd said 10 seconds after midnight.
+func TestStarted(t *testing.T) {
+	hour := now.Add(-time.Hour).UTC().Format(time.RFC3339)
+	for name, c := range map[string]struct {
+		answer string
+		uptime time.Duration
+		at     time.Time
+		want   string
+	}{
+		"a right clock":               {"@1798537946\nUserspaceTimestampMonotonic=9500000", time.Hour, now, "2026-12-29T09:52:26Z"},
+		"1970":                        {"@10\nUserspaceTimestampMonotonic=9500000", time.Hour + 9500*time.Millisecond, now, hour},
+		"the first second of 1970":    {"@0\nUserspaceTimestampMonotonic=500000", time.Hour + 500*time.Millisecond, now, hour},
+		"a clock with a flat battery": {"@946684805\nUserspaceTimestampMonotonic=5000000", time.Hour + 5*time.Second, now, hour},
+		"still 1970":                  {"@10\nUserspaceTimestampMonotonic=9500000", time.Hour, time.Unix(3610, 0), "unknown"},
+		"no uptime":                   {"@10\nUserspaceTimestampMonotonic=9500000", 0, now, "unknown"},
+		"no microseconds":             {"@10", time.Hour, now, "unknown"},
+		"zero microseconds":           {"\nUserspaceTimestampMonotonic=0", time.Hour, now, "unknown"},
+		"after now":                   {"@10\nUserspaceTimestampMonotonic=9223372036854775807", time.Hour, now, "unknown"},
+		"not a number":                {"@10\nUserspaceTimestampMonotonic=9.5s", time.Hour, now, "unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := debian(t)
+			f.answers[manager] = "Version=257\nUserspaceTimestamp=" + c.answer + "\n"
+			f.uptime = c.uptime
+			r := f.module(nothing)
+			r.Now = func() time.Time { return c.at }
+			var m machine
+			if err := r.systemd(t.Context(), &m); err != nil {
+				t.Fatal(err)
+			}
+			got := "unknown"
+			if !m.started.IsZero() {
+				got = m.started.UTC().Format(time.RFC3339)
+			}
+			if got != c.want {
+				t.Errorf("%s instead of %s", got, c.want)
+			}
+		})
 	}
 }
 

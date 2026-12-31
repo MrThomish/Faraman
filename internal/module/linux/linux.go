@@ -41,6 +41,9 @@ type System struct {
 	// machine.
 	Space func(path string) (Space, error)
 	Now   func() time.Time
+	// Uptime is the time since the kernel started, sleep included. It does not
+	// depend on the clock.
+	Uptime func() (time.Duration, error)
 }
 
 // Space is what statfs says, in bytes.
@@ -65,7 +68,7 @@ type reader struct {
 
 // New builds the module from its settings.
 func New(raw json.RawMessage) (module.Module, error) {
-	return NewFor(System{Root: "/", Run: module.CommandErrors, Name: hostname, Kernel: kernel, Space: space, Now: time.Now}, raw)
+	return NewFor(System{Root: "/", Run: module.CommandErrors, Name: hostname, Kernel: kernel, Space: space, Now: time.Now, Uptime: uptime}, raw)
 }
 
 // NewFor builds the module for a given machine.

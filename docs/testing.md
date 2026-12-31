@@ -198,6 +198,8 @@ sudo sh scripts/container-test.sh raspberry-pi-os dist/*_arm64.deb next/*_arm64.
 
 In December 2026, the same steps were also followed by hand in an emulated ARM machine with the official image of Debian 13, its own kernel, and the limits of memory turned off as Raspberry Pi OS does: installation, restart of the whole machine, update, return and removal. All of them passed. systemd then keeps `MemoryMax=` in its settings but does not apply it, as the [guide](install.md#on-an-arm-processor) says.
 
+The official image of Raspberry Pi OS was then started with its own kernel, 6.18, on an emulated Raspberry Pi 3: the package installs, the interface and the agent start with the filter of system calls and the reduced rights of their services, without the limits of memory, and both answer. The interface used 37 MB, the agent 15 MB. This showed that a machine without a battery for its clock was said to have started in 1970, now corrected.
+
 Not tried: a real Raspberry Pi, Debian 12, AlmaLinux 9 and Fedora on ARM.
 
 ## Container

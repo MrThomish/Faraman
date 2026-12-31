@@ -5,6 +5,9 @@ import (
 	"os"
 	"strings"
 	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // kernel is the version that runs, as "uname -r" gives it.
@@ -21,6 +24,14 @@ func kernel() string {
 		b.WriteByte(byte(c)) // #nosec G115 -- the kernel gives bytes
 	}
 	return b.String()
+}
+
+func uptime() (time.Duration, error) {
+	var t unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &t); err != nil {
+		return 0, err
+	}
+	return time.Duration(t.Nano()), nil
 }
 
 func space(path string) (Space, error) {
