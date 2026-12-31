@@ -151,12 +151,14 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		}
 	}
 	if len(broken) > 0 {
-		missing(fmt.Sprintf("The system does not give the space of %s. The disk may be broken or no longer there.", strings.Join(broken, ", ")),
-			fmt.Sprintf("Le système ne donne pas l’espace de %s. Le disque est peut-être en panne ou absent.", strings.Join(broken, ", ")))
+		en, fr := module.Some(broken, 20)
+		missing(fmt.Sprintf("The system does not give the space of %s. The disk may be broken or no longer there.", en),
+			fmt.Sprintf("Le système ne donne pas l’espace de %s. Le disque est peut-être en panne ou absent.", fr))
 	}
 	if len(closed) > 0 {
-		missing(fmt.Sprintf("The agent is not allowed to reach %s, so the space there is not known.", strings.Join(closed, ", ")),
-			fmt.Sprintf("L’agent n’a pas le droit d’accéder à %s, donc l’espace y est inconnu.", strings.Join(closed, ", ")))
+		en, fr := module.Some(closed, 20)
+		missing(fmt.Sprintf("The agent is not allowed to reach %s, so the space there is not known.", en),
+			fmt.Sprintf("L’agent n’a pas le droit d’accéder à %s, donc l’espace y est inconnu.", fr))
 	}
 	if noHome {
 		missing("The service of the agent hides /home, so a disk mounted there is not listed: see “Linux machines” in the installation guide.",

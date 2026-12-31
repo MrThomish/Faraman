@@ -381,6 +381,7 @@ func TestFailuresAreExplained(t *testing.T) {
 			"null":          {`{"data":null}`, contract.StatusUnsupported, "does not recognise"},
 			"broken server": {500, contract.StatusUnavailable, "error 500"},
 			"redirection":   {302, contract.StatusUnavailable, "error 302"},
+			"too large":     {`{"data":{"version":"9.2.2"}}` + strings.Repeat(" ", small), contract.StatusUnsupported, "too large"},
 		},
 		"/access/permissions": {"other layout": {`{"data":["VM.Audit"]}`, contract.StatusUnsupported, "does not recognise"}},
 		"/cluster/resources": {
@@ -389,6 +390,9 @@ func TestFailuresAreExplained(t *testing.T) {
 			"incomplete":   {`{"data":[{"type":"qemu"},{"type":"storage"},{"type":"node"}]}`, contract.StatusPartial, "3 unreadable"},
 			"one missing":  {`{"data":[{"type":"qemu"}]}`, contract.StatusPartial, "One unreadable item was"},
 			"no measure":   {`{"data":[{"type":"node","node":"a","status":"unknown"}]}`, contract.StatusPartial, "pvestatd"},
+			"too large":    {`{"data":[]}` + strings.Repeat(" ", maxAnswer), contract.StatusUnsupported, "too large"},
+			"too many":     {`{"data":[` + strings.Repeat("{},", maxObjects) + `{}]}`, contract.StatusUnsupported, "too large"},
+			"empty lists":  {`{"data":[` + strings.Repeat("[],", maxValues) + `[]]}`, contract.StatusUnsupported, "too large"},
 			"forbidden":    {403, contract.StatusUnavailable, "not allowed"},
 			"revoked":      {401, contract.StatusUnavailable, "refuses the token"},
 			"cut short":    {cut{}, contract.StatusUnavailable, "cannot be reached"},
@@ -396,6 +400,7 @@ func TestFailuresAreExplained(t *testing.T) {
 		// Only the table of network cards depends on it.
 		"/nodes/node-a/qemu/100/config": {
 			"revoked":      {401, contract.StatusPartial, "missing: db, web."},
+			"too large":    {`{"data":{}}` + strings.Repeat(" ", small), contract.StatusPartial, "missing: db, web."},
 			"moved away":   {500, contract.StatusPartial, "missing: db, web."},
 			"other layout": {`{"data":[]}`, contract.StatusPartial, "missing: db, web."},
 			"cut short":    {cut{}, contract.StatusPartial, "missing: db, web."},
@@ -408,6 +413,23 @@ func TestFailuresAreExplained(t *testing.T) {
 				s.expect(s.read(), c.status, c.words)
 			})
 		}
+	}
+}
+
+// Thousands of answers, each of an allowed size, cannot fill the memory together.
+func TestAllTheAnswersOfAReading(t *testing.T) {
+	s := start(t)
+	v, err := s.module(s.URL).(*reader).client.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var into any
+	if err := v.get(t.Context(), "/version", small, &into); err != nil {
+		t.Fatal(err)
+	}
+	v.read.Store(maxReading)
+	if err := v.get(t.Context(), "/version", small, &into); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Errorf("after %d MiB: %v", maxReading>>20, err)
 	}
 }
 
@@ -462,7 +484,7 @@ func TestSlowServer(t *testing.T) {
 	defer close(release)
 	begin := time.Now()
 	s.expect(s.readAt(slow.URL), contract.StatusUnavailable, "in time")
-	if d := time.Since(begin); d > limit+time.Second/2 {
+	if d := time.Since(begin); d > longest+time.Second/2 {
 		t.Errorf("took %s", d)
 	}
 }
@@ -473,7 +495,7 @@ func TestFailuresWhileRunning(t *testing.T) {
 	s := start(t)
 	s.answers["/nodes/node-b/qemu/102/config"] = `{"data":{}}`
 	c := collector.New([]collector.Source{{ID: "pve", Runners: []*module.Runner{
-		{ID: "pve", Type: "proxmox", Module: s.module(s.URL), Timeout: limit + time.Second},
+		{ID: "pve", Type: "proxmox", Module: s.module(s.URL), Timeout: longest + time.Second},
 	}}}, nil, time.Hour)
 	read := func() collector.Document {
 		c.ReadAll(t.Context())

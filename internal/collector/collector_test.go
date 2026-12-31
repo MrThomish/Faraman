@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -299,7 +300,14 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 		"duplicate":        {envelope(func(e *contract.Envelope) { e.Documents = append(e.Documents, e.Documents[0]) }), ReasonInvalid},
 		"path in an id":    {envelope(func(e *contract.Envelope) { e.Documents[0].ID = "../x" }), ReasonInvalid},
 		"text as version":  {envelope(func(e *contract.Envelope) { e.Version = "1.0 <b>" }), ReasonInvalid},
-		"long version":     {envelope(func(e *contract.Envelope) { e.Version = strings.Repeat("1", 64) }), ReasonInvalid},
+		"too many documents": {envelope(func(e *contract.Envelope) {
+			for i := range contract.MaxDocuments {
+				d := e.Documents[0]
+				d.ID = fmt.Sprint("m", i)
+				e.Documents = append(e.Documents, d)
+			}
+		}), ReasonInvalid},
+		"long version": {envelope(func(e *contract.Envelope) { e.Version = strings.Repeat("1", 64) }), ReasonInvalid},
 	} {
 		url := l.serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(c.body)) }))
 		if s := one(t, l.client, url); s.Failure != c.want {
@@ -308,6 +316,24 @@ func TestDoubtfulAnswersAreRefused(t *testing.T) {
 	}
 	if s := one(t, l.client, "https://127.0.0.1:1"); s.Failure != ReasonRefused {
 		t.Errorf("closed port: %q", s.Failure)
+	}
+}
+
+// What would fill the memory is refused before it is decoded.
+func TestAnswersTooLarge(t *testing.T) {
+	c := New(nil, nil, time.Hour)
+	const right = `{"contract":"faraman/1","documents":[]}`
+	if _, err := c.decode([]byte(right + strings.Repeat(" ", contract.MaxBytes-len(right)))); err != nil {
+		t.Errorf("the largest answer allowed: %v", err)
+	}
+	for name, body := range map[string]string{
+		"bytes":   right + strings.Repeat(" ", contract.MaxBytes-len(right)+1),
+		"values":  `{"contract":"faraman/1","documents":[` + strings.Repeat("[],", contract.MaxValues) + `[]]}`,
+		"objects": `{"contract":"faraman/1","documents":[` + strings.Repeat("{},", contract.MaxObjects) + `{}]}`,
+	} {
+		if _, err := c.decode([]byte(body)); err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Errorf("too many %s: %v", name, err)
+		}
 	}
 }
 

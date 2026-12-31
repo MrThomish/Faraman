@@ -19,13 +19,21 @@ import (
 // could misread a newer document.
 const Version = "faraman/1"
 
-// Limits protect the interface from a faulty or hostile agent.
+// Limits protect the interface from a faulty or hostile agent. The first three
+// are those of a whole answer, and hold about 60,000 DHCP leases.
 const (
+	MaxBytes     = 16 << 20
+	MaxObjects   = 50_000
+	MaxValues    = 1_000_000
 	MaxDocuments = 64
 	MaxViews     = 32
 	MaxColumns   = 32
 	MaxRows      = 200_000
 	MaxCellBytes = 16 << 10
+	// MaxNameBytes is for titles, labels and names, which pages repeat.
+	MaxNameBytes = 512
+	MaxMessages  = 256
+	MaxStates    = 64
 )
 
 // Text is a label in one or more languages, keyed by language code.
@@ -172,8 +180,13 @@ func (d *Document) Validate() error {
 	if !ValidID(d.ID) {
 		return fmt.Errorf("invalid document id %q", d.ID)
 	}
-	if err := d.Title.validate(); err != nil {
+	if err := d.Title.validate(MaxNameBytes); err != nil {
 		return fmt.Errorf("document %s: title: %w", d.ID, err)
+	}
+	for _, s := range []string{d.Module, d.Service.Name, d.Service.Version, d.Service.Format} {
+		if !valid(s, MaxNameBytes) {
+			return fmt.Errorf("document %s: invalid name of the module or of the service", d.ID)
+		}
 	}
 	switch d.Status {
 	case StatusOK, StatusPartial, StatusUnavailable, StatusUnsupported:
@@ -183,8 +196,11 @@ func (d *Document) Validate() error {
 	if d.ReadAt.IsZero() {
 		return fmt.Errorf("document %s: read_at is missing", d.ID)
 	}
+	if len(d.Messages) > MaxMessages {
+		return fmt.Errorf("document %s: too many messages", d.ID)
+	}
 	for _, m := range d.Messages {
-		if err := m.validate(); err != nil {
+		if err := m.validate(MaxCellBytes); err != nil {
 			return fmt.Errorf("document %s: message: %w", d.ID, err)
 		}
 	}
@@ -205,22 +221,29 @@ func (d *Document) Validate() error {
 	return nil
 }
 
-func (t Text) validate() error {
+func (t Text) validate(most int) error {
 	if t["en"] == "" {
 		return fmt.Errorf("english text is missing")
 	}
+	for _, s := range t {
+		if !valid(s, most) {
+			return fmt.Errorf("invalid text")
+		}
+	}
 	return nil
 }
+
+func valid(s string, most int) bool { return len(s) <= most && utf8.ValidString(s) }
 
 func (v *View) validate() error {
 	if !ValidID(v.ID) {
 		return fmt.Errorf("invalid id")
 	}
-	if err := v.Title.validate(); err != nil {
+	if err := v.Title.validate(MaxNameBytes); err != nil {
 		return err
 	}
 	if len(v.Note) > 0 {
-		if err := v.Note.validate(); err != nil {
+		if err := v.Note.validate(MaxCellBytes); err != nil {
 			return err
 		}
 	}
@@ -245,11 +268,14 @@ func (v *View) validate() error {
 			return fmt.Errorf("invalid or duplicate column %q", c.ID)
 		}
 		seen[c.ID] = true
-		if err := c.Title.validate(); err != nil {
+		if err := c.Title.validate(MaxNameBytes); err != nil {
 			return fmt.Errorf("column %s: %w", c.ID, err)
 		}
+		if len(c.States) > MaxStates {
+			return fmt.Errorf("column %s: too many states", c.ID)
+		}
 		for key, s := range c.States {
-			if err := s.Label.validate(); err != nil {
+			if err := s.Label.validate(MaxNameBytes); err != nil {
 				return fmt.Errorf("column %s: state %s: %w", c.ID, key, err)
 			}
 			switch s.Tone {
@@ -276,7 +302,7 @@ func (c *Column) check(s string) error {
 	if s == "" {
 		return nil
 	}
-	if len(s) > MaxCellBytes || !utf8.ValidString(s) {
+	if !valid(s, MaxCellBytes) {
 		return fmt.Errorf("invalid text")
 	}
 	switch c.Type {

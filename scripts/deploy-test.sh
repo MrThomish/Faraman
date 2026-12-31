@@ -163,7 +163,10 @@ get "$base/s/vpn/vpn/sessions" | grep -q laptop
 [ "$(get "$base/" | grep -c "Faraman agent, version $("$faraman" version | cut -d ' ' -f 2)<")" = 2 ]
 get "$base/s/pve/pve/guests" | grep -q '>web<'
 n=$(get "$base/s/dhcp/dhcp/leases?page=all" | grep -c '<th scope="row">')
-[ "$n" = "$leases" ] || { echo "$n rows instead of $leases"; exit 1; }
+[ "$leases" -le 2000 ] && rows=$leases || rows=100 # larger tables are shown page by page
+[ "$n" = "$rows" ] || { echo "$n rows instead of $rows"; exit 1; }
+n=$(get "$base/s/dhcp/dhcp/leases/csv" | grep -c device-)
+[ "$n" = "$leases" ] || { echo "$n rows in the file instead of $leases"; exit 1; }
 # The log says who saved a table, and not what this person was looking for.
 get -o /dev/null "$base/s/dhcp/dhcp/leases/csv?q=device-7"
 grep 'table exported' web.log | grep 'user=admin' | grep -q 'table=dhcp/dhcp/leases'
@@ -222,6 +225,26 @@ jar=admin
 
 # An agent refuses anyone without the certificate of the interface.
 if get https://127.0.0.1:19443/v1/documents >/dev/null 2>&1; then echo "the agent answers anyone"; exit 1; fi
+
+echo "== many connections"
+# Whoever opens too many loses their oldest ones, and the others still get in.
+python3 - <<'EOF'
+import socket, ssl
+def closed(s):
+    s.settimeout(1)
+    try: return s.recv(1) == b""
+    except TimeoutError: return False
+    except ConnectionResetError: return True
+for port, most in (18443, 400), (19443, 50):
+    many = [socket.create_connection(("127.0.0.1", port)) for _ in range(most + 100)]
+    if not closed(many[0]) or closed(many[-1]): raise SystemExit("connections to port %d have no limit" % port)
+    for s in many: s.close()
+context = ssl.create_default_context(cafile="pki/ca.crt")
+context.set_alpn_protocols(["h2", "http/1.1"])
+with context.wrap_socket(socket.create_connection(("127.0.0.1", 18443)), server_hostname="localhost") as s:
+    if s.selected_alpn_protocol() != "http/1.1": raise SystemExit("HTTP/2 is offered")
+EOF
+expect 200 $base/
 
 echo "== measures"
 get -o /dev/null -w "page with $leases leases: %{time_total} s, %{size_download} bytes\n" "$base/s/dhcp/dhcp/leases?page=all"

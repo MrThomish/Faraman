@@ -199,6 +199,8 @@
   "privacy.rights.any": "Vous pouvez aussi adresser une réclamation à l’autorité de protection des données de votre pays.",
   "notfound.title": "Page introuvable",
   "notfound.text": "Cette page n’existe pas, ou sa source n’a pas encore été lue.",
+  "busy.title": "Trop de pages à la fois",
+  "busy.text": "Faraman prépare d’autres pages. Rien n’a été modifié. Réessayez dans quelques secondes.",
   "back": "Revenir à la vue d’ensemble",
   "forbidden.title": "Demande refusée",
   "forbidden.text": "Cette demande ne vient pas de Faraman lui-même.",

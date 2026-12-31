@@ -54,6 +54,23 @@ Each module returns one document:
 | `percent` | Whole number from 0 to 100 |
 | `state` | Key of `states`, which gives its label and its tone (`good`, `warning`, `bad`, `neutral`) |
 
+## Limits
+
+The interface refuses the whole answer of an agent that goes past one of them, and keeps the last data. They hold about 60,000 DHCP leases.
+
+| What | At most |
+| --- | --- |
+| Size of an answer | 16 MiB |
+| Objects in an answer, written between braces | 50,000 |
+| Values in an answer: cells, rows, lists and fields | 1,000,000 |
+| Documents in an answer, views in a document, columns in a view | 64, 32 and 32 |
+| Rows in a view | 200,000 |
+| Messages in a document, states in a column | 256 and 64 |
+| A cell, a message or a note | 16 KiB |
+| A title, a label, or the name and the version of a service | 512 bytes |
+
+Texts are in UTF-8.
+
 ## Changing the contract
 
 An addition that an older interface can ignore safely keeps the version. Anything else changes it, and the interface then shows the other version as not supported.

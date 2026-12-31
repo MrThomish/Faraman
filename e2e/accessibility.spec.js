@@ -42,6 +42,24 @@ async function check(page, rules) {
 const middle = Math.ceil(pages.length / 2);
 const parts = { "first half": pages.slice(0, middle), "second half": pages.slice(middle) };
 
+// The structure is the same in both languages: one theme is enough.
+for (const [part, paths] of Object.entries(parts)) {
+  test(`every page passes the rules, ${part}, in English`, async ({ browser, site, session }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ storageState: session, colorScheme: "light", locale: "en-GB" });
+    const page = await context.newPage();
+    for (const path of paths) {
+      await test.step(path, async () => {
+        await page.goto(site + path);
+        await expect(page.locator("html")).toHaveAttribute("lang", "en");
+        await unfold(page);
+        await check(page);
+      });
+    }
+    await context.close();
+  });
+}
+
 for (const colorScheme of ["light", "dark"]) {
   for (const [part, paths] of Object.entries(parts)) {
     test(`every page passes the rules, ${part}, ${colorScheme} theme`, async ({ browser, site, session }) => {

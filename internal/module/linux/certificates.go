@@ -158,7 +158,7 @@ func servedCertificate(ctx context.Context, address string) (certificate, error)
 	given := false
 	d := tls.Dialer{Config: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS10, CipherSuites: suites, InsecureSkipVerify: true, // #nosec G402
 		// Some services then ask for a certificate of ours, and hang up.
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error { // #nosec G123 -- no session is kept to be resumed
 			if len(raw) == 0 {
 				return errNoCertificate
 			}

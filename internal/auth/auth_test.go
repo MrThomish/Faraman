@@ -199,6 +199,88 @@ func TestVisitorsCannotFillTheMemory(t *testing.T) {
 	}
 }
 
+// One machine usually chooses 64 bits of its IPv6 address as it likes.
+func TestIPv6AddressesOfOneMachine(t *testing.T) {
+	f := setup(t)
+	for i := range freeTriesPerAddress {
+		f.SignIn(fmt.Sprint("name", i), "wrong", "", fmt.Sprintf("2001:db8:1:2::%x", i+1), false)
+	}
+	if _, why := f.SignIn("alice", password, f.code("alice"), "2001:db8:1:2:ff::1", false); why != TooMany {
+		t.Errorf("from another address of the same machine: %q", why)
+	}
+	if _, why := f.SignIn("alice", password, f.code("alice"), "2001:db8:1:3::1", false); why != Accepted {
+		t.Errorf("from another network: %q", why)
+	}
+	for i := range asksPerAddress + 1 {
+		if ok := f.MayAsk(fmt.Sprint("name", i), fmt.Sprintf("2001:db8:1:2::%x", i+1)); ok != (i < asksPerAddress) {
+			t.Errorf("message %d: %v", i+1, ok)
+		}
+	}
+}
+
+// Too many names push out those who tried once, not those who insist.
+func TestWhoInsistsIsNotForgotten(t *testing.T) {
+	f := setup(t)
+	for range freeTriesPerAccount + 1 {
+		f.fail(map[string]int{"account admin": freeTriesPerAccount}, f.clock)
+	}
+	for i := range maxTracked + 100 {
+		f.fail(map[string]int{fmt.Sprint("address ", i): freeTriesPerAddress}, f.clock.Add(time.Duration(i)*time.Millisecond))
+	}
+	if len(f.failures) != maxTracked {
+		t.Errorf("%d names remembered", len(f.failures))
+	}
+	if !f.waiting(map[string]int{"account admin": 0}) {
+		t.Error("the account that was attacked has no delay any more")
+	}
+	if f.failures["address 0"] != nil || f.failures[fmt.Sprint("address ", maxTracked+99)] == nil {
+		t.Error("the oldest did not go first")
+	}
+}
+
+// Each password takes 32 MiB to check: one at a time, and nobody waits behind
+// hundreds of tries sent together by someone else.
+func TestQueueOfPasswords(t *testing.T) {
+	f := setup(t)
+	f.hashing <- struct{}{} // nothing moves
+	answers := make(chan Failure, 1000)
+	try := func(name, address string) {
+		_, why := f.SignIn(name, "wrong", "", address, false)
+		answers <- why
+	}
+	waiting := func(want int) {
+		t.Helper()
+		n := 0
+		for begin := time.Now(); time.Since(begin) < 30*time.Second; time.Sleep(time.Millisecond) {
+			f.mu.Lock()
+			n = f.queue[""]
+			f.mu.Unlock()
+			if n == want {
+				return
+			}
+		}
+		t.Fatalf("%d tries wait, want %d", n, want)
+	}
+	for i := range 3 * maxQueueEach {
+		go try(fmt.Sprint("name", i), "192.0.2.1")
+	}
+	waiting(maxQueueEach)
+	for range 2 * maxQueueEach {
+		if why := <-answers; why != TooMany {
+			t.Errorf("one try too many: %q", why)
+		}
+	}
+	for i := range 2 * maxQueue {
+		go try(fmt.Sprint("other", i), fmt.Sprint("198.51.100.", i))
+	}
+	waiting(maxQueue)
+	<-f.hashing
+	waiting(0)
+	if len(f.queue) != 0 {
+		t.Errorf("%d names left in the queue", len(f.queue))
+	}
+}
+
 // Nothing about a person stays in memory once it is of no use, even if nobody
 // signs in any more.
 func TestWhatIsOverIsForgotten(t *testing.T) {
@@ -240,6 +322,19 @@ func TestRepeatedFailuresAreSlowedDown(t *testing.T) {
 	f.clock = f.clock.Add(31 * time.Second)
 	if _, why := f.SignIn("alice", password, f.code("alice"), "a", false); why != Accepted {
 		t.Errorf("after the delay: %q", why)
+	}
+	// The delay doubles at each failure, up to a quarter of an hour.
+	keys := map[string]int{"account dave": 1}
+	for _, want := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 15 * time.Minute} {
+		f.fail(keys, f.clock)
+		f.clock = f.clock.Add(want - time.Second)
+		if !f.waiting(keys) {
+			t.Errorf("less than %s", want)
+		}
+		f.clock = f.clock.Add(2 * time.Second)
+		if f.waiting(keys) {
+			t.Errorf("more than %s", want)
+		}
 	}
 }
 

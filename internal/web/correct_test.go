@@ -1,14 +1,17 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -368,15 +371,10 @@ func (f fixed) Read(context.Context) contract.Document {
 	return contract.Document{Title: contract.Text{"en": "Test"}, Status: contract.StatusOK, ReadAt: time.Now(), Views: []contract.View{f.View}}
 }
 
-// The file that a spreadsheet opens holds no formula, whoever chose the names.
-func TestFormulasInAnExportedFile(t *testing.T) {
+// showing starts an interface that has one table, and signs in.
+func showing(t *testing.T, view contract.View) *site {
+	t.Helper()
 	d := open(t).demo
-	evil := []string{"=cmd|' /C calc'!A0", "+1", "-1", "@SUM(A1)", "\t=1", "＝1", "fine"}
-	view := contract.View{ID: "v", Kind: contract.KindTable, Title: contract.Text{"en": "V"},
-		Columns: []contract.Column{{ID: "a", Title: contract.Text{"en": "A"}, Type: contract.TypeText}, {ID: "b", Title: contract.Text{"en": "B"}, Type: contract.TypeText}}}
-	for _, name := range evil {
-		view.Rows = append(view.Rows, []string{"x", name})
-	}
 	c := collector.New([]collector.Source{{ID: "s", Name: "S", Runners: []*module.Runner{{ID: "m", Type: "m", Module: fixed{view}, Timeout: time.Second}}}}, nil, time.Minute)
 	c.ReadAll(t.Context())
 	h, err := (&Server{Collector: c, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: time.Minute, Version: "test", Insecure: true, Demo: d}).Handler()
@@ -384,9 +382,20 @@ func TestFormulasInAnExportedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(h)
-	defer server.Close()
+	t.Cleanup(server.Close)
 	jar, _ := cookiejar.New(nil)
-	s := (&site{t, server.URL, d, &http.Client{Jar: jar}}).signIn()
+	return (&site{t, server.URL, d, &http.Client{Jar: jar}}).signIn()
+}
+
+// The file that a spreadsheet opens holds no formula, whoever chose the names.
+func TestFormulasInAnExportedFile(t *testing.T) {
+	evil := []string{"=cmd|' /C calc'!A0", "+1", "-1", "@SUM(A1)", "\t=1", "＝1", "fine"}
+	view := contract.View{ID: "v", Kind: contract.KindTable, Title: contract.Text{"en": "V"},
+		Columns: []contract.Column{{ID: "a", Title: contract.Text{"en": "A"}, Type: contract.TypeText}, {ID: "b", Title: contract.Text{"en": "B"}, Type: contract.TypeText}}}
+	for _, name := range evil {
+		view.Rows = append(view.Rows, []string{"x", name})
+	}
+	s := showing(t, view)
 	_, body := s.send("GET", "/s/s/m/v/csv", nil, "Accept-Language", "en")
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(body, "\ufeff"))).ReadAll()
 	if err != nil || len(rows) != len(evil)+1 {
@@ -397,4 +406,75 @@ func TestFormulasInAnExportedFile(t *testing.T) {
 			t.Errorf("%q is written %q", name, rows[i+1][1])
 		}
 	}
+}
+
+// A page never holds more rows than a browser and the memory can take. The file
+// has them all.
+func TestLargeTables(t *testing.T) {
+	view := func(rows int) contract.View {
+		v := contract.View{ID: "v", Kind: contract.KindTable, Title: contract.Text{"en": "V"},
+			Columns: []contract.Column{{ID: "a", Title: contract.Text{"en": "A"}, Type: contract.TypeText}}}
+		for i := range rows {
+			v.Rows = append(v.Rows, []string{fmt.Sprintf("name-%05d-%s", i, strings.Repeat("x", 200))})
+		}
+		return v
+	}
+	for rows, shown := range map[int]int{maxShown: maxShown, maxShown + 1: 100} {
+		s := showing(t, view(rows))
+		if body := s.get("/s/s/m/v"); strings.Contains(body, "page=all") != (shown == rows) {
+			t.Errorf("%d rows: the button to show them all is wrong", rows)
+		}
+		body := s.get("/s/s/m/v?page=all")
+		if n := strings.Count(body, `<th scope="row"`); n != shown || !strings.HasSuffix(strings.TrimSpace(body), "</html>") {
+			t.Errorf("%d rows on the page of %d, want %d", n, rows, shown)
+		}
+		if _, file := s.send("GET", "/s/s/m/v/csv", nil); strings.Count(file, "name-") != rows {
+			t.Errorf("%d rows in the file of %d", strings.Count(file, "name-"), rows)
+		}
+	}
+}
+
+// A page is sent as it is written, after a start that is kept: a fault gives an
+// error, never half a page that looks whole.
+func TestDraft(t *testing.T) {
+	part := bytes.Repeat([]byte("x"), draftSize/2)
+	w := httptest.NewRecorder()
+	d := &draft{to: w, status: http.StatusNotFound, lang: "fr"}
+	for i := range 6 {
+		if n, err := d.Write(part); n != len(part) || err != nil {
+			t.Fatal(n, err)
+		}
+		if d.start.Len() > draftSize || (w.Body.Len() > 0) != (i > 1) {
+			t.Errorf("part %d: %d bytes kept, %d sent", i, d.start.Len(), w.Body.Len())
+		}
+	}
+	if d.send() != nil || w.Body.Len() != 3*draftSize || w.Code != http.StatusNotFound || w.Header().Get("Content-Language") != "fr" {
+		t.Errorf("%d bytes, status %d", w.Body.Len(), w.Code)
+	}
+}
+
+// Large pages take memory: one person cannot ask for hundreds at once.
+func TestTooManyPagesAtOnce(t *testing.T) {
+	v := contract.View{ID: "v", Kind: contract.KindTable, Title: contract.Text{"en": "V"},
+		Columns: []contract.Column{{ID: "a", Title: contract.Text{"en": "A"}, Type: contract.TypeText}},
+		Rows:    slices.Repeat([][]string{{strings.Repeat("x", contract.MaxCellBytes)}}, maxShown)}
+	s := showing(t, v)
+	var open []*http.Response
+	defer func() {
+		for _, r := range open {
+			_ = r.Body.Close()
+		}
+	}()
+	for i := range pagesEach { // 32 MiB each, that nobody reads
+		r, err := s.client.Get(s.url + "/s/s/m/v?page=all")
+		if err != nil || r.StatusCode != http.StatusOK {
+			t.Fatal(i, err)
+		}
+		open = append(open, r)
+	}
+	r, body := s.send("GET", "/", nil)
+	if r.StatusCode != http.StatusServiceUnavailable || r.Header.Get("Retry-After") == "" {
+		t.Errorf("one page too many: %d", r.StatusCode)
+	}
+	s.has(body, "Trop de pages à la fois")
 }

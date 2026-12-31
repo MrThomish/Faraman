@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MrThomish/faraman/internal/contract"
@@ -49,4 +50,15 @@ func UnixTime(s string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return time.Unix(n, 0).UTC(), true
+}
+
+// Some writes a list of names for a message, which stays readable when there
+// are hundreds of them.
+func Some(names []string, most int) (en, fr string) {
+	if left := len(names) - most; left > 1 {
+		start := strings.Join(names[:most], ", ")
+		return fmt.Sprintf("%s and %d others", start, left), fmt.Sprintf("%s et %d autres", start, left)
+	}
+	all := strings.Join(names, ", ")
+	return all, all
 }

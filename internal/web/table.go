@@ -14,7 +14,13 @@ import (
 	"github.com/MrThomish/faraman/internal/contract"
 )
 
-const pageSize = 100
+// maxShown is how many rows a page can hold at once. More would take seconds to
+// be read by a browser, and could stop Faraman when several people ask for them.
+// The file gives all of them.
+const (
+	pageSize = 100
+	maxShown = 2000
+)
 
 // table is a view of the contract, filtered, sorted and formatted.
 type table struct {
@@ -32,7 +38,7 @@ type table struct {
 	All      bool
 	Previous string
 	Next     string
-	Toggle   string // shows all rows, or goes back to pages
+	Toggle   string // shows all rows, or goes back to pages; empty when there are too many
 	CSV      string
 	// Hidden repeats the sort order when filters are applied.
 	Sort, Dir string
@@ -247,7 +253,7 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 	caption, _ := l.text(v.Title)
 	t := table{
 		Caption: caption, Path: path, Total: len(v.Rows), Matching: len(rows), Filtered: filtered,
-		Contains: q.Get("q"), All: q.Get("page") == "all", Page: 1, Pages: 1,
+		Contains: q.Get("q"), All: q.Get("page") == "all" && len(rows) <= maxShown, Page: 1, Pages: 1,
 	}
 	link := func(change ...string) string {
 		next := url.Values{}
@@ -297,7 +303,9 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 		if t.All {
 			t.Toggle = link("page", "")
 		} else {
-			t.Toggle = link("page", "all")
+			if len(rows) <= maxShown {
+				t.Toggle = link("page", "all")
+			}
 			n, _ := strconv.Atoi(q.Get("page"))
 			t.Page = min(max(n, 1), t.Pages)
 			if t.Page > 1 {

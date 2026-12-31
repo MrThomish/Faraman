@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -27,6 +28,7 @@ import (
 	"github.com/MrThomish/faraman/internal/auth"
 	"github.com/MrThomish/faraman/internal/collector"
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/limit"
 )
 
 //go:embed templates/*.html
@@ -114,6 +116,13 @@ func (s *Server) Handler() (http.Handler, error) {
 		s.message(w, r, http.StatusNotFound, "notfound")
 	})
 
+	// A page can hold a table of a few MiB. A browser asks for six at once at
+	// most, and someone can use two of them.
+	limited := limit.Handler(private, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "10")
+		s.message(w, r, http.StatusServiceUnavailable, "busy")
+	}), pagesAtOnce, pagesEach, func(r *http.Request) string { return viewer(r).Name })
+
 	mux := http.NewServeMux()
 	files := http.StripPrefix("/static/", http.FileServerFS(static))
 	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +164,7 @@ func (s *Server) Handler() (http.Handler, error) {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
-		private.ServeHTTP(w, r)
+		limited.ServeHTTP(w, r)
 	})
 
 	// Requests that change something must come from Faraman's own pages.
@@ -315,16 +324,62 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	if name == "search" {
 		p.Query = r.URL.Query().Get("q")
 	}
-	var out bytes.Buffer
-	if err := s.pages[name].Execute(&out, p); err != nil {
+	out := &draft{to: w, status: status, lang: l.Lang}
+	err := s.pages[name].Execute(out, p)
+	switch {
+	case err == nil:
+		_ = out.send()
+	case out.gone != nil: // nobody reads any more
+	default:
 		slog.Error("page cannot be built", "page", name, "error", err)
+		if out.sent {
+			panic(http.ErrAbortHandler) // the browser says that the page is cut
+		}
 		http.Error(w, "Internal error", http.StatusInternalServerError)
-		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Language", l.Lang)
-	w.WriteHeader(status)
-	_, _ = out.WriteTo(w)
+}
+
+// draft keeps the start of a page, so that a fault gives an error instead of
+// half a page. The rest goes to the browser as it is written: a large table read
+// slowly by several people does not fill the memory.
+type draft struct {
+	to     http.ResponseWriter
+	status int
+	lang   string
+	start  bytes.Buffer
+	sent   bool
+	gone   error
+}
+
+const draftSize = 256 << 10
+
+const (
+	pagesAtOnce = 24
+	pagesEach   = 12
+)
+
+func (d *draft) Write(b []byte) (int, error) {
+	if !d.sent && d.start.Len()+len(b) <= draftSize {
+		return d.start.Write(b)
+	}
+	if d.send() != nil {
+		return 0, d.gone
+	}
+	n, err := d.to.Write(b)
+	d.gone = err
+	return n, err
+}
+
+func (d *draft) send() error {
+	if d.sent || d.gone != nil {
+		return d.gone
+	}
+	d.sent = true
+	d.to.Header().Set("Content-Type", "text/html; charset=utf-8")
+	d.to.Header().Set("Content-Language", d.lang)
+	d.to.WriteHeader(d.status)
+	_, d.gone = d.start.WriteTo(d.to)
+	return d.gone
 }
 
 // passing are the parameters that tell once what was just done.
@@ -801,9 +856,26 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 	if v.Kind != contract.KindFacts {
 		rows, _, _, _ = l.selectRows(v, r.URL.Query())
 	}
-	var out bytes.Buffer
-	out.WriteString("\ufeff") // lets spreadsheets recognise UTF-8
-	c := csv.NewWriter(&out)
+	// The file leaves Faraman: say who took which table. The filter is left out,
+	// it may hold the name of a person's device.
+	slog.Info("table exported", "address", address(r), "user", viewer(r).Name, "table", st.ID+"/"+d.ID+"/"+v.ID)
+	// Once saved, the file is far from the warnings of the page: its name says
+	// when the data was read, and whether the page had something to say about it.
+	table, at := st.ID+"-"+d.ID+"-"+v.ID, st.LastSuccess
+	if d.Kept {
+		at = d.KeptFrom
+	}
+	if h := l.health(st, d); h.Kept != "" {
+		table += "-" + l.T("table.csv.old")
+	} else if h.Status != string(contract.StatusOK) {
+		table += "-" + l.T("table.csv.partial")
+	}
+	name := fmt.Sprintf("faraman-%s-%s.csv", table, at.In(s.Zone).Format("20060102-1504"))
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	// Written as it goes: the file of a large table does not fill the memory.
+	_, _ = io.WriteString(w, "\ufeff") // lets spreadsheets recognise UTF-8
+	c := csv.NewWriter(w)
 	c.UseCRLF = true
 	if l.Lang == "fr" {
 		c.Comma = ';' // what spreadsheets expect where the comma is decimal
@@ -823,7 +895,12 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = c.Write(header)
-	for _, row := range rows {
+	slow, start := http.NewResponseController(w), time.Now()
+	for n, row := range rows {
+		// A slow network has the usual time for each part, and ten minutes in all.
+		if n%1000 == 0 && time.Since(start) < 10*time.Minute {
+			_ = slow.SetWriteDeadline(time.Now().Add(30 * time.Second))
+		}
 		line := make([]string, len(row))
 		for i, raw := range row {
 			switch v.Columns[i].Type {
@@ -836,27 +913,11 @@ func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
 			}
 			line[i] = harmless(raw)
 		}
-		_ = c.Write(line)
+		if c.Write(line) != nil {
+			return // nobody reads any more
+		}
 	}
 	c.Flush()
-	// The file leaves Faraman: say who took which table. The filter is left out,
-	// it may hold the name of a person's device.
-	slog.Info("table exported", "address", address(r), "user", viewer(r).Name, "table", st.ID+"/"+d.ID+"/"+v.ID)
-	// Once saved, the file is far from the warnings of the page: its name says
-	// when the data was read, and whether the page had something to say about it.
-	table, at := st.ID+"-"+d.ID+"-"+v.ID, st.LastSuccess
-	if d.Kept {
-		at = d.KeptFrom
-	}
-	if h := l.health(st, d); h.Kept != "" {
-		table += "-" + l.T("table.csv.old")
-	} else if h.Status != string(contract.StatusOK) {
-		table += "-" + l.T("table.csv.partial")
-	}
-	name := fmt.Sprintf("faraman-%s-%s.csv", table, at.In(s.Zone).Format("20060102-1504"))
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	_, _ = out.WriteTo(w)
 }
 
 // harmless stops a spreadsheet from running a cell as a formula. Device names

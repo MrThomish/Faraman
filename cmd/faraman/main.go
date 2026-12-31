@@ -33,6 +33,7 @@ import (
 	"github.com/MrThomish/faraman/internal/config"
 	"github.com/MrThomish/faraman/internal/contract"
 	"github.com/MrThomish/faraman/internal/demo"
+	"github.com/MrThomish/faraman/internal/limit"
 	"github.com/MrThomish/faraman/internal/module"
 	"github.com/MrThomish/faraman/internal/module/chrony"
 	"github.com/MrThomish/faraman/internal/pki"
@@ -198,6 +199,7 @@ func runAgent(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	l = limit.Listener(l, 50) // the interface needs one connection
 	slog.Info("agent started", "version", describe(), "address", l.Addr().String(), "modules", len(c.Runners))
 	return serve(ctx, server, l)
 }
@@ -320,6 +322,7 @@ func runServe(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	l = limit.Listener(l, 400) // a browser opens six of them at most
 	slog.Info("interface started", "version", describe(), "address", l.Addr().String(), "sources", len(sources))
 	return serve(ctx, server, l)
 }

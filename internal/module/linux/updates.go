@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MrThomish/faraman/internal/module"
 )
 
 const (
@@ -155,8 +157,9 @@ func (r *reader) waiting(ctx context.Context, release map[string]string, missing
 			"Cette machine n’a pas encore de liste de paquets, donc les mises à jour en attente ne sont pas connues. « apt update » ou « dnf makecache » la télécharge.")
 		return nil
 	case errors.Is(c.err, errClosed):
-		missing(fmt.Sprintf("The agent is not allowed to read %s, so the updates that wait are not known. See “Linux machines” in the installation guide.", some(c.closed, "and %d others")),
-			fmt.Sprintf("L’agent n’a pas le droit de lire %s, donc les mises à jour en attente ne sont pas connues. Voir « Linux machines » dans le guide d’installation.", some(c.closed, "et %d autres")))
+		en, fr := module.Some(c.closed, 5)
+		missing(fmt.Sprintf("The agent is not allowed to read %s, so the updates that wait are not known. See “Linux machines” in the installation guide.", en),
+			fmt.Sprintf("L’agent n’a pas le droit de lire %s, donc les mises à jour en attente ne sont pas connues. Voir « Linux machines » dans le guide d’installation.", fr))
 		return nil
 	case c.err != nil:
 		slog.Warn("the updates cannot be counted", "error", c.err)
@@ -170,15 +173,6 @@ func (r *reader) waiting(ctx context.Context, release map[string]string, missing
 			fmt.Sprintf("Les listes de paquets de cette machine ont %d jours : les mises à jour plus récentes ne sont pas comptées. « apt update » ou « dnf makecache » les télécharge à nouveau.", days))
 	}
 	return c
-}
-
-// some names the first files of a list, and counts the others.
-func some(files []string, others string) string {
-	const most = 5
-	if left := len(files) - most; left > 1 {
-		return strings.Join(files[:most], ", ") + " " + fmt.Sprintf(others, left)
-	}
-	return strings.Join(files, ", ")
 }
 
 // closed names the files and folders that exist, but that the agent is not

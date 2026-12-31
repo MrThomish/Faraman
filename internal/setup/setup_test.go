@@ -477,6 +477,20 @@ func TestNeverReplaces(t *testing.T) {
 	}
 }
 
+// A disk that fills up, or a folder that cannot be made, leaves nothing half
+// written: the assistant can be started again.
+func TestAllTheFilesOrNone(t *testing.T) {
+	m := newMachine(t)
+	at := func(path string) file { return file{path: filepath.Join(m.Root, path), data: []byte("x"), mode: 0o600} }
+	// Nothing is wrong when the files are compared with what is there.
+	if err := m.write([]file{at("etc/a"), at("etc/b"), at("etc/a/c")}); err == nil {
+		t.Fatal("a file is made inside another one")
+	}
+	if left := m.files(); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
 // A second configuration can use an authority that already exists.
 func TestExistingAuthority(t *testing.T) {
 	m := newMachine(t)

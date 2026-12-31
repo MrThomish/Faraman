@@ -308,9 +308,6 @@ func (a *Auth) MayAsk(name, address string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
-	if len(a.asks) > maxTracked {
-		clear(a.asks)
-	}
 	keys := limits(name, address, asksPerAccount, asksPerAddress)
 	for k, most := range keys {
 		if f := a.asks[k]; f != nil && now.Before(f.until) && f.count >= most {
@@ -318,12 +315,12 @@ func (a *Auth) MayAsk(name, address string) bool {
 		}
 	}
 	for k := range keys {
-		f := a.asks[k]
-		if f == nil || !now.Before(f.until) {
-			f = &failures{until: now.Add(time.Hour)}
-			a.asks[k] = f
+		f := count(a.asks, k)
+		if !now.Before(f.until) {
+			*f = failures{until: now.Add(time.Hour)}
 		}
 		f.count++
+		f.last = now
 	}
 	return true
 }

@@ -20,6 +20,9 @@ To go back to 0.4.0 after adding one of the new modules to an agent, first take 
 ### Security
 
 - **The agent has a user of its own,** `faraman-agent`. On a machine that also runs the interface, someone who takes over the agent no longer reaches the accounts, nor the keys and passwords of the interface. The package creates this user, and your configuration does not change. In the same way, the agent of Kea can no longer read the password of the Kea API, which the group of Kea opens.
+- **Someone without an account could stop the interface or an agent,** by opening thousands of connections until the service had no memory left. This concerns 0.4.0 and the versions before it, wherever the port can be reached: update them. Connections, sign-ins that wait and pages asked at the same time are now limited, and whoever takes too much loses their own connections first. HTTP/2 is no longer offered.
+- The delays after a wrong password count an IPv6 network as one visitor. A machine used to escape them by changing its address. Names typed in large numbers no longer cancel the delays of the others.
+- An agent, or a Proxmox VE, that someone took over could fill the memory of the interface with a huge answer. The size of the answers is limited: about 60,000 DHCP leases for an agent, several thousand machines for Proxmox VE.
 - A form that stayed open while someone else changed the same account or group is refused, and shows it as it is now. It used to give back rights that had been taken away in the meantime.
 - `faraman setup` always says to put the key of the authority in a safe place, and before you import the authority in a browser.
 - An error of the mail server that quotes an e-mail address no longer brings this address into the log.
@@ -50,6 +53,7 @@ To go back to 0.4.0 after adding one of the new modules to an agent, first take 
 - In the dark theme, the search field of the header has a visible outline.
 - `faraman setup` asks for the ID of the token of Proxmox VE, then for its secret, as Proxmox VE shows them. It used to ask for both in one line, which nothing shows in this form.
 - `faraman setup` no longer asks to copy a file to the very machine where it runs, nor to open a port that only this machine uses. Two services on one machine become one agent. When one of its commands fails, it lists those that remain.
+- "Show all rows" is offered up to 2,000 rows. A larger table is shown page by page, and its CSV file still has everything.
 - The name of a CSV file gives the time when its data was read, instead of that of the export. It also says when the page showed old or incomplete data, for example `faraman-vpn-vpn-sessions-old-data-20261229-1805.csv`. The table itself does not change.
 - `faraman agent -check` waits for the end of the count of the updates, which can be long on a slow machine. This check and that of the interface refuse a port written in a wrong way.
 - What follows the last brace of a configuration file is refused. It used to be ignored without a word. So is a file of accounts from which someone deleted a role by hand: such an account used to see everything.

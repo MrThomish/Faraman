@@ -47,8 +47,15 @@ func Collect(ctx context.Context, name string, runners []*module.Runner) contrac
 }
 
 // Server returns an HTTP server with safe limits.
+//
+// HTTP/2 is left out: in one connection, someone who is not known yet can open a
+// hundred requests, never read the answers, and fill the memory. The pages are
+// light enough for HTTP/1.1, and an agent gets one request at a time.
 func Server(h http.Handler) *http.Server {
+	only := new(http.Protocols)
+	only.SetHTTP1(true)
 	return &http.Server{
+		Protocols:         only,
 		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

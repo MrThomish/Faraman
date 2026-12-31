@@ -147,8 +147,9 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	}
 	if len(closed) > 0 {
 		r.kept.Doubt()
-		say(contract.StatusPartial, "These interfaces of WireGuard cannot be read: "+strings.Join(closed, ", ")+".",
-			"Ces interfaces de WireGuard ne peuvent pas être lues : "+strings.Join(closed, ", ")+".")
+		en, fr := module.Some(closed, 20)
+		say(contract.StatusPartial, "These interfaces of WireGuard cannot be read: "+en+".",
+			"Ces interfaces de WireGuard ne peuvent pas être lues : "+fr+".")
 	}
 	doc.DataAt = &at
 	doc.Views = []contract.View{peersView(peers, len(devices) > 1), devicesView(devices)}

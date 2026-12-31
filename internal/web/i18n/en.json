@@ -199,6 +199,8 @@
   "privacy.rights.any": "You can also complain to the data protection authority of your country.",
   "notfound.title": "Page not found",
   "notfound.text": "This page does not exist, or its source has not been read yet.",
+  "busy.title": "Too many pages at once",
+  "busy.text": "Faraman is building other pages. Nothing was changed. Try again in a few seconds.",
   "back": "Back to the overview",
   "forbidden.title": "Request refused",
   "forbidden.text": "This request did not come from Faraman itself.",

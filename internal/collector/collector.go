@@ -21,10 +21,9 @@ import (
 
 	"github.com/MrThomish/faraman/internal/agent"
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/limit"
 	"github.com/MrThomish/faraman/internal/module"
 )
-
-const maxAnswer = 64 << 20
 
 // Reason says why a source could not be read. The interface translates it.
 type Reason string
@@ -76,8 +75,11 @@ type Document struct {
 type Collector struct {
 	client  *http.Client
 	refresh time.Duration
-	mu      sync.RWMutex
-	states  []State
+	// decoding lets one answer be decoded at a time, which bounds the memory
+	// that several machines taken over together could use.
+	decoding sync.Mutex
+	mu       sync.RWMutex
+	states   []State
 }
 
 // New prepares a collector. Start must then be called.
@@ -228,13 +230,19 @@ func (c *Collector) fetch(ctx context.Context, s Source) (*contract.Envelope, er
 	if resp.StatusCode != http.StatusOK {
 		return nil, errInvalid
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, contract.MaxBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(body) > maxAnswer {
-		return nil, errInvalid
+	return c.decode(body)
+}
+
+func (c *Collector) decode(body []byte) (*contract.Envelope, error) {
+	if len(body) > contract.MaxBytes || !limit.JSON(body, contract.MaxObjects, contract.MaxValues) {
+		return nil, errors.Join(errInvalid, errors.New("the answer is too large"))
 	}
+	c.decoding.Lock()
+	defer c.decoding.Unlock()
 	// The version is read first: the rest may be laid out differently.
 	var v struct {
 		Contract string `json:"contract"`

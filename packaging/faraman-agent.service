@@ -12,6 +12,8 @@ ExecStart=/usr/local/bin/faraman agent -config /etc/faraman/agent.json
 Restart=on-failure
 RestartSec=5
 MemoryMax=128M
+# Go then cleans its memory before the limit, rather than being stopped there.
+Environment=GOMEMLIMIT=100MiB
 
 # The agent only reads. Give it access to the files of the service, or to the
 # state of the machine, with a drop-in, see docs/install.md.

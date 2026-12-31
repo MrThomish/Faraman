@@ -10,6 +10,7 @@
 | `internal/module/chrony`, `internal/module/kea`, `internal/module/linux`, `internal/module/openvpn`, `internal/module/proxmox`, `internal/module/wireguard` | The modules, which share `internal/module/view` |
 | `internal/modules` | List of the modules built in |
 | `internal/agent` | Serves the documents of the modules |
+| `internal/limit` | Bounds what strangers, agents and services can take of the memory |
 | `internal/collector` | Reads the agents and the modules without agent, keeps the last answer |
 | `internal/auth` | Accounts, groups, second factor, sessions |
 | `internal/pki` | Certificates between interface and agents |
@@ -153,12 +154,15 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | The interface is compromised | The attacker sees what it shows, can read the agents, and can change the accounts of Faraman. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
 | The token of Proxmox VE is stolen | It can read the settings of the guests and of the hosts, not change them. It is kept in a file of its own, sent only to a server whose certificate is trusted, and can be revoked in Proxmox VE. |
 | A secret of the configuration leaks | The module decodes only the fields it shows, and error messages never quote the file. Values of DHCP options are shown: do not store a secret there. |
-| A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. |
+| A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. An IPv6 address counts with its whole network, `/64`, because one machine can usually take any address of it ([RFC 8981](https://www.rfc-editor.org/rfc/rfc8981)). |
+| Someone without an account floods the interface or an agent | 400 connections at most for the interface, 50 for an agent: whoever has the most loses the oldest of theirs, so that the others still get in. Passwords are checked one at a time, and the queue is short: past it, the answer is to try again later. HTTP/2 is not offered, because one connection could then ask for a hundred pages and read none. Forms of more than 16 KiB are refused. |
+| An agent or a Proxmox VE gives endless answers | [Limits](contract.md#limits) on the answer of an agent, checked before it is decoded, one answer at a time. The same for the API of Proxmox VE. An answer that is too large is refused as a whole, and the last data stays. |
+| An account asks for many large pages | 12 at a time for an account, 24 in all, then the page says to try again. A page shows 2,000 rows at most and is sent as it is written, as the CSV files are. |
 | A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. It does not suffice to change an account, and an administrator can end it. |
 | The accounts file leaks, for example in a backup | Passwords are hashed, second factors and e-mail addresses are encrypted. The key is not in the same folder. |
 | An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
 | Someone reads the mailbox of an account | A link sent by e-mail also asks for the other factor. Each change is announced to the address in place before it. |
-| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Faraman forget the others. |
+| Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address or an IPv6 network. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Faraman forget the others. |
 | The mail server is listened to or imitated | TLS is mandatory and the certificate is checked, unless the server is on the same machine. The password of the mailbox is in a file of its own and is never sent without TLS. |
 | Someone sees more than their rights | One filter for all pages, applied at each request. Rights that make no sense in the accounts file stop the program rather than being guessed. |
 | Another site acts for the reader | Requests from other origins are refused, and the content security policy allows no outside resource. |
@@ -174,4 +178,6 @@ Known limits:
 - The link of a new account is not sent by e-mail: it would open the account alone. An administrator hands it over by another means.
 - Messages are not kept: those that wait when the interface stops, or that the mail server refuses, are lost. The log says so for refused ones.
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
+- Behind a server that relays all visitors, Faraman sees one address only: the limits by address then apply to everybody together.
+- Many machines together, each with a few connections, can still make the interface slow or keep people out while it lasts. A firewall in front of it, or a VPN, is the answer to that.
 - An expired certificate is reported only once it has expired.

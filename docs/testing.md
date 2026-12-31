@@ -66,6 +66,9 @@ On 31 December 2026, after a review of the whole repository, most parts of the p
 - The updates that wait were compared with what `apt` and `dnf` say, with older packages installed on purpose. Updates, and those for security among them: 36 and 21 on Debian 13, 67 and 46 on Ubuntu 24.04, 33 and 27 on AlmaLinux 9, 31 and 27 on AlmaLinux 10, 45 and 20 on Fedora 45.
 - OpenVPN with a password that is refused, without certificates of the clients, and with a network behind a client. Kea with reservations by address, by name and for the whole server, taken by another device or not.
 
+- Attacks from a network of containers, the interface and the agent having the memory that their services allow, 256 and 128 MB. Four machines opened up to 6,000 connections each without finishing them, sent requests in advance without reading the answers, or forms without an end. The interface used up to 140 MB and still answered someone else, sometimes after 5 seconds. During the attack with forms, signing in only gave "try again later". Under the same attack, the agent answered the interface within a second. An agent and a Proxmox VE taken over were imitated too, with answers made to take as much memory as possible, and an account that opens 60 large pages at once and reads them slowly: up to 200 MB. Before the corrections, several of these attacks stopped the program.
+- 60,000 DHCP leases: the agent used up to 107 MB, the interface 114, and the table came in 0.02 seconds a page.
+
 Not tried with this version: a real installation, a real Proxmox VE, a real WireGuard device.
 
 ## State of Linux machines
@@ -160,8 +163,8 @@ GitHub Actions runs the browser tests in Chromium. In December 2026 they were al
 
 | Measure | Target | Prototype, 1,000 leases |
 | --- | --- | --- |
-| Memory of the interface | under 100 MiB | 29 MiB, peak 98 MiB when someone signs in |
-| Memory of an agent | under 30 MiB | 18 MiB (DHCP), 13 MiB (VPN), 16 MiB (Linux). Once an hour, apt or dnf adds 90 to 164 MB for one or two seconds |
+| Memory of the interface | under 100 MiB | 29 MiB, peak 80 MiB when someone signs in |
+| Memory of an agent | under 30 MiB | 18 MiB (DHCP), 14 MiB (VPN), 16 MiB (Linux). Once an hour, apt or dnf adds 90 to 164 MB for a few seconds |
 | Table of 1,000 leases | under 1 s | 0.1 s |
 
 Measured by `scripts/deploy-test.sh` on a 4-core cloud machine, everything on the same host. The time is that of the server, without display by the browser.

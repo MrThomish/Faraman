@@ -14,14 +14,24 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/MrThomish/faraman/internal/contract"
+	"github.com/MrThomish/faraman/internal/limit"
 	"github.com/MrThomish/faraman/internal/module"
 	"github.com/MrThomish/faraman/internal/pki"
 )
 
-const maxAnswer = 32 << 20
+// An answer is refused past these sizes, which hold several thousand machines.
+// small is for one machine, and maxReading for all the answers of one reading.
+const (
+	maxAnswer  = 8 << 20
+	small      = 256 << 10
+	maxReading = 32 << 20
+	maxObjects = 20_000
+	maxValues  = 500_000
+)
 
 // tokenPattern is what "pveum user token add" gives: USER@REALM!NAME=SECRET.
 var tokenPattern = regexp.MustCompile(`^[^\s:/@!=]+@[A-Za-z][A-Za-z0-9.\-_]+![A-Za-z][A-Za-z0-9.\-_]+=[0-9a-fA-F-]{36}$`)
@@ -60,6 +70,7 @@ type client struct {
 type session struct {
 	base, token string
 	http        *http.Client
+	read        atomic.Int64 // bytes received
 }
 
 func (c *client) open() (*session, error) {
@@ -115,8 +126,8 @@ func readToken(path string) (string, error) {
 	return token, nil
 }
 
-// get reads one path of the API into a value.
-func (s *session) get(ctx context.Context, path string, into any) error {
+// get reads one path of the API into a value, from an answer of a limited size.
+func (s *session) get(ctx context.Context, path string, most int64, into any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/api2/json"+path, nil)
 	if err != nil {
 		return err
@@ -142,14 +153,19 @@ func (s *session) get(ctx context.Context, path string, into any) error {
 			fmt.Sprintf("Proxmox VE answers with error %d.", resp.StatusCode),
 			fmt.Sprintf("Proxmox VE répond par l’erreur %d.", resp.StatusCode))
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	if err != nil {
 		return explain(err)
+	}
+	if int64(len(body)) > most || s.read.Add(int64(len(body))) > maxReading || !limit.JSON(body, maxObjects, maxValues) {
+		return unsupported(
+			"The answer of Proxmox VE is too large for Faraman.",
+			"La réponse de Proxmox VE est trop grande pour Faraman.")
 	}
 	var answer struct {
 		Data json.RawMessage `json:"data"`
 	}
-	if len(body) > maxAnswer || json.Unmarshal(body, &answer) != nil ||
+	if json.Unmarshal(body, &answer) != nil ||
 		len(answer.Data) == 0 || string(answer.Data) == "null" || json.Unmarshal(answer.Data, into) != nil {
 		return errAnswer
 	}

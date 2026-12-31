@@ -12,7 +12,7 @@ At each change, with [axe-core](https://github.com/dequelabs/axe-core) and tests
 
 On the main pages: use with the keyboard alone, with a visible focus, errors and failures written in words, and the forced colours of a device.
 
-A few pages are not opened by these tests, for example those that follow an access link, and the pages in English are only checked with axe-core by hand.
+The pages in English pass axe-core too, in the light theme. A few pages are not opened by these tests, for example those that follow an access link.
 
 The other sets of colours only change colours: on every page and in both themes, axe-core checks their contrasts. High contrast must reach 7:1 for every text (criterion 1.4.6).
 
