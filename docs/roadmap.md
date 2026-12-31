@@ -7,7 +7,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | Part | State |
 | --- | --- |
 | Kea DHCPv4 and OpenVPN modules | Tried on one real installation, from version 0.1.0 to the draft of 0.5.0, restart of the machines included. See [testing.md](testing.md#real-installation) |
-| Proxmox VE module | Tried on one real server in December 2026: version 9.3.1, one host with virtual machines. Containers, clusters, other versions and failures are tested with made-up answers only. See [testing.md](testing.md#real-installation) |
+| Proxmox VE module | Tried in December 2026 with version 9.3.1: on one real installation, one host with virtual machines, then on servers made for the test, with containers, a cluster of two hosts and failures. Other versions and high availability are tested with made-up answers only. See [testing.md](testing.md#proxmox-ve) |
 | Linux machines module | Tried on every supported system, in containers for some, checked on the supported ones by GitHub Actions, and tried on one real installation, where no update waited and no service had failed. See [testing.md](testing.md#state-of-linux-machines) |
 | chrony module | Tried with five versions of chrony in containers, checked on the supported systems by GitHub Actions, and tried on one real installation, with version 4.6.1. See [testing.md](testing.md#chrony) |
 | WireGuard module | Tried with three versions of its tools in containers, and with the WireGuard of the kernel on the supported systems by GitHub Actions. Tried on one real virtual machine, with made-up peers only. See [testing.md](testing.md#wireguard) |
@@ -26,7 +26,8 @@ A draft of 0.5.0 was tried on this installation, then replaced: the version that
 
 - [x] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. See [releasing.md](releasing.md).
 - [x] Try the Proxmox VE module on a real server.
-- [ ] Replace the written test answer of Proxmox VE with a recorded one, without real names. Try containers and a cluster on a real server if someone uses them.
+- [ ] Replace the written test answer of Proxmox VE with a recorded one, without real names.
+- [x] Try containers, failures and a cluster of Proxmox VE with real servers.
 - [ ] Test the pages with screen readers, and review them against the RGAA grid.
 - [x] Add a module for the state of Linux machines: updates, restart, services, disks, certificates.
 - [x] Add a module for chrony, the time server.
