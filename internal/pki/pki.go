@@ -28,6 +28,16 @@ const (
 	LeafLifetime      = 825 * 24 * time.Hour
 )
 
+// leafLife is the period of a certificate of the interface or of an agent. It
+// begins an hour early, for the machines whose clock is late, and that hour
+// counts in the lifetime, like the last second (RFC 5280, section 4.1.2.5).
+// Apple devices refuse a web certificate that lasts longer than 825 days, even
+// when its authority is trusted (https://support.apple.com/103769).
+func leafLife(now time.Time) (from, to time.Time) {
+	from = now.Add(-time.Hour)
+	return from, from.Add(LeafLifetime - time.Second)
+}
+
 // Pair is a certificate and its private key, in PEM.
 type Pair struct{ Cert, Key []byte }
 
@@ -46,9 +56,10 @@ func NewServer(ca Pair, name string, hosts []string, now time.Time) (Pair, error
 	if len(hosts) == 0 {
 		return Pair{}, errors.New("at least one host name or address is required")
 	}
+	from, to := leafLife(now)
 	t := &x509.Certificate{
 		Subject:   pkix.Name{CommonName: name},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(LeafLifetime),
+		NotBefore: from, NotAfter: to,
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	for _, h := range hosts {
@@ -63,9 +74,10 @@ func NewServer(ca Pair, name string, hosts []string, now time.Time) (Pair, error
 
 // NewClient creates the certificate with which the interface reads agents.
 func NewClient(ca Pair, name string, now time.Time) (Pair, error) {
+	from, to := leafLife(now)
 	return create(&x509.Certificate{
 		Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(LeafLifetime),
+		NotBefore: from, NotAfter: to,
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 	}, &ca)
 }
