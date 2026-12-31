@@ -1,0 +1,60 @@
+# Answers on faraman-aide.socket: the same thing, whatever is asked.
+[Unit]
+Description=Result of the daily check of AIDE, for the Faraman agent
+Documentation=https://github.com/MrThomish/faraman
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+# The user of AIDE on Debian and Ubuntu, who owns the report and the reference.
+# The daily check itself has more rights, which this service does not get.
+User=_aide
+# The date of the report, its result and its numbers, up to its first list of
+# files, then whether it has its last line and the date of the reference. No name
+# of a file ever leaves this service. The shell only runs this fixed text.
+# Without its last line, the answer was cut short.
+ExecStart=/bin/sh -c '\
+  PATH=/usr/bin; report=/var/log/aide/aide.log; reference=/var/lib/aide/aide.db; \
+  echo "[report]"; if [ -e $$report ]; then \
+    stat -L -c %%Y $$report || exit; \
+    sed -n -e "/^---/q" \
+      -e "s/^[* ]*\\(AIDE returned with [a-z ]*[0-9]*\\)\\..*/\\1/p" \
+      -e "/^ *[NTARC][a-z ]* entries:[[:space:]]*[0-9][0-9]*$$/p" $$report || exit; \
+    tail -n 2 $$report | grep -o "^End of AIDE daily aide check"; \
+  fi; \
+  echo "[reference]"; if [ -e $$reference ]; then stat -L -c %%Y $$reference || exit; fi; \
+  echo "[end]"'
+StandardInput=null
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=5
+# No line in the log each time that the agent reads, only what the program
+# complains about.
+LogLevelMax=notice
+SyslogLevel=notice
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077

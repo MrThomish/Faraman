@@ -936,7 +936,7 @@ func FuzzAnswers(f *testing.F) {
 		}}}
 		var about machine
 		_ = m.systemd(t.Context(), &about)
-		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c, now), updatesView(c.list), servicesView(about.failed)}}
+		d := contract.Document{ReadAt: now, Title: contract.Text{"en": "x"}, Status: contract.StatusOK, Views: []contract.View{machineView(&about, &c, nil, false, now), updatesView(c.list), servicesView(about.failed)}}
 		check(t, d)
 	})
 }

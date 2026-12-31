@@ -49,8 +49,9 @@ func when(t time.Time) string {
 }
 
 // machineView is a summary: its states hold the numbers, so that an icon and
-// words say at once whether there is something to do.
-func machineView(m *machine, waiting *count, now time.Time) contract.View {
+// words say at once whether there is something to do. The line of AIDE is only
+// there when the agent reads it.
+func machineView(m *machine, waiting *count, aide *integrity, withAIDE bool, now time.Time) contract.View {
 	v := contract.View{ID: "machine", Kind: contract.KindFacts,
 		Title: contract.Text{"en": "Machine", "fr": "Machine"},
 		Note: contract.Text{
@@ -90,6 +91,10 @@ func machineView(m *machine, waiting *count, now time.Time) contract.View {
 			services[servicesKey] = view.State(contract.ToneBad, n, n)
 		}
 	}
+	files := ""
+	if aide != nil {
+		files = aide.state
+	}
 	fixed := func(s string) func(*machine) string { return func(*machine) string { return s } }
 	view.Fill(&v, []*machine{m}, []view.Field[*machine]{
 		{Column: view.Searched(view.Column("name", contract.TypeText, "Name", "Nom")), Cell: fixed(m.name)},
@@ -101,6 +106,7 @@ func machineView(m *machine, waiting *count, now time.Time) contract.View {
 		{Column: view.States("updates", "Updates waiting", "Mises à jour en attente", updates), Cell: fixed(updatesKey)},
 		{Column: view.Column("held", contract.TypeNumber, "Updates held back", "Mises à jour retenues"), Cell: fixed(held), Hidden: held == "" || held == "0"},
 		{Column: view.Column("lists", contract.TypeTime, "Lists of packages", "Listes de paquets"), Cell: fixed(lists)},
+		{Column: view.States("integrity", "File integrity (AIDE)", "Intégrité des fichiers (AIDE)", aide.states()), Cell: fixed(files), Hidden: !withAIDE},
 	})
 	return v
 }
