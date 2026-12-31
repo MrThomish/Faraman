@@ -525,6 +525,13 @@ func TestRestart(t *testing.T) {
 		{"6.12.0-124.8.1.el10_1.x86_64", []string{"6.12.0-124.el10.x86_64", "6.12.0-124.8.1.el10_1.x86_64", "6.12.0-200.el10.x86_64+rt"}, false, "no"},
 		{"7.0.4-300.fc45.x86_64", []string{"7.0.4-300.fc45.x86_64", "7.0.10-300.fc45.x86_64", "0-rescue-0123456789abcdef"}, false, "kernel"},
 		{"6.14.11-4-pve", []string{"6.14.11-4-pve", "6.17.2-1-pve"}, false, "kernel"},
+		// ARM. A Raspberry Pi holds a kernel for each of its models, and starts one.
+		{"6.12.57+deb13-arm64", []string{"6.12.57+deb13-arm64", "6.12.63+deb13-arm64", "6.12.73+deb13-cloud-arm64"}, false, "kernel"},
+		{"6.18.51+rpt-rpi-v8", []string{"6.18.51+rpt-rpi-2712", "6.18.51+rpt-rpi-v8", "6.18.65+rpt-rpi-2712", "6.18.65+rpt-rpi-v8"}, false, "kernel"},
+		{"6.18.65+rpt-rpi-2712", []string{"6.18.51+rpt-rpi-2712", "6.18.51+rpt-rpi-v8", "6.18.65+rpt-rpi-2712", "6.18.65+rpt-rpi-v8"}, false, "no"},
+		{"6.8.0-1030-raspi", []string{"6.8.0-1030-raspi", "6.8.0-1043-raspi"}, false, "kernel"},
+		{"6.12.0-124.el10.aarch64", []string{"6.12.0-124.el10.aarch64", "6.12.0-124.8.1.el10_1.aarch64"}, false, "kernel"},
+		{"6.12.0-124.8.1.el10_1.aarch64", []string{"6.12.0-124.8.1.el10_1.aarch64", "6.12.0-200.el10.aarch64+64k"}, false, "no"},
 		{"6.12.57+deb13-amd64", []string{"6.12.57+deb13-amd64"}, true, "asked"},
 		// The kernel of a container is that of its host.
 		{"6.14.11-4-pve", nil, false, ""},

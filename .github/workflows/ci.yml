@@ -88,13 +88,14 @@ jobs:
 
   systems:
     # The installation guide on the Ubuntu versions listed in README.md: with
-    # the package on one, by hand and then with the package on the other. Each
-    # run gets a new machine, so it can be changed.
+    # the package on one, by hand and then with the package on the other. "-arm"
+    # is a machine with a 64-bit ARM processor. Each run gets a new machine, so
+    # it can be changed.
     if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-24.04, ubuntu-26.04]
+        system: [ubuntu-24.04, ubuntu-26.04, ubuntu-24.04-arm, ubuntu-26.04-arm]
     runs-on: ${{ matrix.system }}
     timeout-minutes: 10
     steps:
@@ -107,21 +108,51 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends rpm
           sh scripts/build-release.sh
-          install -D dist/faraman-dev-*-linux-amd64 next/faraman
-          sh scripts/build-packages.sh next/faraman 9.0.0 2026-12-28
+          for arch in amd64 arm64; do
+            install -D dist/faraman-dev-*-linux-$arch next/faraman-$arch
+            sh scripts/build-packages.sh next/faraman-$arch 9.0.0 2026-12-28
+          done
       - name: Installation with real Kea and OpenVPN servers
         run: |
           try() { sudo TEST_MACHINE=yes sh scripts/systemd-test.sh "$@"; }
-          if [ ${{ matrix.system }} = ubuntu-24.04 ]; then
-            try install dist/faraman-dev-*-linux-amd64
-            try folder
-            try switch dist/*.deb
-          else
-            try install dist/*.deb
-            try folder
-          fi
-          try update next/*.deb dist/*.deb
+          arch=$(dpkg --print-architecture)
+          case ${{ matrix.system }} in
+            ubuntu-24.04*)
+              try install dist/faraman-dev-*-linux-$arch
+              try folder
+              try switch dist/*_$arch.deb
+              ;;
+            *)
+              try install dist/*_$arch.deb
+              try folder
+              ;;
+          esac
+          try update next/*_$arch.deb dist/*_$arch.deb
           try remove
+
+  arm:
+    # What the other jobs do on an Intel or AMD processor, on a 64-bit ARM one.
+    # The tests run as the program is published, without cgo. The pages are the
+    # same for every processor: the job "browser" is enough for them.
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27.x"
+      - name: Tests
+        run: CGO_ENABLED=0 go test -count=1 ./...
+      - name: Build, the way a version is built
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends rpm
+          sh scripts/build-release.sh
+      - name: Complete installation
+        run: sh scripts/deploy-test.sh dist/faraman-dev-*-linux-arm64 1000
+      - name: The interface in a container
+        run: sudo sh scripts/image-test.sh dist/*-image-arm64.tar.gz dist/compose.yaml dist/faraman-dev-*-linux-arm64
 
   browser:
     if: ${{ !github.event.pull_request.draft }}
@@ -154,7 +185,7 @@ jobs:
         with:
           name: faraman-image
           path: |
-            dist/*-image-amd64.tar.gz
+            dist/*-image-*.tar.gz
             dist/compose.yaml
             dist/SHA256SUMS
           if-no-files-found: error

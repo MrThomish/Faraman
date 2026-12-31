@@ -9,7 +9,6 @@ set -eu
 repository=$(realpath "$(dirname "$0")/..")
 package=$(realpath "$2")
 later=$(realpath "$3")
-type=${package##*.}
 case "$1" in
   debian-13)
     url=https://cloud.debian.org/images/cloud/trixie/latest
@@ -66,13 +65,17 @@ started() {
 started none
 vm sudo cloud-init status --wait > /dev/null || true
 tar -C "$repository" -cf - packaging scripts | vm tar -xf -
-vm "cat > first.$type" < "$package"
-vm "cat > later.$type" < "$later"
-vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install "first.$type"
+# A .deb comes with that of the other processor, for apt to choose.
+send() { vm mkdir "$1" && (cd "$(dirname "$2")" && case "$2" in *.deb) tar -cf - "$(basename "${2%_*}")"_*.deb ;; *) tar -cf - "$(basename "$2")" ;; esac) | vm tar -C "$1" -xf -; }
+send first "$package"
+send later "$later"
+first=first/$(basename "$package")
+later=later/$(basename "$later")
+vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install "$first"
 
 echo "== restart"
 vm sudo systemctl reboot || true
 started "$boot"
 vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh restarted
-vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh update "later.$type" "first.$type"
+vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh update "$later" "$first"
 vm sudo TEST_MACHINE=yes sh scripts/systemd-test.sh remove

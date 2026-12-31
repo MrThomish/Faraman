@@ -168,8 +168,10 @@ END
   fi
   rm -rf release
   mkdir release
-  cp "$1" release/
-  sh "$src/scripts/build-index.sh" "release/$(basename "$1")" 2026-12-28 faraman.asc
+  # With the package of the other processor when it is there, as in a version:
+  # apt must take the right one.
+  for path in "${1%_*}"_*.deb; do cp "$path" release/; done
+  sh "$src/scripts/build-index.sh" 2026-12-28 faraman.asc release/*.deb
 }
 sign() {
   rm -f release/InRelease

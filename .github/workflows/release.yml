@@ -47,11 +47,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  arm:
+    # The same files on a machine with a 64-bit ARM processor, which the one
+    # that builds them does not have.
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release
+          path: dist
+      - name: Complete installation, with the program to publish
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          chmod +x dist/faraman-*-linux-arm64
+          sh scripts/deploy-test.sh dist/faraman-*-linux-arm64 1000
+      - name: The interface in a container, with the image to publish
+        run: sudo sh scripts/image-test.sh dist/*-image-arm64.tar.gz dist/compose.yaml dist/faraman-*-linux-arm64
+
   sign:
     # The only job that can read the key of the packages, after the owner has
     # approved it. It runs no code of the repository. To sign on another
     # machine, write "if: false" here, see docs/releasing.md.
-    needs: build
+    needs: [build, arm]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: signing
@@ -98,8 +118,8 @@ jobs:
 
   draft:
     # The only job that can write. It runs no code of the repository.
-    needs: [build, sign]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    needs: [build, arm, sign]
+    if: ${{ !cancelled() && needs.arm.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

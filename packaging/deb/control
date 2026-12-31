@@ -1,6 +1,6 @@
 Package: faraman
 Version: @VERSION@
-Architecture: amd64
+Architecture: @ARCH@
 Maintainer: MrThomish <MrThomish@users.noreply.github.com>
 Installed-Size: @SIZE@
 Depends: systemd (>= 245)
