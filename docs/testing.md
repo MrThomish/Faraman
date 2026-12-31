@@ -20,7 +20,7 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 | First day of the month, and before each version | `ci.yml` and `systems.yml`, whole |
 | First day of the month | `proxmox.yml`, whole. A version does not wait for it |
 
-The rules of the repository require five of these checks before a merge into `main`: `code`, `windows`, `browser` and the `systems` of Ubuntu 24.04 and 26.04 on an Intel or AMD processor. Those on [ARM](#arm-processors) must pass too, but nothing blocks the merge by itself. After a version is published, `published.yml` installs it from GitHub, on both kinds of processors.
+The rules of the repository require eight checks before a merge into `main`, all from `ci.yml`: `code`, `windows`, `browser`, `arm`, and the `systems` of Ubuntu 24.04 and 26.04, both on an Intel or AMD processor and on an [ARM](#arm-processors) one. The other workflows must pass too when they run, but nothing blocks the merge by itself. After a version is published, `published.yml` installs it from GitHub, on both kinds of processors.
 
 ## Fixtures
 
