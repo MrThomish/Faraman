@@ -6,25 +6,24 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 
 | Part | State |
 | --- | --- |
-| Kea DHCPv4 and OpenVPN modules | Tried on one real installation, from version 0.1.0 to the draft of 0.5.0, restart of the machines included. See [testing.md](testing.md#real-installation) |
+| Kea DHCPv4 and OpenVPN modules | Tried on one real installation, from version 0.1.0 to 0.5.0, restart of the machines included. See [testing.md](testing.md#real-installation) |
 | Proxmox VE module | Tried in December 2026 with version 9.3.1: on one real installation, one host with virtual machines, then on servers made for the test, with containers, a cluster of two hosts and failures. Other versions and high availability are tested with made-up answers only. See [testing.md](testing.md#proxmox-ve) |
 | Linux machines module | Tried on every supported system, in containers for some, checked on the supported ones by GitHub Actions, and tried on one real installation, where no update waited and no service had failed. See [testing.md](testing.md#state-of-linux-machines) |
 | chrony module | Tried with five versions of chrony in containers, checked on the supported systems by GitHub Actions, and tried on one real installation, with version 4.6.1. See [testing.md](testing.md#chrony) |
 | WireGuard module | Tried with three versions of its tools in containers, and with the WireGuard of the kernel on the supported systems by GitHub Actions. Tried on one real virtual machine, with made-up peers only. See [testing.md](testing.md#wireguard) |
 | Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. So was blocking the first administrator. Resets, open sessions and lost access by e-mail are tested with made-up accounts only |
 | Certificate of the pages, in the interface | Tested with made-up authorities, over HTTPS and in a browser. Not yet tried on a real installation, nor with an authority that is really used. See [testing.md](testing.md#certificate-of-the-pages) |
-| Packages | Tested on the supported systems with made-up clients. Since 0.5.0, `apt` installs the published version from GitHub, checked after each publication on Debian 12 and 13, Ubuntu 24.04 and 26.04. The change from 0.1.0 to the Debian package, then the updates to 0.3.0 and from 0.4.0 to the draft of 0.5.0, were done on one real installation, for the interface and the agents. Going back was done for one agent. The `.rpm` was not tried there |
+| Packages | Tested on the supported systems with made-up clients. Since 0.5.0, `apt` installs the published version from GitHub, checked after each publication on Debian 12 and 13, Ubuntu 24.04 and 26.04. The change from 0.1.0 to the Debian package, then the updates to 0.3.0, from 0.4.0 to a draft of 0.5.0, and from this draft to the published 0.5.0, were done on one real installation, for the interface and the agents. Going back was done there for one agent, from the draft. Neither `apt` from GitHub nor the `.rpm` was tried there |
 | Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0, then for an interface on port 443 and an agent of WireGuard, with the draft of 0.5.0 |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
 | Accessibility | Reviewed by its authors with the grid of RGAA 4.1.2, and checked by automatic tools at each change. No screen reader and no independent audit yet. See [accessibility.md](accessibility.md) |
 
-A draft of 0.5.0 was tried on this installation, then replaced: the version that is published holds many corrections since, tried [in containers](testing.md#before-050) and by GitHub Actions only.
+The published version 0.5.0 was tried on this installation on 31 December 2026, and a draft of it before, in more detail: [testing.md](testing.md#real-installation) says what was done with each.
 
 ## Next
 
-- [ ] Try the published version 0.5.0 on a real installation.
-
+- [x] Try the published version 0.5.0 on a real installation. Not covered there: many connections at the same time, the way back to 0.4.0, `apt` from GitHub, WireGuard.
 - [x] Publish the first numbered version, 0.2.0, so that an installation can say what it runs. See [releasing.md](releasing.md).
 - [x] Try the Proxmox VE module on a real server.
 - [ ] Replace the written test answer of Proxmox VE with a recorded one, without real names.

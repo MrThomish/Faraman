@@ -43,7 +43,18 @@ To support a new version, produce the same files with it and add its number to t
 
 In December 2026, Faraman was tried on one real installation, on Debian 13: first with a package built from `main` at commit 17d6dff, then with the package of version 0.3.0, whose SHA-256 checksum starts with `b47723c5`, then with that of 0.4.0, whose checksum starts with `0a0a1f1c`, installed with the guide and the assistant.
 
-At the end of December, a draft of 0.5.0, whose checksum starts with `3c984df9`, was tried on the same installation, then on a new virtual machine for WireGuard. This draft was never published. **The version 0.5.0 that was published after it holds many corrections, and was not tried on a real installation before.** What was done with it is under "[Before 0.5.0](#before-050)".
+At the end of December, a draft of 0.5.0, whose checksum starts with `3c984df9`, was tried on the same installation, then on a new virtual machine for WireGuard. This draft was never published: the version that was holds many corrections since.
+
+The published version 0.5.0, whose checksum starts with `edb86765`, replaced this draft on the same installation on 31 December 2026, the day it came out. It was tried on four machines: the interface on port 443, which also read Proxmox VE, and agents for Kea, OpenVPN, chrony and the state of Linux machines. No fault was found:
+
+- The agents run as `faraman-agent`, and read their configuration and their certificates without any change.
+- The installation restarted neither Kea, nor OpenVPN, nor chrony. After a restart of each machine, everything came back alone.
+- In a browser, the four sources said "Data up to date".
+- AIDE: every difference that came from Faraman was explained, and the files were those of the published package. New databases then showed no difference.
+
+Ansible did the whole installation: the commands of the guide were not typed, nor the assistant used, with this version. Not tried there with it: many connections at the same time, the way back to 0.4.0, `apt` from GitHub, the number of lines that `auditd` writes, WireGuard. What was done in containers is under "[Before 0.5.0](#before-050)".
+
+The table says what was looked at in detail, and with which version:
 
 | | Tried for real | Automatic tests only |
 | --- | --- | --- |
@@ -75,7 +86,7 @@ The files that were then published were tried too, in the same kind of container
 - On AlmaLinux 9 and 10 and Fedora 45, the `.rpm`: installation, update, return and removal.
 - On Debian 12 and 13 and Ubuntu 24.04, `apt` with the real signature: it installed the package, and refused a changed index and a changed package.
 
-Not tried with this version: a real installation, a real WireGuard device.
+Once published, this version was tried on a [real installation](#real-installation). Not tried with it: a real WireGuard device.
 
 ## Proxmox VE
 
