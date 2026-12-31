@@ -17,6 +17,7 @@
 | `internal/config`, `internal/jsonc` | Configuration files, and the form of JSON with comments that they use |
 | `internal/mail` | Messages about lost access, sent to a mail server |
 | `internal/qr` | QR code of the second factor |
+| `internal/webcert` | Certificate of the pages: request, checks, trial |
 | `internal/setup` | Assistant that configures a machine, `faraman setup` |
 | `internal/web` | Pages, texts and styles |
 | `internal/demo` | Made-up services for the demonstration |
@@ -40,7 +41,7 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **Choices of display in cookies.** Colours, theme, language, unfolded menu and layout of the overview stay in the browser of the reader, so they are not part of the accounts. A layout holds only the identifiers of services and tables. It is checked at each reading, and never gives access to anything: a block is looked up among what the reader can see.
 - **No silent failure on a customised overview.** The summary counts every service, and names those in trouble whose block was removed.
 - **No database.** Data is read again after a restart. Sessions are in memory, so a restart signs everyone out. The accounts are one file, replaced as a whole at each change.
-- **One file to write.** The accounts file is the only thing that the interface writes, in the only folder where systemd lets it. The configuration and the key stay out of its reach.
+- **One folder to write.** The interface only writes the accounts and the certificate of its own pages, in the only folder where systemd lets it. The configuration and the key of the accounts stay out of its reach.
 - **An assistant, not a second way to install.** `faraman setup` writes the files that the guide describes, and nothing that a person could not write. It asks in plain lines, prepares everything in memory, writes after a summary, and never replaces a file. The interface asks for the certificates of all agents at once, so that each agent needs one file and no question about security. The authority stays in a folder of root that the service cannot open.
 - **A port below 1024 without root.** Linux reserves these ports. When port 443 is chosen, systemd gives the service of the interface the right to open them, `CAP_NET_BIND_SERVICE`, and no other: it still runs as an ordinary user. The right is in a file of its own, `faraman.service.d/setup.conf`, which does not exist for another port.
 - **The interface alone in the image.** It only needs the network and three folders. An agent needs the files of a service and the groups of its machine, which a container would have to be given one by one: it would be longer to install, and no better kept apart than by systemd. The image starts from nothing and adds the program and the public authorities, so it has no system to update.
@@ -60,6 +61,17 @@ The agent also gives the version of its program. The overview shows it apart fro
 - **Lost access, by e-mail.** This is an option, for those who have a mail server. A link replaces one factor and always asks for the other: reading the mailbox of someone does not open Faraman. Both this rule and a notice after each change follow [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html), section 4.2. Who lost both asks an administrator.
 - **Asking changes nothing.** The current password and second factor work until the link is used, within one hour. The page gives the same answer for any name, before it looks for the account, and the address in links comes from the configuration, not from the request. This follows OWASP on [forgotten passwords](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 - **A trace of each change.** The system log says who changed which account, from which address. It never holds an e-mail address, a link, or what was typed in a sign-in that failed.
+
+## The certificate of the pages
+
+An administrator can have it signed by the authority of their choice, as the [installation guide](install.md#the-certificate-of-the-pages) explains.
+
+- **On trial first.** Faraman cannot know whether the browsers of its readers trust an authority. A wrong certificate would lock everyone out, and the page that corrects it with them. So a new one serves for 10 minutes, then the previous one comes back, unless someone who reached the pages through the new one keeps it. Faraman remembers which certificate each connection was given, because browsers keep connections open: an old one proves nothing. The trial is only in memory, so a restart ends it too.
+- **Browsers are not told to insist too early.** Faraman asks browsers to accept no other certificate than a good one for a year, with the header `Strict-Transport-Security`. A browser that knows the authority of a certificate on trial would then refuse the previous one, [without letting people go on](https://www.rfc-editor.org/rfc/rfc6797#section-12.1). The header is therefore left out during a trial, and on the connections that began during one.
+- **No restart.** The certificate is chosen at each connection. A browser can resume a session of before without being shown a certificate: Faraman only accepts it if the same certificate still serves, and never during a trial.
+- **The key stays here.** It is made on the machine, on the curve P-256 like those of `internal/pki`, and nothing in the pages gives it. A file that holds a private key is refused, and never shown again in the form.
+- **Not the agents.** Their certificates and the authority that signs them stay out of the pages: someone who takes over the interface could otherwise create false agents.
+- **A way back without the pages.** `faraman certificate original` deletes the certificate made in the interface, and the running program sees it at the next connection. Root runs this command in a folder that belongs to the service, so it follows no link that leads elsewhere.
 
 ## Personal data
 
@@ -151,15 +163,17 @@ Three requests give everything but the settings of the guests: `/version`, `/acc
 | --- | --- |
 | Someone reads an agent | Mutual TLS 1.3. The agent requires a certificate from the private authority, valid for a client and named `faraman-interface`. |
 | An agent is compromised | Its certificate identifies a server only: it cannot read other agents. Its answers are checked and escaped. On the machine of the interface, it runs as another user, from whom the keys and the accounts are hidden. |
-| The interface is compromised | The attacker sees what it shows, can read the agents, and can change the accounts of Faraman. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
+| The interface is compromised | The attacker sees what it shows, can read the agents, and can change the accounts of Faraman and the certificate of its pages, not those of the agents. Agents accept one request without parameter, so services cannot be changed this way. It also gets the token of Proxmox VE, which only reads. |
 | The token of Proxmox VE is stolen | It can read the settings of the guests and of the hosts, not change them. It is kept in a file of its own, sent only to a server whose certificate is trusted, and can be revoked in Proxmox VE. |
 | A secret of the configuration leaks | The module decodes only the fields it shows, and error messages never quote the file. Values of DHCP options are shown: do not store a secret there. |
 | A password is guessed | Argon2id, mandatory second factor, single-use codes, growing delays by address and by account. An IPv6 address counts with its whole network, `/64`, because one machine can usually take any address of it ([RFC 8981](https://www.rfc-editor.org/rfc/rfc8981)). |
-| Someone without an account floods the interface or an agent | 400 connections at most for the interface, 50 for an agent: whoever has the most loses the oldest of theirs, so that the others still get in. Passwords are checked one at a time, and the queue is short: past it, the answer is to try again later. HTTP/2 is not offered, because one connection could then ask for a hundred pages and read none. Forms of more than 16 KiB are refused. |
+| Someone without an account floods the interface or an agent | 400 connections at most for the interface, 50 for an agent: whoever has the most loses the oldest of theirs, so that the others still get in. Passwords are checked one at a time, and the queue is short: past it, the answer is to try again later. HTTP/2 is not offered, because one connection could then ask for a hundred pages and read none. Forms of more than 16 KiB are refused, 64 KiB for the certificate that an administrator sends. |
 | An agent or a Proxmox VE gives endless answers | [Limits](contract.md#limits) on the answer of an agent, checked before it is decoded, one answer at a time. The same for the API of Proxmox VE. An answer that is too large is refused as a whole, and the last data stays. |
 | An account asks for many large pages | 12 at a time for an account, 24 in all, then the page says to try again. A page shows 2,000 rows at most and is sent as it is written, as the CSV files are. |
-| A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. It does not suffice to change an account, and an administrator can end it. |
+| A session is stolen | Cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`; end after 2 hours without activity, or 24 hours at most. It does not suffice to change an account or the certificate of the pages, and an administrator can end it. |
 | The accounts file leaks, for example in a backup | Passwords are hashed, second factors and e-mail addresses are encrypted. The key is not in the same folder. |
+| The folder of the certificate made in the interface leaks | Its private key is there, readable by the service only. Who has it can imitate the pages until the authority revokes the certificate or it expires: a new request makes another key. |
+| A wrong certificate locks everyone out | It is on trial for 10 minutes, then the previous one comes back. A command brings the original one back. |
 | An access link is stolen | It works once, for 24 hours at most, and its owner notices that it no longer works. It opens no session. After a reset of one factor, the other is still required. |
 | Someone reads the mailbox of an account | A link sent by e-mail also asks for the other factor. Each change is announced to the address in place before it. |
 | Someone floods a mailbox with links | 3 requests an hour for a name, 10 for an IP address or an IPv6 network. Existing or not, a name gets the same answer. Refused requests are not remembered, so that they cannot make Faraman forget the others. |
@@ -180,4 +194,5 @@ Known limits:
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
 - Behind a reverse proxy, Faraman sees one address only, and the limits by address apply to everybody together: do not put it behind one for now.
 - Many machines together, each with a few connections, can still make the interface slow or keep people out while it lasts. A firewall in front of it, or a VPN, is the answer to that.
-- An expired certificate is reported only once it has expired.
+- An expired certificate between the interface and an agent is reported only once it has expired. The page "Certificate" gives the date of that of the pages, but sends no warning and does not renew it.
+- Faraman does not check whether its authority has revoked the certificate of the pages.

@@ -38,7 +38,7 @@ func open(t *testing.T) *site {
 	}
 	d.Collector.ReadAll(ctx)
 	faraman := &Server{Collector: d.Collector, Auth: auth.New(d.Users), Zone: time.UTC, Refresh: 10 * time.Second,
-		Version: "test", Insecure: true, Demo: d, Mail: d}
+		Version: "test", Insecure: true, Demo: d, Mail: d, Certificate: d.Certificate}
 	h, err := faraman.Handler()
 	if err != nil {
 		t.Fatal(err)

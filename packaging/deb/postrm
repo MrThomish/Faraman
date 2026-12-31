@@ -10,9 +10,10 @@ if [ -e /usr/local/bin/faraman ] || grep -qs /usr/local/bin/faraman /etc/systemd
   exit 0
 fi
 
-# What Faraman wrote by itself: the accounts, their key and its log. The
-# configuration and the certificates were put there by the administrator, and
-# a lost authority cannot be recovered: they stay.
+# What Faraman wrote by itself: the accounts, their key, the certificate made in
+# the interface and its log. The configuration and the other certificates were
+# put there by the administrator, and a lost authority cannot be recovered: they
+# stay.
 rm -rf /var/lib/faraman /var/log/journal/*.faraman
 rm -f /etc/faraman/users.key
 if [ -d /etc/faraman ] && ! rmdir /etc/faraman 2> /dev/null; then

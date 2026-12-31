@@ -2,6 +2,8 @@
 // Addresses below are examples (RFC 5737).
 {
   "listen": ":8443", // for 443, see "The port" in docs/install.md
+  // The original certificate of the pages. Administrators can have another one
+  // signed in the interface, which then serves instead.
   "cert": "/etc/faraman/web.crt",
   "key": "/etc/faraman/web.key",
   // Accounts, which the administrators manage in the interface, and the key

@@ -20,6 +20,7 @@ const pages = [
   "/admin/users", "/admin/users?done=saved", "/admin/groups", "/admin/sessions", "/admin/new-user", "/admin/new-group",
   "/admin/users/demo", "/admin/users/guest", "/admin/users/guest/edit", "/admin/users/guest/block", "/admin/users/guest/reset",
   "/admin/users/guest/delete", "/admin/groups/remote", "/admin/groups/remote/delete", "/admin/sessions/none/end",
+  "/admin/certificate", "/admin/certificate/new-request",
 ];
 
 // An overview with a service, long and short tables, one that cannot be read,
@@ -224,7 +225,7 @@ test("targets are large enough", async ({ browser, site, session }) => {
     await page.goto(site + path);
     await unfold(page);
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll("a, button, summary, input:not([type=hidden]), select")]
+      [...document.querySelectorAll("a, button, summary, input:not([type=hidden]), select, textarea")]
         .filter((e) => !e.matches("p a, .skip"))
         .map((e) => [e.outerHTML.slice(0, 80), e.getBoundingClientRect()])
         .filter(([, r]) => r.width < 24 || r.height < 24 && r.height > 0)

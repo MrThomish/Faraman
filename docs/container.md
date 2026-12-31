@@ -37,7 +37,7 @@ Some answers differ in a container:
 | On the machine | In the container | Content |
 | --- | --- | --- |
 | `config` | `/etc/faraman` | Configuration, certificates, and the key of the accounts. The service cannot change it |
-| `data` | `/var/lib/faraman` | The accounts, the only thing that the service writes |
+| `data` | `/var/lib/faraman` | The accounts, and the certificate made in the interface: the only things that the service writes |
 | `authority` | `/authority`, for the commands only | The private authority. The service does not see it. Move its content to a safe place, as the assistant says |
 
 The user 65532 owns them. It has no name and no right on the machine: neither Linux nor [systemd](https://systemd.io/UIDS-GIDS/) gives this number to anyone. Save `config` and `data`, each in a different place: the first one holds the key that reads the second.
@@ -52,6 +52,7 @@ The service `console` of `compose.yaml` runs the commands of the other guides. R
 docker compose run --rm console user init -config /etc/faraman/faraman.json          # lets the first administrator in again
 docker compose run --rm console serve -config /etc/faraman/faraman.json -check       # checks the configuration and the agents
 docker compose run --rm console pki agent -dir /authority -name vpn -hosts 192.0.2.20 # certificate of a new agent
+docker compose run --rm console certificate original -config /etc/faraman/faraman.json # brings the original certificate of the pages back
 docker compose restart                                                               # after a change of config/faraman.json
 docker compose logs                                                                  # the log, with the sign-ins
 ```

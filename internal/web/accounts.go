@@ -41,16 +41,33 @@ func (s *Server) accountPages(mux *http.ServeMux) {
 		"/admin/groups/{group}/delete":  s.deleteGroup,
 		"/admin/sessions/{session}/end": s.endSession,
 	} {
-		only := func(w http.ResponseWriter, r *http.Request) {
-			if !viewer(r).Admin {
-				s.message(w, r, http.StatusNotFound, "notfound")
-				return
-			}
-			page(w, r)
-		}
-		mux.HandleFunc("GET "+path, only)
-		mux.HandleFunc("POST "+path, only)
+		mux.HandleFunc("GET "+path, s.adminOnly(page))
+		mux.HandleFunc("POST "+path, s.adminOnly(page))
 	}
+	s.certificatePages(mux)
+}
+
+// adminOnly hides a page from the other accounts: for them, it does not exist.
+func (s *Server) adminOnly(page http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !viewer(r).Admin {
+			s.message(w, r, http.StatusNotFound, "notfound")
+			return
+		}
+		page(w, r)
+	}
+}
+
+// adminTabs are the parts of the administration.
+func (s *Server) adminTabs(l locale, current string) (tabs []menuLink) {
+	parts := []string{"users", "groups", "sessions"}
+	if s.Certificate != nil {
+		parts = append(parts, "certificate")
+	}
+	for _, one := range parts {
+		tabs = append(tabs, menuLink{Title: l.T(one + ".title"), Link: "/admin/" + one, Current: one == current})
+	}
+	return tabs
 }
 
 // both is a text of the interface in every language, for its own tables.
@@ -98,9 +115,7 @@ type accountsPage struct {
 
 func (s *Server) accountsPage(w http.ResponseWriter, r *http.Request, name string, p accountsPage) {
 	l := s.locale(r)
-	for _, one := range []string{"users", "groups", "sessions"} {
-		p.Tabs = append(p.Tabs, menuLink{Title: l.T(one + ".title"), Link: "/admin/" + one, Current: one == name})
-	}
+	p.Tabs = s.adminTabs(l, name)
 	if done := r.URL.Query().Get("done"); done != "" && catalogs["en"]["done."+done] != "" {
 		p.Done = l.T("done." + done)
 	}
@@ -401,12 +416,13 @@ func (s *Server) ownAccount(w http.ResponseWriter, r *http.Request) {
 
 // --- forms ----------------------------------------------------------------------
 
-// formPage is every page that changes accounts. A form repeats what was typed
+// formPage is every page that changes accounts or the certificate. A form repeats what was typed
 // when it is refused, except passwords and codes.
 type formPage struct {
 	Name    string // chooses the fields
 	Heading string
 	Text    string
+	Warning string // what to know before going on
 	Problem string
 	Action  string // address that receives the form
 	Button  string
@@ -435,6 +451,11 @@ type formPage struct {
 	Secret, Sealed         string
 	Rule                   string
 	Mailing                bool // the e-mail address is of use
+
+	Upload bool   // the form holds a file
+	Names  string // that a certificate must be valid for
+	Pasted string // a certificate, as text
+	Signed string // what an authority would answer, in the demonstration
 }
 
 func (p formPage) title() string { return p.Heading }

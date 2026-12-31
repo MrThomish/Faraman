@@ -40,6 +40,7 @@ import (
 	"github.com/MrThomish/faraman/internal/qr"
 	"github.com/MrThomish/faraman/internal/setup"
 	"github.com/MrThomish/faraman/internal/web"
+	"github.com/MrThomish/faraman/internal/webcert"
 )
 
 // version is set when a release is built.
@@ -54,6 +55,8 @@ Usage:
   faraman agent -config FILE [-check]       run an agent
   faraman user init -config FILE            create the first administrator, or let it in again
   faraman user add|remove|list -config FILE [-name NAME] [-groups LIST]
+  faraman certificate show|original -config FILE
+                                            the certificate of the pages, when they cannot be opened
   faraman pki init|agent|interface|web -dir DIR [-name NAME] [-hosts LIST]
   faraman version
   faraman license                           show the licences
@@ -83,6 +86,8 @@ func main() {
 	case "user":
 		askable()
 		err = runUser(args)
+	case "certificate":
+		err = runCertificate(args)
 	case "pki":
 		err = runPKI(args)
 	case "version", "-version", "--version":
@@ -247,10 +252,11 @@ func runServe(ctx context.Context, args []string) error {
 		}
 		agents = pki.ClientTLS(pool, client)
 	}
-	cert, err := tls.LoadX509KeyPair(c.Cert, c.Key)
+	original, err := tls.LoadX509KeyPair(c.Cert, c.Key)
 	if err != nil {
 		return err
 	}
+	certificate := webcert.Open(webcert.Folder(c.UsersFile), original)
 	var sources []collector.Source
 	for _, s := range c.Sources {
 		sources = append(sources, collector.Source{ID: s.ID, Name: s.Name, URL: s.URL, Runners: s.Runners})
@@ -263,6 +269,7 @@ func runServe(ctx context.Context, args []string) error {
 		if err := reportAccounts(users); err != nil {
 			return err
 		}
+		problems := reportCertificate(certificate)
 		if c.Privacy == nil {
 			fmt.Println("privacy: not given, so the page \"Your data\" names nobody. Except for private use at home, see docs/privacy.md")
 		}
@@ -270,7 +277,6 @@ func runServe(ctx context.Context, args []string) error {
 			module.Prepare(ctx, s.Runners)
 		}
 		col.ReadAll(ctx)
-		problems := 0
 		for _, s := range col.States() {
 			if len(s.Runners) > 0 { // no agent has checked these modules
 				for i := range s.Documents {
@@ -302,7 +308,7 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	accounts := auth.New(users)
 	site := &web.Server{Collector: col, Auth: accounts, Zone: c.Location, Refresh: time.Duration(c.Refresh), Version: describe(), Support: c.Support,
-		Privacy: (*web.Privacy)(c.Privacy)}
+		Privacy: (*web.Privacy)(c.Privacy), Certificate: certificate}
 	if c.Mail != nil {
 		site.Mail, site.MailURL = c.Mail, c.Mail.URL
 	}
@@ -314,7 +320,7 @@ func runServe(ctx context.Context, args []string) error {
 	accounts.Start(ctx)
 	col.Start(ctx)
 	server := agent.Server(handler)
-	server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}
+	server.TLSConfig, server.ConnContext = certificate.TLS(), webcert.Context
 	l, err := net.Listen("tcp", c.Listen)
 	if errors.Is(err, os.ErrPermission) {
 		return fmt.Errorf("%w (a port below 1024 needs a right, see \"The port\" in the installation guide)", err)
@@ -324,7 +330,69 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	l = limit.Listener(l, 400) // a browser opens six of them at most
 	slog.Info("interface started", "version", describe(), "address", l.Addr().String(), "sources", len(sources))
-	return serve(ctx, server, l)
+	return serve(ctx, server, certificate.Listen(l))
+}
+
+// reportCertificate says what browsers will be shown, and counts the problems.
+func reportCertificate(store *webcert.Store) (problems int) {
+	now := store.State()
+	c := now.Certificate.Leaf
+	origin := "made from a request in the interface"
+	if now.Original {
+		origin = "the original one, named in the configuration"
+	}
+	fmt.Printf("certificate: %s\n  for %s\n  signed by %s, valid until %s\n  SHA-256 %s\n", origin, strings.Join(webcert.NamesOf(c), ", "),
+		webcert.Signer(c), c.NotAfter.UTC().Format("2006-01-02 15:04 UTC"), webcert.Fingerprint(c))
+	if now.Broken {
+		fmt.Println("  the one made in the interface cannot be used")
+		problems++
+	}
+	if !time.Now().Before(c.NotAfter) {
+		fmt.Println("  it has expired")
+		problems++
+	}
+	return problems
+}
+
+// runCertificate is for an administrator whose browser refuses the pages.
+func runCertificate(args []string) error {
+	if len(args) == 0 || !slices.Contains([]string{"show", "original"}, args[0]) {
+		return errors.New("certificate: show or original is expected first")
+	}
+	f := flag.NewFlagSet("certificate "+args[0], flag.ExitOnError)
+	path := f.String("config", "", "configuration of the interface")
+	_ = f.Parse(args[1:])
+	if *path == "" {
+		return errors.New("-config is required")
+	}
+	switch args[0] {
+	case "show":
+		c, err := config.LoadInterface(*path)
+		if err != nil {
+			return err
+		}
+		original, err := tls.LoadX509KeyPair(c.Cert, c.Key)
+		if err != nil {
+			return err
+		}
+		reportCertificate(webcert.Open(webcert.Folder(c.UsersFile), original))
+		return nil
+	default: // original
+		users, _, err := config.LoadAccounts(*path)
+		if err != nil {
+			return err
+		}
+		had, err := webcert.Forget(users)
+		if err != nil {
+			return err
+		}
+		if !had {
+			fmt.Println("Nothing to do: the interface already keeps the original certificate.")
+			return nil
+		}
+		fmt.Println("The certificate made in the interface is deleted. The original one serves again at once, without restart.")
+		return nil
+	}
 }
 
 func runDemo(ctx context.Context, args []string) error {
@@ -340,7 +408,7 @@ func runDemo(ctx context.Context, args []string) error {
 	accounts := auth.New(d.Users)
 	accounts.Start(ctx)
 	site := &web.Server{Collector: d.Collector, Auth: accounts, Zone: time.Local, Refresh: 10 * time.Second, Version: describe(),
-		Insecure: true, Demo: d, Mail: d, Privacy: &web.Privacy{Controller: "Example Company", Contact: "privacy@example.org", DPO: "dpo@example.org",
+		Insecure: true, Demo: d, Mail: d, Certificate: d.Certificate, Privacy: &web.Privacy{Controller: "Example Company", Contact: "privacy@example.org", DPO: "dpo@example.org",
 			LegalBasis: "legitimate-interests", LogDays: 180, Authority: "Example Authority", NoticeURL: "https://example.org/privacy"}}
 	handler, err := site.Handler()
 	if err != nil {

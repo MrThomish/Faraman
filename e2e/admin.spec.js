@@ -156,3 +156,77 @@ test("someone who forgot their password chooses another one", async ({ browser, 
   await page.goto(site + "/forgot");
   await expect(page.locator(".panel").last()).toContainText("votre mot de passe a été changé");
 });
+
+// The pages about the certificate depend on what was done before: they are
+// checked here in every set of colours and both themes, then on a narrow screen.
+async function everywhere(page) {
+  await rules(page);
+  for (const palette of ["lighthouse", "slate", "salt", "garrigue", "contrast"]) {
+    for (const colorScheme of ["light", "dark"]) {
+      await page.evaluate((name) => document.documentElement.setAttribute("data-palette", name), palette);
+      await page.emulateMedia({ colorScheme });
+      const found = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+      expect(found.violations.map((v) => v.nodes.map((n) => n.target + " " + n.failureSummary)), `${palette}, ${colorScheme}`).toEqual([]);
+    }
+  }
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(size);
+  await page.emulateMedia({ colorScheme: null });
+}
+
+for (const javaScriptEnabled of [true, false]) {
+  test(`an administrator has the certificate signed, JavaScript ${javaScriptEnabled ? "on" : "off"}`, async ({ browser, site }) => {
+    test.setTimeout(180_000);
+    const passes = javaScriptEnabled ? everywhere : async () => {}; // the checker is a script
+    const context = await browser.newContext({ locale: "fr-FR", javaScriptEnabled });
+    const page = await context.newPage();
+    const used = await signIn(page, site);
+    await page.goto(site + "/admin/users");
+    await page.getByRole("link", { name: "Certificat" }).click();
+    await expect(page.locator("main")).toContainText("Faraman private authority");
+    await page.getByRole("link", { name: "Préparer une demande" }).click();
+    await expect(page.getByLabel("Noms et adresses")).toHaveValue(/faraman\.example\.org/);
+    await confirm(page, "demo", used);
+    await page.getByLabel("Noms et adresses").fill("https://faraman.example.org");
+    await page.click("main form button");
+    await expect(page.getByRole("alert")).toContainText("sans https://");
+    await expect(page).toHaveTitle(/^Erreur/);
+    await passes(page);
+    await page.getByLabel("Noms et adresses").fill("localhost, faraman.example.org");
+    await page.click("main form button");
+    await expect(page.locator(".saved")).toContainText("La demande est prête");
+    await passes(page);
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("link", { name: /Télécharger/ }).click();
+    expect((await download).suggestedFilename()).toBe("faraman.csr");
+    const request = await page.getByLabel("Texte de la demande").inputValue();
+    expect(request).toContain("BEGIN CERTIFICATE REQUEST");
+
+    // The request itself is refused, then what the authority made of it is
+    // given as a file.
+    await page.getByRole("link", { name: "Importer le certificat signé" }).click();
+    await page.getByLabel(/Ou son texte/).fill(request);
+    await page.click("main form button");
+    await expect(page.getByRole("alert")).toContainText("C’est la demande elle-même");
+    await passes(page);
+    const signed = await page.getByLabel(/Ce qu’elle rend/).inputValue();
+    await page.getByLabel("Fichier rendu").setInputFiles({ name: "faraman.pem", mimeType: "application/x-pem-file", buffer: Buffer.from(signed) });
+    await page.click("main form button");
+    await expect(page.getByRole("heading", { name: /À l’essai jusqu’à/ })).toBeVisible();
+    await expect(page.locator("main")).toContainText("Example Web Authority");
+    await passes(page);
+    await page.getByRole("button", { name: "Garder ce certificat" }).click();
+    await expect(page.locator(".saved")).toContainText("Le certificat est gardé");
+
+    await page.getByRole("link", { name: "Revenir au certificat d’origine" }).click();
+    await passes(page);
+    await page.click("main form button");
+    await expect(page.locator("main")).toContainText("Faraman private authority");
+    await page.getByRole("button", { name: "Revenir tout de suite au précédent" }).click();
+    await expect(page.locator("main")).toContainText("Example Web Authority");
+    await context.close();
+  });
+}

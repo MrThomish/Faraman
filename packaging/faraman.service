@@ -17,7 +17,8 @@ Environment=GOMEMLIMIT=200MiB
 # /etc/systemd/journald@faraman.conf. Read it with: journalctl --namespace=faraman
 LogNamespace=faraman
 
-# The only folder that the interface can write to: it holds the accounts.
+# The only folder that the interface can write to: it holds the accounts, and
+# the certificate made in the interface.
 StateDirectory=faraman
 StateDirectoryMode=0700
 

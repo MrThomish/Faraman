@@ -12,6 +12,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | chrony module | Tried with five versions of chrony in containers, checked on the supported systems by GitHub Actions, and tried on one real installation, with version 4.6.1. See [testing.md](testing.md#chrony) |
 | WireGuard module | Tried with three versions of its tools in containers, and with the WireGuard of the kernel on the supported systems by GitHub Actions. Tried on one real virtual machine, with made-up peers only. See [testing.md](testing.md#wireguard) |
 | Accounts, groups and sessions in the interface | Creating an account, groups with different rights, and signing in with the second factor were tried on one real installation. So was blocking the first administrator. Resets, open sessions and lost access by e-mail are tested with made-up accounts only |
+| Certificate of the pages, in the interface | Tested with made-up authorities, over HTTPS and in a browser. Not yet tried on a real installation, nor with an authority that is really used. See [testing.md](testing.md#certificate-of-the-pages) |
 | Packages | Tested on the supported systems with made-up clients. Since 0.5.0, `apt` installs the published version from GitHub, checked after each publication on Debian 12 and 13, Ubuntu 24.04 and 26.04. The change from 0.1.0 to the Debian package, then the updates to 0.3.0 and from 0.4.0 to the draft of 0.5.0, were done on one real installation, for the interface and the agents. Going back was done for one agent. The `.rpm` was not tried there |
 | Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0, then for an interface on port 443 and an agent of WireGuard, with the draft of 0.5.0 |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
@@ -40,12 +41,9 @@ A draft of 0.5.0 was tried on this installation, then replaced: the version that
   - It must be tested on a real ARM system before it is published. GitHub offers [ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) to public repositories for this.
   - Until then, any computer with Go can build it: `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o faraman ./cmd/faraman`
 - [ ] Keep the layout of the overview with the account rather than in the browser, so that it follows the reader from one device to another.
-- [ ] Let administrators manage the certificate of the web page in the interface. Today they [replace two files](install.md#to-finish) by hand. A first version of this work is in a pull request.
-  - See who signed it, for which names, and when it expires.
-  - Have it signed by an authority of their choice. Faraman makes the key and a signing request to download, then checks the signed certificate and takes it. The private key never leaves the machine.
-  - Go back to the certificate made during the installation. A bad certificate must not lock people out, so this also has to work without the pages.
-  - Later, renew it automatically from an authority that offers ACME, such as an internal one. [`golang.org/x/crypto/acme`](https://pkg.go.dev/golang.org/x/crypto/acme) does it without a new dependency.
-  - The certificates of the agents, and the authority that signs them, stay out of the pages: someone who takes over the interface could otherwise create false agents.
+- [x] Let administrators manage [the certificate of the pages](install.md#the-certificate-of-the-pages) in the interface: see it, have it signed by an authority of their choice, and go back to the original one, with a trial so that a bad one locks nobody out. The certificates of the agents, and the authority that signs them, stay out of the pages.
+- [ ] Try it on a real installation, with an authority that is really used.
+- [ ] Later, renew this certificate automatically from an authority that offers ACME, such as an internal one. [`golang.org/x/crypto/acme`](https://pkg.go.dev/golang.org/x/crypto/acme) does it without a new dependency.
 
 ## Since the repository is public
 

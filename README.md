@@ -18,11 +18,12 @@ Faraman is named after a French lighthouse, in the Camargue.
 - Sorts, filters and exports every table as CSV.
 - Lets each reader add, move and remove the blocks of the overview.
 - Shows each person the services of their groups only. Administrators manage accounts, groups and open sessions in the pages; everyone signs in with a second factor.
+- Lets administrators have the certificate of the pages signed by the authority of their choice, and try it before they keep it.
 - Lets people replace a forgotten password or a lost second factor by e-mail, if you give it a mail server.
 - Says how old each piece of data is, and explains failures in plain words.
 - Speaks English and French, in five sets of colours, each light and dark, and is designed for WCAG 2.2 AA.
 
-It never changes a service: the only thing it writes is its own accounts file. It sends no alerts, keeps no history and contacts no third party, except the mail server if you give one. A page tells people what it holds about them.
+It never changes a service: it only writes its own files, which are the accounts and, if you make one in the interface, the certificate of its pages. It sends no alerts, keeps no history and contacts no third party, except the mail server if you give one. A page tells people what it holds about them.
 
 ## Try it
 
