@@ -194,5 +194,6 @@ Known limits:
 - Someone who fails repeatedly with the name of an account delays its owner by 15 minutes at most each time.
 - Behind a reverse proxy, Faraman sees one address only, and the limits by address apply to everybody together: do not put it behind one for now.
 - Many machines together, each with a few connections, can still make the interface slow or keep people out while it lasts. A firewall in front of it, or a VPN, is the answer to that.
+- Raspberry Pi OS does not apply the limits of memory of the service files unless a setting [turns them on](install.md#on-an-arm-processor). Those of the program itself, given above, hold everywhere.
 - An expired certificate between the interface and an agent is reported only once it has expired. The page "Certificate" gives the date of that of the pages, but sends no warning and does not renew it.
 - Faraman does not check whether its authority has revoked the certificate of the pages.

@@ -4,7 +4,7 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
-Administrators can have the certificate of the pages signed by an authority that their browsers trust.
+Administrators can have the certificate of the pages signed by an authority that their browsers trust, and Faraman runs on 64-bit ARM processors.
 
 **To do when updating from 0.5.0:** nothing.
 
@@ -13,6 +13,7 @@ To go back to 0.5.0 after keeping a certificate made in the interface: the older
 ### Added
 
 - **Administration** has a part "Certificate", about the one that browsers check when they open Faraman. It says who signed it, for which names, and when it expires. Faraman can make a key and a signing request, which you give to an authority that your browsers already trust, then take the signed certificate. The private key never leaves the machine. A new certificate serves for 10 minutes only, unless an administrator who reached the pages through it keeps it, so a wrong one locks nobody out. You can go back to the original one in the same way. The certificates of the agents are not managed there. See "The certificate of the pages" in the [installation guide](docs/install.md#the-certificate-of-the-pages).
+- Packages, programs and a container image for 64-bit ARM processors, such as that of a Raspberry Pi with a 64-bit system. `apt` installs and updates the right package by itself. For a downloaded file, take the one whose name holds `arm64` or `aarch64`. Read "On an ARM processor" in the [installation guide](docs/install.md#on-an-arm-processor) first: on Raspberry Pi OS, the limits of memory of the services must be turned on.
 - `faraman certificate show` says which certificate serves, and `faraman certificate original` brings the original one back when no browser opens the pages. `faraman serve -check` reports the certificate too.
 
 ## [0.5.0] - 2026-12-31

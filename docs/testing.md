@@ -20,7 +20,7 @@ The checks of GitHub Actions run all of them, plus `staticcheck`, `gosec`, `govu
 | First day of the month, and before each version | `ci.yml` and `systems.yml`, whole |
 | First day of the month | `proxmox.yml`, whole. A version does not wait for it |
 
-The rules of the repository require five of these checks before a merge into `main`: `code`, `windows`, `browser` and both `systems`. After a version is published, `published.yml` installs it from GitHub.
+The rules of the repository require five of these checks before a merge into `main`: `code`, `windows`, `browser` and the `systems` of Ubuntu 24.04 and 26.04 on an Intel or AMD processor. Those on [ARM](#arm-processors) must pass too, but nothing blocks the merge by itself. After a version is published, `published.yml` installs it from GitHub, on both kinds of processors.
 
 ## Fixtures
 
@@ -160,18 +160,43 @@ The OpenVPN server of these tests writes its sessions every 2 seconds, where the
 
 ```sh
 sh scripts/build-release.sh
-sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*.deb
+sudo TEST_MACHINE=yes sh scripts/systemd-test.sh install dist/*_amd64.deb
 ```
+
+`dist/` holds the packages for both kinds of processors: on an ARM machine, write `arm64` in place of `amd64`.
 
 `scripts/vm-test.sh` creates such a machine with KVM, runs the first script in it, restarts it, checks again, then updates and removes the package. Nothing is left afterwards.
 
-With `apt`, the same script signs the packages with a key made for the test, and checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards. The imitation answers without encryption, from the machine itself. In December 2026, the exact commands of the guide were also run by hand on Debian 12 and 13, in containers without any network, where the addresses of GitHub led to an imitation over HTTPS. The real ones lead to the last published version: the workflow "Published version" tries them after each publication, on Debian 12 and 13, Ubuntu 24.04 and 26.04. It passed for 0.5.0, the first version with a signature.
+With `apt`, the same script signs the packages with a key made for the test. The imitation holds those of both kinds of processors, as a version does, and `apt` must take the right one. The script checks that `apt` refuses a version without a signature, one signed with another key, and an index or a package changed afterwards. The imitation answers without encryption, from the machine itself. In December 2026, the exact commands of the guide were also run by hand on Debian 12 and 13, in containers without any network, where the addresses of GitHub led to an imitation over HTTPS. The real ones lead to the last published version: the workflow "Published version" tries them after each publication, on Debian 12 and 13, Ubuntu 24.04 and 26.04. It passed for 0.5.0, the first version with a signature.
 
 The update from the published package of 0.4.0 to a draft of 0.5.0, then the way back, were tried by hand in December 2026, in containers with Debian 13: one for the interface, one for a real Kea, one for a real OpenVPN server, and a new one for chrony. The interface kept its accounts and its port, 443, which had been given by hand. Kea and OpenVPN were not restarted. An interface and an agent of the two versions understood each other in both directions. After the way back, the agent only started once the module for Linux machines was taken away from its configuration, as the guide says.
 
 The [rules for AIDE](install.md#if-aide-watches-the-machine) were tried by hand in December 2026 with AIDE 0.19.1 on Debian 13, in a container started with systemd. Sign-ins, a new file of the log and a restart of the interface or of an agent are no longer reported, while another mode on the log or an unknown file beside it still is.
 
 With SELinux enabled, Faraman works without any setting. SELinux does not confine it further, since AlmaLinux has no rule for Faraman: the limits come from the service files.
+
+## ARM processors
+
+The table above is about Intel and AMD processors. For the 64-bit ones of ARM, GitHub lends [real ARM machines](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), with Ubuntu:
+
+| | Ubuntu 24.04 and 26.04 | Debian 13, Raspberry Pi OS, AlmaLinux 10 |
+| --- | --- | --- |
+| When | At each change | As the virtual machines of Debian and AlmaLinux |
+| Where | The machine itself | A container started with systemd, with the kernel of the machine |
+| What is done | The same as on Intel and AMD | The same as in the virtual machines. Only the container restarts, and SELinux is not covered |
+
+At each change, the job `arm` also runs the tests of the code, `scripts/deploy-test.sh` and `scripts/image-test.sh` on such a machine. The browser tests are not done again: the pages are the same. Before a version is signed, its own program and image go through the two scripts there too.
+
+These machines [offer no virtual machine](https://github.com/actions/runner-images/issues/14062), so `scripts/container-test.sh` starts a container in place of `scripts/vm-test.sh`. For Raspberry Pi OS, it holds the files of the last official image, "Lite", without what a Raspberry Pi does when it starts. This script gives the container all the rights over the machine: use one made for tests.
+
+```sh
+sh scripts/build-release.sh
+install -D dist/faraman-dev-*-linux-arm64 next/faraman
+sh scripts/build-packages.sh next/faraman 9.0.0 2026-12-28          # a later version, to try an update
+sudo sh scripts/container-test.sh raspberry-pi-os dist/*_arm64.deb next/*_arm64.deb
+```
+
+Not tried: a real Raspberry Pi, Debian 12, AlmaLinux 9 and Fedora on ARM.
 
 ## Container
 
