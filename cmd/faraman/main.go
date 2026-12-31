@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -175,6 +177,9 @@ func runAgent(ctx context.Context, args []string) error {
 		return err
 	}
 	if check {
+		if err := listenable(c.Listen); err != nil {
+			return err
+		}
 		module.Prepare(ctx, c.Runners)
 		problems := 0
 		for _, d := range agent.Collect(ctx, c.Name, c.Runners).Documents {
@@ -195,6 +200,19 @@ func runAgent(ctx context.Context, args []string) error {
 	}
 	slog.Info("agent started", "version", describe(), "address", l.Addr().String(), "modules", len(c.Runners))
 	return serve(ctx, server, l)
+}
+
+// listenable tries the address of the configuration. The port is often in use,
+// by the service that runs, or closed to the user who makes this check.
+func listenable(address string) error {
+	l, err := net.Listen("tcp", address)
+	if err == nil {
+		return l.Close()
+	}
+	if errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, os.ErrPermission) {
+		return nil
+	}
+	return fmt.Errorf("listen: %w", err)
 }
 
 // report prints the state of a document, and tells whether it is right.
@@ -237,6 +255,9 @@ func runServe(ctx context.Context, args []string) error {
 	}
 	col := collector.New(sources, agents, time.Duration(c.Refresh))
 	if check {
+		if err := listenable(c.Listen); err != nil {
+			return err
+		}
 		if err := reportAccounts(users); err != nil {
 			return err
 		}
@@ -413,8 +434,8 @@ func runSetup(args []string) error {
 }
 
 func runUser(args []string) error {
-	if len(args) == 0 {
-		return errors.New("user: init, add, remove or list is expected")
+	if len(args) == 0 || !slices.Contains([]string{"init", "add", "remove", "list"}, args[0]) {
+		return errors.New("user: init, add, remove or list is expected first")
 	}
 	f := flag.NewFlagSet("user "+args[0], flag.ExitOnError)
 	conf := f.String("config", "", "configuration of the interface, which names the accounts file and its key")
@@ -442,6 +463,9 @@ func runUser(args []string) error {
 		}
 	}
 	if args[0] != "list" {
+		if *name == "" {
+			return errors.New("-name is required")
+		}
 		if err := auth.CheckName(*name); err != nil {
 			return err
 		}
@@ -478,10 +502,9 @@ func runUser(args []string) error {
 		}
 		fmt.Println("Account saved. Use it to create a personal administrator in the interface, then block it there.\nIt is let in again by itself if no other administrator can sign in.")
 		return nil
-	case "add":
+	default: // add
 		return addUser(users, *name, strings.FieldsFunc(*groups, func(r rune) bool { return r == ',' || r == ' ' }), *showQR)
 	}
-	return fmt.Errorf("user: unknown action %q", args[0])
 }
 
 // makeKey creates the key at the first installation. A key that is missing
@@ -613,8 +636,8 @@ func readPassword(prompt string) (string, error) {
 }
 
 func runPKI(args []string) error {
-	if len(args) == 0 {
-		return errors.New("pki: init, agent, interface or web is expected")
+	if len(args) == 0 || !slices.Contains([]string{"init", "agent", "interface", "web"}, args[0]) {
+		return errors.New("pki: init, agent, interface or web is expected first")
 	}
 	f := flag.NewFlagSet("pki "+args[0], flag.ExitOnError)
 	dir := f.String("dir", "", "folder of the certificate authority")
@@ -648,13 +671,11 @@ func runPKI(args []string) error {
 	case "interface":
 		*name = "faraman-interface"
 		pair, err = pki.NewClient(ca, *name, now)
-	case "agent", "web":
+	default: // agent, web
 		if !contract.ValidID(*name) {
 			return errors.New("-name is required (lower case letters, digits and hyphens)")
 		}
 		pair, err = pki.NewServer(ca, *name, strings.FieldsFunc(*hosts, func(r rune) bool { return r == ',' || r == ' ' }), now)
-	default:
-		return fmt.Errorf("pki: unknown action %q", args[0])
 	}
 	if err != nil {
 		return err
@@ -662,13 +683,23 @@ func runPKI(args []string) error {
 	return savePair(*dir, *name, pair)
 }
 
-// savePair never replaces a file: a lost authority cannot be recovered.
+// savePair never replaces a file: a lost authority cannot be recovered. It
+// writes both files or none, since a key is useless with another certificate.
 func savePair(dir, name string, p pki.Pair) error {
-	for _, one := range []struct {
+	files := []struct {
 		path string
 		data []byte
 		mode os.FileMode
-	}{{filepath.Join(dir, name+".key"), p.Key, 0o600}, {filepath.Join(dir, name+".crt"), p.Cert, 0o644}} {
+	}{{filepath.Join(dir, name+".key"), p.Key, 0o600}, {filepath.Join(dir, name+".crt"), p.Cert, 0o644}}
+	for _, one := range files {
+		if _, err := os.Lstat(one.path); !errors.Is(err, os.ErrNotExist) { // #nosec G703 -- folder chosen by the administrator
+			if name == "ca" {
+				return cmp.Or(err, fmt.Errorf("%s already exists, and is never replaced: all the certificates depend on it", one.path))
+			}
+			return cmp.Or(err, fmt.Errorf("%s already exists, and is never replaced. To renew this certificate, first move both of its files to another folder", one.path))
+		}
+	}
+	for _, one := range files {
 		f, err := os.OpenFile(one.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, one.mode)
 		if err != nil {
 			return err

@@ -19,6 +19,8 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -51,6 +53,14 @@ func NewAuthority(now time.Time) (Pair, error) {
 	}, nil)
 }
 
+var hostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+
+// ValidHost accepts a name or an IP address, without a port. A mistyped IPv4
+// address looks like a name, but holds no letter.
+func ValidHost(h string) bool {
+	return net.ParseIP(h) != nil || len(h) <= 253 && hostName.MatchString(h) && strings.Trim(h, "0123456789.") != ""
+}
+
 // NewServer creates a certificate for an agent or for the web interface.
 func NewServer(ca Pair, name string, hosts []string, now time.Time) (Pair, error) {
 	if len(hosts) == 0 {
@@ -63,6 +73,9 @@ func NewServer(ca Pair, name string, hosts []string, now time.Time) (Pair, error
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	for _, h := range hosts {
+		if !ValidHost(strings.TrimPrefix(h, "*.")) {
+			return Pair{}, fmt.Errorf("%q is neither a name nor an IP address; leave out https:// and the port", h)
+		}
 		if ip := net.ParseIP(h); ip != nil {
 			t.IPAddresses = append(t.IPAddresses, ip)
 		} else {

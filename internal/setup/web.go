@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -64,9 +65,10 @@ type webPrivacy struct {
 }
 
 const (
-	examples  = "/usr/share/faraman/faraman.json"
-	webPort   = "8443"
-	webDropIn = "/etc/systemd/system/faraman.service.d/setup.conf"
+	examples     = "/usr/share/faraman/faraman.json"
+	webPort      = "8443"
+	webDropIn    = "/etc/systemd/system/faraman.service.d/setup.conf"
+	mailPassword = "/etc/faraman/mail-password" // #nosec G101 -- the name of a file
 	// lowPort is what the service lacks to open a port below 1024.
 	lowPort = "[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n"
 )
@@ -82,8 +84,8 @@ func (s *Setup) web() error {
 		return err
 	}
 	for _, name := range []string{"faraman-interface.crt", "faraman-interface.key", "web.crt", "web.key"} {
-		if _, err := os.Stat(s.at("/etc/faraman/" + name)); err == nil {
-			return conflict(file{path: s.at("/etc/faraman/" + name)})
+		if err := absent(s.at("/etc/faraman/" + name)); err != nil {
+			return err
 		}
 	}
 
@@ -100,7 +102,7 @@ func (s *Setup) web() error {
 	}
 	port, err := s.ask("Port (with 443, people do not have to type it)", webPort, func(a string) error {
 		n, err := strconv.Atoi(a)
-		if err != nil || n < 1 || n > 65535 {
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != a {
 			return errors.New("type a number from 1 to 65535")
 		}
 		c.low = n < 1024 && !s.Container
@@ -296,6 +298,18 @@ func (s *Setup) agentSource(c *webFile, here []kind) error {
 	if err != nil {
 		return err
 	}
+	// A machine has a single agent, whatever it reads.
+	for i := range c.agents {
+		if a := &c.agents[i]; strings.EqualFold(a.Host, host) {
+			for _, m := range modules {
+				if !slices.Contains(a.Modules, m) {
+					a.Modules = append(a.Modules, m)
+				}
+			}
+			s.say("  %s was already given: its agent will read this too, under the same name in Faraman.", host)
+			return nil
+		}
+	}
 	name := strings.Join(names, ", ")
 	if len(here) == 1 && here[0].module == "linux" && net.ParseIP(host) == nil {
 		name, _, _ = strings.Cut(host, ".") // there are often several of them
@@ -311,6 +325,11 @@ func (s *Setup) agentSource(c *webFile, here []kind) error {
 
 func (s *Setup) proxmox(c *webFile, k kind) error {
 	id := c.free(k.id)
+	for _, name := range []string{"-token", "-root-ca.pem"} {
+		if err := absent(s.at("/etc/faraman/" + id + name)); err != nil {
+			return err
+		}
+	}
 	s.say("  First create its token, which can only read, and copy the certificate of its authority to this machine: see \"Proxmox VE\" in the installation guide.")
 	host, err := s.ask("Name or IP address of one of its servers, as in its certificate", "", s.isReachable)
 	if err != nil {
@@ -408,6 +427,9 @@ func (s *Setup) options(c *webFile, address string) error {
 
 func (s *Setup) mail(c *webFile, address string) error {
 	m := &webMail{URL: address}
+	if err := absent(s.at(mailPassword)); err != nil {
+		return err
+	}
 	isAddress := func(a string) error { _, err := mail.Address(a); return err }
 	var err error
 	if m.Host, err = s.ask("Mail server", "", s.isReachable); err != nil {
@@ -434,7 +456,7 @@ func (s *Setup) mail(c *webFile, address string) error {
 		if err != nil {
 			return err
 		}
-		m.PasswordFile = "/etc/faraman/mail-password" // #nosec G101 -- the name of a file
+		m.PasswordFile = mailPassword
 		c.files = append(c.files, shared(s.at(m.PasswordFile), []byte(password+"\n")))
 	}
 	c.Mail = m
@@ -558,14 +580,14 @@ func (s *Setup) webNext(c *webFile, address, port string) {
 		step("Start Faraman: %s", s.starting())
 	}
 	step("Open the TCP port %s of this machine to the people who use Faraman.", port)
-	step("Go to %s and sign in. Your browser warns you as long as it does not know the authority of Faraman: import %s in it.", address, s.outside(s.at("/etc/faraman/ca.crt")))
+	step("Go to %s and sign in. Your browser warns you, because it does not know the authority of Faraman: see \"To finish\" in the installation guide.", address)
 	for _, a := range c.agents {
 		s.agentStep(step, a, s.outside(filepath.Join(s.Authority, a.Name+invitationSuffix)))
 	}
-	if len(c.agents) > 0 {
-		step("Then move the folder %s to a safe place, away from this machine. Its file ca.key gives access to every agent. You need it to add an agent, or to renew the certificates before %s.",
-			s.outside(s.Authority), time.Now().Add(pki.LeafLifetime).Format("January 2006"))
-	}
+	step("Move the folder %s to a safe place, away from this machine. Whoever has its file ca.key can read every agent, and imitate any site for a browser that knows this authority: only import %s in a browser once this is done. You need this folder to add an agent, and to renew the certificates before %s.",
+		s.outside(s.Authority), s.outside(s.at("/etc/faraman/ca.crt")), time.Now().Add(pki.LeafLifetime-24*time.Hour).Format("January 2006"))
+	step("Keep a copy of %s and %s, each in a different place: the first one holds the key that reads the accounts of the second.",
+		s.outside(s.at("/etc/faraman")), s.outside(s.at("/var/lib/faraman")))
 }
 
 func (s *Setup) agentStep(step func(string, ...any), a invitation, from string) {

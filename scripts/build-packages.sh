@@ -1,6 +1,7 @@
 #!/bin/sh
 # Puts a program built by build-release.sh in a .deb and in a .rpm, in the
-# folder of that program. Both hold the same files, and the program unchanged.
+# folder of that program. Both hold the same files but for the user of chrony, and
+# the program unchanged.
 # Needs dpkg-deb and rpmbuild, from the packages "dpkg" and "rpm" of Debian and
 # Ubuntu. Installs nothing.
 # Usage: scripts/build-packages.sh PATH_TO_FARAMAN VERSION DATE
@@ -27,8 +28,10 @@ for unit in faraman.service faraman-agent.service; do
   install -d "$root/usr/lib/systemd/system"
   sed 's|/usr/local/bin/faraman|/usr/bin/faraman|' "packaging/$unit" > "$root/usr/lib/systemd/system/$unit"
 done
+# The sockets for chrony and WireGuard. Nothing opens them before someone asks.
+install -m 644 -t "$root/usr/lib/systemd/system" packaging/faraman-chrony* packaging/faraman-wireguard*
 install -D -m 644 packaging/sysusers.conf "$root/usr/lib/sysusers.d/faraman.conf"
-install -D -m 644 -t "$root/usr/share/faraman" packaging/faraman.json packaging/agent-*.json packaging/agent-*.conf packaging/faraman-chrony* packaging/faraman-wireguard*
+install -D -m 644 -t "$root/usr/share/faraman" packaging/faraman.json packaging/agent-*.json packaging/agent-*.conf
 install -D -m 644 -t "$root/usr/share/doc/faraman" docs/install.md docs/privacy.md CHANGELOG.md
 # The licences, in the layout of Debian: a space before each line, a dot on the
 # empty ones. That of Go is the block of code of THIRD-PARTY.md.
@@ -58,6 +61,10 @@ find "$dir/deb" "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 dpkg-deb --root-owner-group -Zxz --build "$dir/deb/faraman" "$out/faraman_${version}_amd64.deb"
 
 echo "== .rpm"
+# chrony has another user on AlmaLinux and Fedora.
+sed -i 's/^User=_chrony$/User=chrony/' "$root/usr/lib/systemd/system/faraman-chrony@.service"
+grep -q '^User=chrony$' "$root/usr/lib/systemd/system/faraman-chrony@.service"
+find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 sed "/@SYSUSERS@/ { r packaging/sysusers.conf
 d; }" packaging/faraman.spec > "$dir/faraman.spec"
 rpmbuild --quiet -bb --target x86_64-linux \

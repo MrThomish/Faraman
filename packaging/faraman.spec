@@ -29,6 +29,10 @@ cp -a %{prepared}/. %{buildroot}/
 /usr/bin/faraman
 /usr/lib/systemd/system/faraman.service
 /usr/lib/systemd/system/faraman-agent.service
+/usr/lib/systemd/system/faraman-chrony.socket
+/usr/lib/systemd/system/faraman-chrony@.service
+/usr/lib/systemd/system/faraman-wireguard.socket
+/usr/lib/systemd/system/faraman-wireguard@.service
 /usr/lib/sysusers.d/faraman.conf
 /usr/share/faraman
 %dir /usr/share/doc/faraman
@@ -51,26 +55,18 @@ if [ -e /usr/local/bin/faraman ] || grep -qs /usr/local/bin/faraman /etc/systemd
 fi
 %preun
 [ "$1" = 0 ] || exit 0
-for unit in faraman.service faraman-agent.service; do
-  # A service installed by hand is not ours to stop.
-  if ! grep -qs /usr/local/bin/faraman "/etc/systemd/system/$unit"; then
-    systemctl disable --now "$unit" || true
-  fi
-done
+# What was installed by hand is not ours to stop.
+by_hand() { grep -qs /usr/local/bin/faraman "/etc/systemd/system/$1"; }
+by_hand faraman.service || systemctl disable --now faraman.service || true
+by_hand faraman-agent.service || systemctl disable --now faraman-agent.service faraman-chrony.socket faraman-wireguard.socket || true
 # systemd keeps the log of the interface with a service of its own. Left
 # running, it would write its last lines after the deletion of this log.
 if ! systemctl is-active --quiet faraman.service; then
   systemctl stop 'systemd-journald*@faraman.*' || true
 fi
-# These sockets, if there are any, only serve the agent.
-for unit in faraman-chrony.socket faraman-wireguard.socket; do
-  if [ -e "/etc/systemd/system/$unit" ]; then
-    systemctl disable --now "$unit" || true
-  fi
-done
 %postun
 systemctl daemon-reload || true
 # On an update, restart what was running.
 if [ "$1" -ge 1 ]; then
-  systemctl try-restart faraman.service faraman-agent.service || true
+  systemctl try-restart faraman-chrony.socket faraman-wireguard.socket faraman-agent.service faraman.service || true
 fi

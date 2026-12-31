@@ -5,7 +5,8 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=faraman
+# The group opens the configuration. The interface has another user.
+User=faraman-agent
 Group=faraman
 ExecStart=/usr/local/bin/faraman agent -config /etc/faraman/agent.json
 Restart=on-failure
@@ -38,6 +39,10 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 UMask=0077
+# What only the interface needs when it runs on the same machine, and a password
+# that the group of Kea opens too.
+InaccessiblePaths=-/etc/faraman/users.key -/etc/faraman/web.key -/etc/faraman/faraman-interface.key
+InaccessiblePaths=-/etc/faraman/pve-token -/etc/faraman/mail-password -/etc/kea/kea-api-password
 
 [Install]
 WantedBy=multi-user.target

@@ -259,3 +259,18 @@ func TestInjectedLinesAreRefused(t *testing.T) {
 		t.Errorf("a line was added: %s", m)
 	}
 }
+
+// The log must not name an address, however the server writes it.
+func TestHide(t *testing.T) {
+	for in, want := range map[string]string{
+		"550 5.1.1 <Claire.Martin@Example.org>: Recipient address rejected":             "550 5.1.1 <[address]>: Recipient address rejected",
+		"550 5.1.1 User unknown: claire.martin":                                         "550 5.1.1 User unknown: [address]",
+		"554 5.7.1 rcpt to=<claire.martin@example.org> forwards to claire@home.example": "554 5.7.1 rcpt to=<[address]> forwards to [address]",
+		"454 4.7.1 Relay access denied":                                                 "454 4.7.1 Relay access denied",
+		"550 no mailbox CLAIRE.MARTIN here (claire.martins)":                            "550 no mailbox [address] here (claire.martins)",
+	} {
+		if got := hide(in, "claire.martin@example.org"); got != want {
+			t.Errorf("%q instead of %q", got, want)
+		}
+	}
+}
