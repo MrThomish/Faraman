@@ -1,19 +1,142 @@
-curl.x86_64|8.21.0-13.fc45|updates
-dnf5-plugins.x86_64|5.4.10.0-1.fc45|updates
-dnf5.x86_64|5.4.10.0-1.fc45|updates
-krb5-libs.x86_64|1.22.3-1.fc45|updates
-libcurl.x86_64|8.21.0-13.fc45|updates
-libdnf5-cli.x86_64|5.4.10.0-1.fc45|updates
-libdnf5.x86_64|5.4.10.0-1.fc45|updates
-libmodulemd.x86_64|2.15.4-1.fc45|updates
-libzstd.x86_64|1.6.0-1.fc45|updates
-p11-kit-trust.x86_64|0.26.6-1.fc45|updates
-p11-kit.x86_64|0.26.6-1.fc45|updates
-pcre2-syntax.noarch|10.49-1.fc45|updates
-pcre2.x86_64|10.49-1.fc45|updates
-rpm-sequoia.x86_64|1.10.3-2.fc45|updates
-shadow-utils.x86_64|2:4.20.5-1.fc45|updates
-sqlite-libs.x86_64|3.54.1-2.fc45|updates
-sudo.x86_64|1.9.17-19.p2.fc45|updates
-tpm2-tss.x86_64|4.2.3-1.fc45|updates
-zstd.x86_64|1.6.0-1.fc45|updates
+[
+  {
+    "name":"FEDORA-2026-37b304a832",
+    "type":"security",
+    "severity":"Low",
+    "nevra":"curl-8.21.0-13.fc45.x86_64",
+    "buildtime":1796952781
+  },
+  {
+    "name":"FEDORA-2026-cc8188283e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"dnf5-5.4.10.0-1.fc45.x86_64",
+    "buildtime":1797383024
+  },
+  {
+    "name":"FEDORA-2026-cc8188283e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"dnf5-plugins-5.4.10.0-1.fc45.x86_64",
+    "buildtime":1797383024
+  },
+  {
+    "name":"FEDORA-2026-8226b937ab",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"krb5-libs-1.22.3-1.fc45.x86_64",
+    "buildtime":1795831734
+  },
+  {
+    "name":"FEDORA-2026-37b304a832",
+    "type":"security",
+    "severity":"Low",
+    "nevra":"libcurl-8.21.0-13.fc45.x86_64",
+    "buildtime":1796952781
+  },
+  {
+    "name":"FEDORA-2026-cc8188283e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"libdnf5-5.4.10.0-1.fc45.x86_64",
+    "buildtime":1797383024
+  },
+  {
+    "name":"FEDORA-2026-cc8188283e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"libdnf5-cli-5.4.10.0-1.fc45.x86_64",
+    "buildtime":1797383024
+  },
+  {
+    "name":"FEDORA-2026-946f33e2c8",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"libmodulemd-2.15.4-1.fc45.x86_64",
+    "buildtime":1794272769
+  },
+  {
+    "name":"FEDORA-2026-679c43d99e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"libzstd-1.6.0-1.fc45.x86_64",
+    "buildtime":1795743446
+  },
+  {
+    "name":"FEDORA-2026-61d65ce769",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"openssl-libs-1:4.0.4-1.fc45.x86_64",
+    "buildtime":1797124023
+  },
+  {
+    "name":"FEDORA-2026-6c94f2c915",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"p11-kit-0.26.6-1.fc45.x86_64",
+    "buildtime":1794963872
+  },
+  {
+    "name":"FEDORA-2026-6c94f2c915",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"p11-kit-trust-0.26.6-1.fc45.x86_64",
+    "buildtime":1794963872
+  },
+  {
+    "name":"FEDORA-2026-3dc7e56d1e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"pcre2-10.49-1.fc45.x86_64",
+    "buildtime":1794157739
+  },
+  {
+    "name":"FEDORA-2026-3dc7e56d1e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"pcre2-syntax-10.49-1.fc45.noarch",
+    "buildtime":1794157739
+  },
+  {
+    "name":"FEDORA-2026-47958caa3e",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"rpm-sequoia-1.10.3-2.fc45.x86_64",
+    "buildtime":1796259614
+  },
+  {
+    "name":"FEDORA-2026-a14ab01c47",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"shadow-utils-2:4.20.5-1.fc45.x86_64",
+    "buildtime":1797557415
+  },
+  {
+    "name":"FEDORA-2026-4a1f77f0d2",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"sqlite-libs-3.54.1-2.fc45.x86_64",
+    "buildtime":1795222730
+  },
+  {
+    "name":"FEDORA-2026-aa6a1888c9",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"sudo-1.9.17-19.p2.fc45.x86_64",
+    "buildtime":1797557415
+  },
+  {
+    "name":"FEDORA-2026-a1f5e7d867",
+    "type":"security",
+    "severity":"Moderate",
+    "nevra":"tpm2-tss-4.2.3-1.fc45.x86_64",
+    "buildtime":1796003188
+  },
+  {
+    "name":"FEDORA-2026-679c43d99e",
+    "type":"security",
+    "severity":"Important",
+    "nevra":"zstd-1.6.0-1.fc45.x86_64",
+    "buildtime":1795743446
+  }
+]

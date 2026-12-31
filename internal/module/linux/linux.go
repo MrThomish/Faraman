@@ -48,6 +48,9 @@ type Space struct {
 	Size, Free uint64
 	// Available is the part of Free that is not kept for root.
 	Available uint64
+	// Inodes are the files that the file system can hold, and FreeInodes those
+	// that it can still receive.
+	Inodes, FreeInodes uint64
 	// Device is written as in mountinfo.
 	Device string
 	Folder bool
@@ -115,6 +118,9 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		doc.Status = contract.StatusPartial
 		doc.Messages = append(doc.Messages, contract.Text{"en": en, "fr": fr})
 	}
+	// An address that does not answer takes its time while the updates are
+	// counted, not after.
+	served := r.askCertificates(ctx)
 	m := machine{name: r.Name(), kernel: r.Kernel()}
 	release, err := r.release()
 	if err != nil {
@@ -135,11 +141,18 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	if err != nil {
 		missing("The list of the disks cannot be read.", "La liste des disques ne peut pas être lue.")
 	}
-	var closed []string
+	var closed, broken []string
 	for _, d := range disks {
-		if d.closed && !d.starts() {
+		switch {
+		case d.broken:
+			broken = append(broken, d.mount)
+		case d.closed && !d.starts():
 			closed = append(closed, d.mount)
 		}
+	}
+	if len(broken) > 0 {
+		missing(fmt.Sprintf("The system does not give the space of %s. The disk may be broken or no longer there.", strings.Join(broken, ", ")),
+			fmt.Sprintf("Le système ne donne pas l’espace de %s. Le disque est peut-être en panne ou absent.", strings.Join(broken, ", ")))
 	}
 	if len(closed) > 0 {
 		missing(fmt.Sprintf("The agent is not allowed to reach %s, so the space there is not known.", strings.Join(closed, ", ")),
@@ -149,7 +162,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 		missing("The service of the agent hides /home, so a disk mounted there is not listed: see “Linux machines” in the installation guide.",
 			"Le service de l’agent cache /home, donc un disque monté à cet endroit n’est pas listé : voir « Linux machines » dans le guide d’installation.")
 	}
-	certificates := r.readCertificates(ctx, missing)
+	certificates := r.readCertificates(served, missing)
 
 	// An empty table means "none": what is not known has no table.
 	doc.Views = []contract.View{machineView(&m, waiting, now)}
