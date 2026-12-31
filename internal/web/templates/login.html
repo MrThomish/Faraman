@@ -8,11 +8,11 @@
 {{if .SignedOut}}<p role="status">{{$p.T "login.signed-out"}}</p>{{end}}
 <form method="post" action="/login" class="stacked"{{if .Problem}} aria-describedby="problem"{{end}}>
   <input type="hidden" name="next" value="{{.Next}}">
-  <label for="name">{{$p.T "login.user"}}</label>
+  <label for="name">{{$p.T "login.user"}}{{template "required" $p}}</label>
   <input id="name" name="name" value="{{.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-  <label for="password">{{$p.T "login.password"}}</label>
+  <label for="password">{{$p.T "login.password"}}{{template "required" $p}}</label>
   <input id="password" name="password" type="password" autocomplete="current-password" required>
-  <label for="code">{{$p.T "login.code"}}</label>
+  <label for="code">{{$p.T "login.code"}}{{template "required" $p}}</label>
   <p class="hint" id="code-help">{{$p.T "login.code.help"}}</p>
   <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="code-help" required>
   <label for="duration">{{$p.T "login.duration"}}</label>

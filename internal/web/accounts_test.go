@@ -299,7 +299,7 @@ func TestOwnAccount(t *testing.T) {
 	s.has(body, "Votre mot de passe est changé")
 
 	_, body = s.send("POST", "/account/email", url.Values{"email": {"demo"}})
-	s.has(body, "Ce n’est pas une adresse e-mail", `value="demo"`)
+	s.has(body, "Elle doit ressembler à nom@example.org", `value="demo"`)
 	_, body = s.send("POST", "/account/email", url.Values{"email": {"demo@example.org"}})
 	s.has(body, "Votre adresse e-mail est changée", "demo@example.org")
 

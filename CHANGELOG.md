@@ -4,7 +4,7 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
-Administrators can have the certificate of the pages signed by an authority that their browsers trust.
+Administrators can have the certificate of the pages signed by an authority that their browsers trust, and the pages were reviewed with the grid of the French accessibility rules, the RGAA.
 
 **To do when updating from 0.5.0:** nothing.
 
@@ -14,6 +14,16 @@ To go back to 0.5.0 after keeping a certificate made in the interface: the older
 
 - **Administration** has a part "Certificate", about the one that browsers check when they open Faraman. It says who signed it, for which names, and when it expires. Faraman can make a key and a signing request, which you give to an authority that your browsers already trust, then take the signed certificate. The private key never leaves the machine. A new certificate serves for 10 minutes only, unless an administrator who reached the pages through it keeps it, so a wrong one locks nobody out. You can go back to the original one in the same way. The certificates of the agents are not managed there. See "The certificate of the pages" in the [installation guide](docs/install.md#the-certificate-of-the-pages).
 - `faraman certificate show` says which certificate serves, and `faraman certificate original` brings the original one back when no browser opens the pages. `faraman serve -check` reports the certificate too.
+
+### Changed
+
+- Every field that must be filled says "required", and those with a format of their own say which one before you type.
+- When a form is refused, the field to correct has a thicker red border, and screen readers say why. The message about a wrong e-mail address shows what one looks like.
+- The title of the window says which account, which search, or which page of a long table is open.
+
+### Fixed
+
+- Accessibility, after a review of all the pages with the 106 criteria of RGAA 4.1.2: Safari no longer called some lists "lists", the buttons that move a block did not say which one, a few texts of the help relied on the place or the shape of what they spoke of, and texts that an agent gives in another language were not always said to be. This review is neither an audit nor a trial with a screen reader: see [accessibility.md](docs/accessibility.md).
 
 ## [0.5.0] - 2026-12-31
 

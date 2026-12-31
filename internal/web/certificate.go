@@ -237,14 +237,13 @@ func (l locale) certificateRefusal(err error) string {
 }
 
 // changeCertificate runs a change once the person is confirmed.
-func (s *Server) changeCertificate(w http.ResponseWriter, r *http.Request, change func() error) (problem string) {
-	if problem = s.confirm(w, r); problem != "" {
-		return problem
+func (s *Server) changeCertificate(w http.ResponseWriter, r *http.Request, p *formPage, change func() error) {
+	if !s.confirm(w, r, p) {
+		return
 	}
 	if err := change(); err != nil {
-		return s.locale(r).certificateRefusal(err)
+		p.Problem, p.Wrong = s.locale(r).certificateRefusal(err), wrongField(err)
 	}
-	return ""
 }
 
 func (s *Server) askCertificate(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +256,7 @@ func (s *Server) askCertificate(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		p.Names = r.PostFormValue("names")
-		p.Problem = s.changeCertificate(w, r, func() error {
+		s.changeCertificate(w, r, &p, func() error {
 			names, err := webcert.Names(p.Names)
 			if err != nil {
 				return err
@@ -304,7 +303,7 @@ func (s *Server) importCertificate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.Pasted = readable(signed) // a browser does not send the same file twice by itself
-		p.Problem = s.changeCertificate(w, r, func() error { return s.Certificate.Try(signed) })
+		s.changeCertificate(w, r, &p, func() error { return s.Certificate.Try(signed) })
 		if p.Problem == "" {
 			recordCertificate(r, "trial")
 			reconnect(w)
@@ -358,7 +357,7 @@ func (s *Server) originalCertificate(w http.ResponseWriter, r *http.Request) {
 	p := formPage{Name: "certificate-original", Heading: l.T("certificate.original"), Text: l.T("certificate.original.text"),
 		Warning: l.T("certificate.trial.before", "n", minutes), Button: l.T("certificate.original.button", "n", minutes), Danger: true, Cancel: certificatePage}
 	if r.Method == http.MethodPost {
-		p.Problem = s.changeCertificate(w, r, func() error { s.Certificate.TryOriginal(); return nil })
+		s.changeCertificate(w, r, &p, func() error { s.Certificate.TryOriginal(); return nil })
 		if p.Problem == "" {
 			recordCertificate(r, "trial of the original")
 			reconnect(w)

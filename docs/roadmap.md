@@ -17,7 +17,7 @@ What is planned, and what is left out on purpose. The order can change; nothing 
 | Assistant, `faraman setup` | Tested on the supported systems with made-up clients, and used on one real installation for the interface, Kea, OpenVPN and Proxmox VE, with version 0.4.0, then for an interface on port 443 and an agent of WireGuard, with the draft of 0.5.0 |
 | Interface in a container | Tested with Docker at each change, once by hand with Podman, not yet on a real installation nor with SELinux |
 | QR code at account creation | Read back by a program at each change, and scanned with a phone on one real installation |
-| Accessibility | Automatic checks only, see [accessibility.md](accessibility.md) |
+| Accessibility | Reviewed by its authors with the grid of RGAA 4.1.2, and checked by automatic tools at each change. No screen reader and no independent audit yet. See [accessibility.md](accessibility.md) |
 
 A draft of 0.5.0 was tried on this installation, then replaced: the version that is published holds many corrections since, tried [in containers](testing.md#before-050) and by GitHub Actions only.
 
@@ -29,7 +29,8 @@ A draft of 0.5.0 was tried on this installation, then replaced: the version that
 - [x] Try the Proxmox VE module on a real server.
 - [ ] Replace the written test answer of Proxmox VE with a recorded one, without real names.
 - [x] Try containers, failures and a cluster of Proxmox VE with real servers.
-- [ ] Test the pages with screen readers, and review them against the RGAA grid.
+- [x] Review the pages with the RGAA grid. Done by the authors with version 4.1.2, see [accessibility.md](accessibility.md#reviewed-with-the-rgaa-grid).
+- [ ] Test the pages with screen readers.
 - [x] Add a module for the state of Linux machines: updates, restart, services, disks, certificates.
 - [x] Add a module for chrony, the time server.
 - [x] Add a module for WireGuard.
