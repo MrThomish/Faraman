@@ -17,8 +17,8 @@ First look at the [changelog](CHANGELOG.md), in case a later version corrects it
 Open an issue before a large change, to agree on it first. Some things will be refused, however well they are made:
 
 - changing a service or sending alerts: other tools do it, see [the roadmap](docs/roadmap.md#left-out);
-- keeping a history of the data, as long as [its own study](docs/roadmap.md#later-if-a-use-appears) is not done: it reveals the habits of people;
-- a module that nobody uses yet;
+- keeping a history of the data, as long as [its own study](docs/roadmap.md#after-version-1) is not done: it reveals the habits of people;
+- a module for a service that few people use, that cannot be read without being able to change it, or that cannot be tried on the real program: see [the three conditions](docs/roadmap.md#then-more-services);
 - a dependency outside the standard library of Go and `golang.org/x`, unless it was agreed on first;
 - anything that contacts another site.
 
