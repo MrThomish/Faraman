@@ -263,5 +263,6 @@ func backupsView(inv *inventory, b *backups, now time.Time) contract.View {
 			return ""
 		}},
 	})
+	v.Device = &contract.Device{Name: "name", MACs: macs(guests), Brief: []string{"state", "done"}}
 	return v
 }

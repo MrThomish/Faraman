@@ -164,7 +164,7 @@ func TestAcceptance(t *testing.T) {
 	s.has(s.get("/s/pve/pve/nodes"), "pve-demo", "En ligne")
 	s.has(s.get("/s/pve/pve/storage"), "nas-backup", "Disponible", "Pas de mesure récente")
 	s.has(s.get("/s/pve/pve/network"), "02:00:5e:00:00:0d", "vmbr0", "Sans étiquette")
-	s.has(s.get("/s/linux/linux/machine"), "files-demo", "Debian GNU/Linux 13 (trixie)", "4, dont 3 de sécurité")
+	s.has(s.get("/s/linux/linux/machine"), ">nas<", "Debian GNU/Linux 13 (trixie)", "4, dont 3 de sécurité")
 	s.has(s.get("/s/linux/linux/updates"), "openssl", "3.5.4-1~deb13u2", "tzdata")
 	s.has(s.get("/s/linux/linux/services"), "backup.service")
 	s.has(s.get("/s/linux/linux/disks"), "/srv/files", "94\u00a0%")
@@ -274,7 +274,7 @@ func TestMenuWithoutTables(t *testing.T) {
 
 func rowHeaders(body string) []string {
 	var out []string
-	for _, m := range regexp.MustCompile(`(?s)<th scope="row">.*?>([^<>]+)</span></th>`).FindAllStringSubmatch(body, -1) {
+	for _, m := range regexp.MustCompile(`(?s)<th scope="row">.*?>([^<>]+)</span>(?:</a>)?</th>`).FindAllStringSubmatch(body, -1) {
 		out = append(out, strings.TrimSpace(m[1]))
 	}
 	return out

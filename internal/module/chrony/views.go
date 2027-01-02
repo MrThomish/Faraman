@@ -138,5 +138,6 @@ func clientsView(list []client) contract.View {
 		{Column: view.Column("dropped", contract.TypeNumber, "Requests refused, too close together", "Demandes refusées, trop rapprochées"),
 			Cell: func(c client) string { return strconv.FormatUint(c.dropped, 10) }, Hidden: !dropped},
 	})
+	v.Device = &contract.Device{Uses: &contract.Uses{Address: "address", Last: "last"}, Brief: []string{"last"}}
 	return v
 }

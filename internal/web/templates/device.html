@@ -1,0 +1,28 @@
+{{/* What one document says of a device, as labels and values. */}}
+{{define "known"}}{{$p := .page}}{{$deep := .deep}}<div class="known">{{range .blocks}}
+<section class="source">
+  {{if $deep}}<h3>{{else}}<h2>{{end}}<a href="{{.Link}}">{{template "said" (dict "text" .Title "lang" .Lang)}}</a> <span class="of">{{.Source}}</span>{{if $deep}}</h3>{{else}}</h2>{{end}}
+  {{with .Kept}}<p class="kept">{{.}}</p>{{end}}
+  {{range .Parts}}{{if .}}<dl class="pairs">{{range .}}<div><dt{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</dt><dd>{{template "cell" (dict "page" $p "cell" .Cell)}}</dd></div>{{end}}</dl>{{end}}{{end}}
+  {{if .Before}}<p class="note">{{$p.T "device.before"}}</p>{{end}}
+</section>{{end}}
+</div>{{end}}
+
+{{define "content"}}{{$p := .}}{{with .Body}}
+<div class="heading"><h1>{{or .Name .MAC}} <span class="of">{{.Kind}}</span></h1><a class="button" href="{{$p.Path}}">{{$p.T "refresh"}}</a></div>
+{{if .Blocks}}
+<dl class="facts">{{if .IPs}}<div><dt>{{$p.T "device.ip" "n" (len .IPs)}}</dt><dd>{{range .IPs}}<span class="address">{{.}}</span> {{end}}</dd></div>{{end}}
+<div><dt>{{$p.T "device.mac" "n" (len .MACs)}}</dt><dd>{{range .MACs}}<span class="address">{{.}}</span> {{end}}</dd></div></dl>
+{{end}}
+{{if .Incomplete}}<p class="warn">{{template "tone" "warning"}} <span>{{$p.T "device.incomplete" "list" .Incomplete}}</span></p>
+{{else if .Blocks}}<div class="health good"><p class="badge"><span class="hidden">{{$p.T "status.label"}}</span> {{template "tone" "good"}} {{$p.T "status.ok"}}</p></div>{{end}}
+{{if .Blocks}}
+<p class="note">{{$p.T "device.note"}}</p>
+{{template "known" (dict "page" $p "blocks" .Blocks "deep" false)}}
+{{if .Unsure}}<section class="unsure">
+<h2>{{$p.T "device.unsure"}}</h2>
+<p class="note">{{$p.T "device.unsure.note"}}</p>
+{{template "known" (dict "page" $p "blocks" .Unsure "deep" true)}}
+</section>{{end}}
+{{else}}<p class="nothing">{{$p.T "device.none"}}</p>{{end}}
+{{end}}{{end}}

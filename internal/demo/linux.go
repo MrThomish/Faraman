@@ -17,6 +17,9 @@ import (
 // host is a made-up machine.
 type host struct {
 	name string
+	// mac is that of its network card: the virtual machine of the same name in
+	// the demonstration of Proxmox VE.
+	mac string
 	// certificates are their names and the time that they have left.
 	certificates map[string]time.Duration
 	spaces       map[string]linux.Space
@@ -34,7 +37,7 @@ var hosts = map[string]host{
 	"dhcp": {name: "dhcp-demo", spaces: system(31, 19)},
 	"vpn":  {name: "vpn-demo", spaces: system(31, 14), waiting: true, added: 12, change: 25},
 	"ntp":  {name: "ntp-demo", spaces: system(15, 9)},
-	"linux": {name: "files-demo", waiting: true, failed: true,
+	"linux": {name: "nas", mac: "02:00:5e:00:00:0d", waiting: true, failed: true,
 		certificates: map[string]time.Duration{"web.example.org": pki.LeafLifetime, "wiki.example.org": 12 * day},
 		spaces: map[string]linux.Space{
 			"/":          {Size: 31 * giga, Free: 13 * giga, Available: 11 * giga, Device: "253:0", Folder: true},
@@ -61,6 +64,10 @@ func (d *Demo) linux(ca pki.Pair, now time.Time, id string) (*module.Runner, err
 		"var/lib/apt/lists/deb.example_InRelease": "Date: " + now.Add(-5*time.Hour).UTC().Format(time.RFC1123) + "\n",
 		"boot/vmlinuz-" + kernel:                  "",
 		"proc/self/mountinfo":                     "29 1 253:0 / / rw,relatime shared:1 - ext4 /dev/vda1 rw\n",
+	}
+	if h.mac != "" {
+		files["sys/class/net/eth0/type"], files["sys/class/net/eth0/address"] = "1\n", h.mac+"\n"
+		files["sys/class/net/eth0/device/uevent"] = "DRIVER=virtio_net\n"
 	}
 	if h.waiting {
 		files["boot/vmlinuz-6.12.63+deb13-amd64"] = ""

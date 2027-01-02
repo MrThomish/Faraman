@@ -702,6 +702,65 @@ func TestDisks(t *testing.T) {
 }
 
 // certified makes a certificate, and the key that goes with it.
+// The cards that the network knows are those of a driver, what stands on them,
+// and what a container got from its host.
+func TestCards(t *testing.T) {
+	type card struct {
+		kind, mac string
+		other     bool // its other end is elsewhere
+		more      string
+	}
+	const first, second, third = "00:00:5e:00:53:01", "00:00:5e:00:53:02", "00:00:5e:00:53:03"
+	// Left out everywhere. The last one has the same address on every machine.
+	inside := map[string]card{
+		"lo":      {"772", "00:00:00:00:00:00", false, ""},
+		"docker0": {"1", "00:00:5e:00:53:a0", false, "lower_veth0/x"},
+		"veth0":   {"1", "00:00:5e:00:53:a1", true, "master/x"},
+		"wg0":     {"65534", "", false, ""},
+		"cali0":   {"1", "ee:ee:ee:ee:ee:ee", true, "master/x"},
+	}
+	for name, c := range map[string]struct {
+		container bool
+		cards     map[string]card
+		want      []string
+	}{
+		"none": {false, nil, []string{}},
+		"two": {false, map[string]card{"eth0": {"1", strings.ToUpper(first), false, "device/x"}, "wlan0": {"1", second, false, "device/x"}},
+			[]string{first, second}},
+		// Both ends of a group say its address. A bridge can have its own, which
+		// is then the one that the network sees.
+		"bridge": {false, map[string]card{"bond0": {"1", first, false, "lower_eth0/x lower_eth1/x"}, "br0": {"1", third, false, "lower_bond0/x"},
+			"eth0": {"1", first, false, "device/x"}, "eth1": {"1", first, false, "device/x"}}, []string{first, third}},
+		"without address": {false, map[string]card{"eth0": {"1", "00:00:00:00:00:00", false, "device/x"}, "eth1": {"1", "", false, "device/x"}}, []string{}},
+		"container":       {true, map[string]card{"eth0": {"1", first, true, ""}}, []string{first}},
+		"no container":    {false, map[string]card{"eth0": {"1", first, true, ""}}, []string{}},
+	} {
+		f := debian(t)
+		if c.container {
+			f.put("run/systemd/container", "lxc", now)
+		}
+		f.put("sys/class/net/bonding_masters", "", now)
+		all := maps.Clone(inside)
+		maps.Copy(all, c.cards)
+		for id, one := range all {
+			folder := "sys/class/net/" + id + "/"
+			link := "2\n"
+			if one.other {
+				link = "7\n"
+			}
+			for file, text := range map[string]string{"type": one.kind + "\n", "address": one.mac + "\n", "ifindex": "2\n", "iflink": link} {
+				f.put(folder+file, text, now)
+			}
+			for more := range strings.FieldsSeq(one.more) {
+				f.put(folder+more, "", now)
+			}
+		}
+		if got := f.read("").Views[0].Device.MACs; len(got) != 1 || !slices.Equal(got[0], c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func certified(t *testing.T, name string, from, until time.Time) (cert, key []byte) {
 	t.Helper()
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

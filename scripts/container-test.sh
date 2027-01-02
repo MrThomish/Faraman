@@ -75,7 +75,9 @@ later=/packages/later/${later##*/}
 # The rules that AppArmor has here for a path also hold for the same path in the
 # container, where they stop the chrony of another system.
 if [ -f /etc/apparmor.d/usr.sbin.chronyd ]; then apparmor_parser --remove /etc/apparmor.d/usr.sbin.chronyd || true; fi
-docker run --detach --name $name --privileged --cgroupns private --tmpfs /run --stop-signal SIGRTMIN+3 \
+# Containers tell systemd what they are with the variable "container", which
+# Docker alone leaves out: https://systemd.io/CONTAINER_INTERFACE/
+docker run --detach --name $name --privileged --cgroupns private --tmpfs /run --stop-signal SIGRTMIN+3 --env container=docker \
   --volume "$repository:/repository:ro" --volume "$dir:/packages:ro" $name /sbin/init > /dev/null
 started
 try install "$first"

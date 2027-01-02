@@ -403,6 +403,8 @@ func sessionsView(st *status, connected contract.Tone) contract.View {
 			{ID: "sent", Type: contract.TypeBytes, Title: contract.Text{"en": "Sent", "fr": "Envoyé"}},
 		},
 		Rows: [][]string{},
+		// The file of OpenVPN never gives the address of a network card.
+		Device: &contract.Device{Name: "device", Brief: []string{"state", "since", "tunnel-ip", "real-ip"}},
 	}
 	// Optional columns are shown only when a session uses them.
 	var user, v6, cipher bool

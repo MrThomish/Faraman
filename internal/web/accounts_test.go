@@ -106,7 +106,7 @@ func TestAUserSeesOnlyTheirSources(t *testing.T) {
 	s := open(t).as("guest")
 	home := s.get("/")
 	s.has(home, "VPN-DEMO", "La source répond")
-	for _, path := range []string{"/", "/machines", "/search?q=alice", "/search?q=nas", "/search?q=files-demo", "/s/vpn/vpn/sessions", "/s/vpn/linux/machine", "/account", "/help", "/display", "/missing"} {
+	for _, path := range []string{"/", "/machines", "/search?q=alice", "/search?q=nas", "/search?q=LINUX", "/device?mac=02:00:5e:00:00:0d", "/device?mac=02:00:5e:00:00:00", "/s/vpn/vpn/sessions", "/s/vpn/linux/machine", "/account", "/help", "/display", "/missing"} {
 		_, body := s.send("GET", path, nil)
 		s.lacks(body, "DHCP-DEMO", "PVE-DEMO", "NTP-DEMO", "LINUX-DEMO", "198.18.10.", "Administration", "/admin/")
 	}

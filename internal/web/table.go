@@ -50,6 +50,8 @@ type table struct {
 	// interface's own tables have them.
 	Action, NoLink string
 	Links          []string
+
+	raw [][]string // the rows shown, as the contract gives them
 }
 
 // sheet tells which part of a long table the page holds.
@@ -89,6 +91,7 @@ type cell struct {
 	Empty    bool
 	Numeric  bool
 	Short    bool // short texts stay on one line
+	Link     string
 }
 
 func (l locale) text(t contract.Text) (value, lang string) {
@@ -329,7 +332,7 @@ func (l locale) table(v *contract.View, path string, q url.Values) table {
 		}
 	}
 	t.CSV = strings.Replace(link("page", ""), path, path+"/csv", 1)
-	t.Rows = l.format(v, rows)
+	t.Rows, t.raw = l.format(v, rows), rows
 	for _, row := range rows {
 		if len(row) > len(v.Columns) {
 			t.Links = append(t.Links, row[len(v.Columns)])

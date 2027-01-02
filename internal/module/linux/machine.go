@@ -21,6 +21,7 @@ type machine struct {
 	restart              string // key of restartStates
 	started              time.Time
 	fullest              string // share of the disk that has the least room
+	cards                []string
 	// failed is nil when it is not known.
 	failed []service
 }

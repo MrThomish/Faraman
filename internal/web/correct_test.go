@@ -153,12 +153,12 @@ func TestFactsCannotBeFiltered(t *testing.T) {
 	s := open(t).signIn()
 	want := s.get("/s/linux/linux/machine")
 	for _, q := range []string{"?q=nothing-like-this", "?page=2", "?sort=name&dir=desc"} {
-		s.has(s.get("/s/linux/linux/machine"+q), "files-demo", "Debian GNU/Linux 13 (trixie)")
-		if _, body := s.send("GET", "/s/linux/linux/machine/csv"+q, nil); !strings.Contains(body, "files-demo") {
+		s.has(s.get("/s/linux/linux/machine"+q), ">nas<", "Debian GNU/Linux 13 (trixie)")
+		if _, body := s.send("GET", "/s/linux/linux/machine/csv"+q, nil); !strings.Contains(body, "\nnas;") {
 			t.Errorf("%s empties the file", q)
 		}
 	}
-	s.has(want, "files-demo")
+	s.has(want, ">nas<")
 }
 
 // What was just done is said once, not each time that the table is sorted.

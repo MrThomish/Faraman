@@ -43,6 +43,7 @@ Each module returns one document:
 - **Rows** are lists of strings, in the order of the columns. An empty string means that there is no value: the thing does not exist, or is not known. When the difference matters, a module says it with a state or a message. The first column names the row.
 - **`note`**, in a view, is a sentence shown above its table. It can be left out.
 - **`search`** makes a column part of the global search.
+- **`device`**, in a view, ties its rows to the devices of the network. It can be left out. See [Devices](#devices).
 
 | Type | Cell |
 | --- | --- |
@@ -55,6 +56,28 @@ Each module returns one document:
 | `percent` | Whole number from 0 to 100 |
 | `state` | Key of `states`, which gives its label and its tone (`good`, `warning`, `bad`, `neutral`) |
 
+## Devices
+
+The interface gathers on one page what several services know of the same device. Only the address of a network card, its MAC address, identifies a device. The first column of the type `mac` gives it, even in a view that says nothing more. A view can add:
+
+```json
+"device": {
+  "name": "name",
+  "holds": { "address": "ip", "state": "state", "while": ["active"], "since": "start" },
+  "brief": ["state", "expires"]
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `macs` | For each row, the list of the MAC addresses of its device, when no column gives them: a virtual machine can have several cards. An empty list means that they are not known |
+| `name` | The column of the name of the device, of the type `text`. Two devices can have the same name, so it never ties a row to a device for certain |
+| `holds` | For a service that gives the IP addresses. A device has the one of the column `address` while its `state` is one of `while`. Before the time of the column `since`, another device may have had it |
+| `uses` | For a service that only sees IP addresses: the column of the `address`, and that of the time at which it was seen for the `last` time |
+| `brief` | The columns to show next to those of other services, in this order. All of them are shown without it |
+
+What the interface makes of it is in [architecture.md](architecture.md#one-page-for-a-device). An interface of version 0.6.0 or earlier ignores this field. An agent of these versions does not send it: its rows are tied by their column of the type `mac` only.
+
 ## Limits
 
 The interface refuses the whole answer of an agent that goes past one of them, and keeps the last data. They hold about 60,000 DHCP leases.
@@ -66,7 +89,7 @@ The interface refuses the whole answer of an agent that goes past one of them, a
 | Values in an answer: cells, rows, lists and fields | 1,000,000 |
 | Documents in an answer, views in a document, columns in a view | 64, 32 and 32 |
 | Rows in a view | 200,000 |
-| Messages in a document, states in a column | 256 and 64 |
+| Messages in a document, states in a column, network cards of a row | 256, 64 and 64 |
 | A cell, a message or a note | 16 KiB |
 | A title, a label, or the name and the version of a service | 512 bytes |
 

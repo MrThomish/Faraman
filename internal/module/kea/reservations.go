@@ -175,7 +175,8 @@ func reservationsView(c *config, set *leaseSet, now time.Time) contract.View {
 			{ID: "other", Type: contract.TypeText, Search: true, Title: contract.Text{"en": "Other identifier", "fr": "Autre identifiant"}},
 			{ID: "subnet", Type: contract.TypeText, Title: contract.Text{"en": "Subnet", "fr": "Étendue"}},
 		},
-		Rows: [][]string{},
+		Rows:   [][]string{},
+		Device: &contract.Device{Name: "name", Brief: []string{"ip"}},
 	}
 	all := c.reservations()
 	var held *holders

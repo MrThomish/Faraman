@@ -135,7 +135,7 @@ func (r *reader) Read(ctx context.Context) contract.Document {
 	// An address that does not answer takes its time while the updates are
 	// counted, not after.
 	served := r.askCertificates(ctx)
-	m := machine{name: r.Name(), kernel: r.Kernel()}
+	m := machine{name: r.Name(), kernel: r.Kernel(), cards: r.cards()}
 	release, err := r.release()
 	if err != nil {
 		missing("The file /etc/os-release, which names the system, cannot be read.",

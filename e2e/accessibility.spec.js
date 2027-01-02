@@ -16,6 +16,7 @@ const pages = [
   "/machines", "/s/vpn/linux/machine", "/s/vpn/linux/integrity",
   "/s/ntp/time/clock", "/s/ntp/time/sources", "/s/ntp/time/clients",
   "/search?q=nas", "/search?q=alice", "/search?q=x",
+  "/device?mac=02:00:5e:00:00:0d", "/device?mac=02:00:5e:00:00:00", "/device?mac=02:00:5e:00:01:02", "/device?mac=02:00:5e:ff:ff:ff",
   "/?did=full", "/?did=remove&block=dhcp/dhcp/leases&at=1", "/?did=before&block=vpn", "/display?saved", "/help", "/privacy", "/forgot", "/forgot?sent", "/missing",
   "/account", "/account/password", "/account/code", "/account/email",
   "/admin/users", "/admin/users?done=saved", "/admin/groups", "/admin/sessions", "/admin/new-user", "/admin/new-group",

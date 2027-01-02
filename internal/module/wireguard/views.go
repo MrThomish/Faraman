@@ -48,6 +48,9 @@ func peersView(list []*peer, several bool) contract.View {
 		{Column: view.Column("interface", contract.TypeText, "Interface", "Interface"), Cell: func(p *peer) string { return p.device }, Hidden: !several},
 		{Column: view.Searched(view.Column("key", contract.TypeText, "Public key", "Clé publique")), Cell: func(p *peer) string { return p.key }},
 	})
+	if named { // a peer has no address of a network card, and no name of its own
+		v.Device = &contract.Device{Name: "name", Brief: []string{"state", "last", "tunnel-ip", "real-ip"}}
+	}
 	return v
 }
 
