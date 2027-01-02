@@ -109,6 +109,10 @@ func machineView(m *machine, waiting *count, aide *integrity, withAIDE bool, now
 		{Column: view.Column("lists", contract.TypeTime, "Lists of packages", "Listes de paquets"), Cell: fixed(lists)},
 		{Column: view.States("integrity", "File integrity (AIDE)", "Intégrité des fichiers (AIDE)", aide.states()), Cell: fixed(files), Hidden: !withAIDE},
 	})
+	v.Device = &contract.Device{Name: "name", MACs: [][]string{m.cards}, Brief: []string{"system", "updates", "restart", "services", "fullest"}}
+	if withAIDE {
+		v.Device.Brief = append(v.Device.Brief, "integrity")
+	}
 	return v
 }
 

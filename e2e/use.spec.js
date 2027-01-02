@@ -90,6 +90,30 @@ test("a service and its machine lead to each other", async ({ browser, site, ses
   await context.close();
 });
 
+test("a search leads to a device, and the device to its tables", async ({ browser, site, session }) => {
+  const context = await browser.newContext({ storageState: session, javaScriptEnabled: false, locale: "fr-FR" });
+  const page = await context.newPage();
+  const known = (name) => page.locator("section.source", { has: page.getByRole("heading", { name }) });
+  await page.goto(site + "/search?q=laptop-alice");
+  await page.getByRole("rowheader").getByRole("link", { name: "198.18.10.100" }).press("Enter");
+  await expect(page).toHaveTitle("laptop-alice – Appareil – Faraman");
+  await expect(known("Baux DHCP-DEMO")).toContainText("Actif");
+  // What only has the same name is under a title that says so.
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Baux DHCP-DEMO", "Clients NTP NTP-DEMO", "Sous le même nom, sans certitude"]);
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Sessions VPN-DEMO"]);
+  await page.getByRole("link", { name: "Actualiser" }).press("Enter");
+  await expect(page.locator("h1")).toHaveText("laptop-alice Appareil");
+  await page.getByRole("link", { name: "Baux", exact: true }).press("Enter");
+  await expect(page.locator("h1")).toHaveText("Baux DHCP-DEMO");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+
+  await page.goto(site + "/s/pve/pve/guests");
+  await page.getByRole("link", { name: "nas", exact: true }).press("Enter");
+  await expect(known("Machines virtuelles PVE-DEMO")).toContainText("Réussie");
+  await expect(known("Machine LINUX-DEMO")).toContainText("dont 3 de sécurité");
+  await context.close();
+});
+
 const titles = (page) => page.locator(".sources h2").allInnerTexts();
 const handle = (page, name) => page.locator(".handle summary", { hasText: `Déplacer ou supprimer ${name}` });
 

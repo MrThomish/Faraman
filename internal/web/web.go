@@ -83,7 +83,7 @@ type Server struct {
 func (s *Server) Handler() (http.Handler, error) {
 	s.pages = map[string]*template.Template{}
 	s.jobs = make(chan func(context.Context), maxWaiting)
-	for _, name := range []string{"overview", "view", "machines", "search", "login", "display", "help", "privacy", "message",
+	for _, name := range []string{"overview", "view", "machines", "search", "device", "login", "display", "help", "privacy", "message",
 		"accounts", "account", "form", "link", "forgot", "certificate"} {
 		t, err := template.New("layout.html").Funcs(template.FuncMap{"dict": dict}).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html")
@@ -112,6 +112,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	private.HandleFunc("GET /s/{source}/{doc}/{view}", s.view)
 	private.HandleFunc("GET /s/{source}/{doc}/{view}/csv", s.csv)
 	private.HandleFunc("GET /search", s.search)
+	private.HandleFunc("GET /device", s.device)
 	private.HandleFunc("GET /machines", s.machinesPage)
 	private.HandleFunc("POST /logout", s.logout)
 	s.accountPages(private)
@@ -801,6 +802,9 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 			o.Machines = l.machines(states, s.Version, excerptRows)
 		case b.isTable():
 			o.Table = l.overviewTable(b)
+			if b.View != nil {
+				linkDevices(&o.Table.Table, b.View, states)
+			}
 		default:
 			o.Service = services[id]
 		}
@@ -837,8 +841,8 @@ type viewPage struct {
 func (p viewPage) title() string            { return p.Title + " – " + p.Source }
 func (p viewPage) sheet() (page, pages int) { return p.Table.sheet() }
 
-func (s *Server) find(r *http.Request) (*collector.State, *collector.Document, *contract.View) {
-	states := s.states(r)
+// find gives the view that the address names, among what the reader may see.
+func find(states []collector.State, r *http.Request) (*collector.State, *collector.Document, *contract.View) {
 	for i := range states {
 		if states[i].ID != r.PathValue("source") {
 			continue
@@ -859,7 +863,8 @@ func (s *Server) find(r *http.Request) (*collector.State, *collector.Document, *
 }
 
 func (s *Server) view(w http.ResponseWriter, r *http.Request) {
-	st, d, v := s.find(r)
+	states := s.states(r)
+	st, d, v := find(states, r)
 	if v == nil {
 		s.message(w, r, http.StatusNotFound, "notfound")
 		return
@@ -877,6 +882,7 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 		Source: st.Name, Health: h, Facts: v.Kind == contract.KindFacts,
 		Table: l.table(v, r.URL.Path, q),
 	}
+	linkDevices(&p.Table, v, states)
 	p.Title, p.Lang = l.text(v.Title)
 	if p.IsMachine = isMachine(d); p.IsMachine {
 		p.Agent, p.Services = l.agentVersion(st, s.Version), l.neighbours(st)
@@ -897,7 +903,7 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) csv(w http.ResponseWriter, r *http.Request) {
-	st, d, v := s.find(r)
+	st, d, v := find(s.states(r), r)
 	if v == nil {
 		s.message(w, r, http.StatusNotFound, "notfound")
 		return

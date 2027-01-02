@@ -198,6 +198,20 @@ func TestViews(t *testing.T) {
 		"machine=base card=net0 mac=02:00:5e:10:00:04 bridge=vmbr0 vlan=none link=up firewall=no",
 		"machine=wiki card=net0 mac=02:00:5e:10:00:03 ip=192.0.2.30 bridge=vmbr0 vlan=none link=up firewall=no",
 	})
+	// The cards tie each machine to its lease, also in the table of the backups,
+	// which leaves the template out.
+	cards := func(id string) (out []string) {
+		for _, v := range d.Views {
+			for i := range v.Rows {
+				if v.ID == id {
+					out = append(out, v.Rows[i][0]+" "+strings.Join(v.Device.MACs[i], " "))
+				}
+			}
+		}
+		return out
+	}
+	same(t, cards("guests"), []string{"web 02:00:5e:10:00:01 02:00:5e:10:00:02", "base 02:00:5e:10:00:04", "db ", "wiki 02:00:5e:10:00:03"})
+	same(t, cards("backups"), []string{"web 02:00:5e:10:00:01 02:00:5e:10:00:02", "db ", "wiki 02:00:5e:10:00:03"})
 	s.answers["/nodes/node-b/qemu/102/config"] = `{"data":{}}`
 	if d := s.read(); d.Status != contract.StatusOK || len(d.Messages) > 0 {
 		t.Errorf("%s %v", d.Status, d.Messages)

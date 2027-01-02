@@ -16,7 +16,9 @@
 </div>
 {{end}}{{end}}
 
-{{define "cell"}}{{$p := .page}}{{with .cell -}}
+{{define "cell"}}{{with .cell.Link}}<a class="device" href="{{.}}">{{end}}{{template "value" .}}{{if .cell.Link}}</a>{{end}}{{end}}
+
+{{define "value"}}{{$p := .page}}{{with .cell -}}
 {{if .Empty}}<span class="empty" aria-hidden="true">–</span><span class="hidden">{{$p.T "table.unknown"}}</span>
 {{- else if eq .Type "state"}}<span class="state"{{with .Lang}} lang="{{.}}"{{end}}>{{template "tone" .Tone}} {{.Text}}</span>
 {{- else if eq .Type "time"}}<time datetime="{{.DateTime}}">{{.Text}}</time> <span class="detail">({{.Detail}})</span>

@@ -90,6 +90,21 @@ func yes(b bool) string {
 	return "no"
 }
 
+// macs are the addresses of the cards of each guest. They are not known for one
+// whose settings could not be read.
+func macs(guests []*guest) [][]string {
+	out := make([][]string, len(guests))
+	for i, g := range guests {
+		out[i] = []string{}
+		for _, c := range g.cards {
+			if c.mac != "" {
+				out[i] = append(out[i], c.mac)
+			}
+		}
+	}
+	return out
+}
+
 func guestsView(inv *inventory) contract.View {
 	v := contract.View{ID: "guests",
 		Title: contract.Text{"en": "Virtual machines", "fr": "Machines virtuelles"},
@@ -148,6 +163,7 @@ func guestsView(inv *inventory) contract.View {
 			Cell:   func(g *guest) string { return strings.ReplaceAll(string(g.Tags), ";", ", ") },
 			Hidden: !has(func(g *guest) bool { return g.Tags != "" })},
 	})
+	v.Device = &contract.Device{Name: "name", MACs: macs(inv.guests), Brief: []string{"vmid", "state", "uptime", "cpu", "memory"}}
 	return v
 }
 
@@ -250,5 +266,9 @@ func networkView(inv *inventory) contract.View {
 		}},
 		{Column: view.States("firewall", "Firewall option", "Option pare-feu", yesNo), Cell: func(i item) string { return yes(i.firewall) }},
 	})
+	v.Device = &contract.Device{Name: "machine", Brief: []string{"card", "bridge"}}
+	if v.Find("ip") >= 0 {
+		v.Device.Brief = []string{"card", "ip", "bridge"}
+	}
 	return v
 }

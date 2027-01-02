@@ -11,6 +11,7 @@ machine.py read-socket PATH
     prints what a Unix socket says.
 """
 import json
+import os
 import socket
 import sys
 import time
@@ -76,6 +77,15 @@ for peer in wireguard["peers"] + wireguard["interfaces"]:
     show(peer)
 
 wrong = [name for name in ("name", "system", "kernel", "started", "services", "updates", "lists") if not machine[name]]
+# The cards that the service of the agent reads are those of this machine. In a
+# container none has a driver: the one that leads out of it counts.
+net = "/sys/class/net/"
+cards = {name: open(net + name + "/address").read().strip() for name in os.listdir(net) if os.path.isdir(net + name)}
+real = {address for name, address in cards.items() if os.path.exists(net + name + "/device")}
+read = set(documents["linux"]["views"][0]["device"]["macs"][0])
+print("network cards: %s" % ", ".join(sorted(read)))
+if not read or not read <= set(cards.values()) or real and read != real:
+    wrong.append("the network cards")
 if not any(s["name"] == "made-up-failure.service" for s in linux["services"]):
     wrong.append("the service that failed")
 # Its name is also that of a certificate, so only the sessions count.

@@ -102,3 +102,44 @@ func TestFallbackLanguage(t *testing.T) {
 		t.Errorf("%s in %s", v, lang)
 	}
 }
+
+// What ties a row to a device is checked as the rest: the interface relies on it
+// to find columns.
+func TestDevice(t *testing.T) {
+	leases := func() Document {
+		return Document{Contract: Version, ID: "d", Title: Text{"en": "D"}, Status: StatusOK, ReadAt: time.Unix(1, 0),
+			Views: []View{{ID: "v", Kind: KindTable, Title: Text{"en": "V"},
+				Columns: []Column{{ID: "ip", Title: Text{"en": "IP"}, Type: TypeIP}, {ID: "name", Title: Text{"en": "Name"}, Type: TypeText},
+					{ID: "state", Title: Text{"en": "State"}, Type: TypeState, States: map[string]State{"on": {Label: Text{"en": "On"}, Tone: ToneGood}}},
+					{ID: "start", Title: Text{"en": "Start"}, Type: TypeTime}},
+				Rows: [][]string{{"192.0.2.1", "a", "on", "2026-12-28T13:00:00Z"}, {"192.0.2.2", "b", "", ""}},
+				Device: &Device{MACs: [][]string{{"00:00:5e:00:53:01", "00:00:5e:00:53:02"}, {}}, Name: "name", Brief: []string{"state", "start"},
+					Holds: &Holds{Address: "ip", State: "state", While: []string{"on"}, Since: "start"},
+					Uses:  &Uses{Address: "ip", Last: "start"}}}}}
+	}
+	for name, change := range map[string]func(*Device){
+		"":                       func(*Device) {},
+		"nothing":                func(d *Device) { *d = Device{} },
+		"name that is missing":   func(d *Device) { d.Name = "other" },
+		"name that is a time":    func(d *Device) { d.Name = "start" },
+		"cards of one row":       func(d *Device) { d.MACs = d.MACs[:1] },
+		"wrong card":             func(d *Device) { d.MACs[1] = []string{"00-00-5E-00-53-01"} },
+		"empty card":             func(d *Device) { d.MACs[1] = []string{""} },
+		"too many cards":         func(d *Device) { d.MACs[1] = slices.Repeat([]string{"00:00:5e:00:53:01"}, MaxCards+1) },
+		"unknown state":          func(d *Device) { d.Holds.While = []string{"off"} },
+		"state that is missing":  func(d *Device) { d.Holds.State = "other" },
+		"state that is a text":   func(d *Device) { d.Holds.State = "name" },
+		"address that is a text": func(d *Device) { d.Holds.Address = "name" },
+		"no start":               func(d *Device) { d.Holds.Since = "" },
+		"no last time":           func(d *Device) { d.Uses.Last = "" },
+		"no address":             func(d *Device) { d.Uses.Address = "" },
+		"brief that is missing":  func(d *Device) { d.Brief = []string{"state", "other"} },
+		"brief twice":            func(d *Device) { d.Brief = []string{"state", "state"} },
+	} {
+		d := leases()
+		change(d.Views[0].Device)
+		if err, good := d.Validate(), name == "" || name == "nothing"; (err == nil) != good {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}

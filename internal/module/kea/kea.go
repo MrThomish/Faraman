@@ -303,6 +303,8 @@ func leasesView(c *config, set *leaseSet, now time.Time) contract.View {
 			{ID: "subnet", Type: contract.TypeText, Title: contract.Text{"en": "Subnet", "fr": "Étendue"}},
 		},
 		Rows: [][]string{},
+		Device: &contract.Device{Name: "name", Brief: []string{"state", "expires"},
+			Holds: &contract.Holds{Address: "ip", State: "state", While: []string{"active", "permanent"}, Since: "start"}},
 	}
 	var reserved *reservations
 	if c != nil {
@@ -321,6 +323,7 @@ func leasesView(c *config, set *leaseSet, now time.Time) contract.View {
 				"other":  {Tone: contract.ToneWarning, Label: contract.Text{"en": "Reserved for another device", "fr": "Réservée à une autre machine"}},
 			},
 		})
+		v.Device.Brief = []string{"state", "reserved", "expires"}
 	}
 	for _, l := range set.sorted() {
 		subnetName := ""

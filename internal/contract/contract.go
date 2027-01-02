@@ -7,9 +7,11 @@
 package contract
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -34,6 +36,8 @@ const (
 	MaxNameBytes = 512
 	MaxMessages  = 256
 	MaxStates    = 64
+	// MaxCards is how many network cards one row can have.
+	MaxCards = 64
 )
 
 // Text is a label in one or more languages, keyed by language code.
@@ -113,6 +117,47 @@ type View struct {
 	Note    Text       `json:"note,omitempty"`
 	Columns []Column   `json:"columns"`
 	Rows    [][]string `json:"rows"`
+	// Device is nil when the rows are not about devices of the network.
+	Device *Device `json:"device,omitempty"`
+}
+
+// Device ties the rows of a view to the devices of the network, so that the
+// interface can show together what several services know of the same one. Only
+// the address of a network card identifies a device. A column of the type mac
+// gives it, and MACs when there is none. The other fields are names of columns.
+type Device struct {
+	// MACs are, for each row, the addresses of the cards of its device. A row
+	// whose cards are not known has an empty list.
+	MACs [][]string `json:"macs,omitempty"`
+	// Name is the column of the name of the device. Two devices can have the
+	// same one: it never ties a row to a device for certain.
+	Name string `json:"name,omitempty"`
+	// Holds says which rows prove that their device has an IP address.
+	Holds *Holds `json:"holds,omitempty"`
+	// Uses says which address a row is about, when the service knows nothing
+	// else of the device.
+	Uses *Uses `json:"uses,omitempty"`
+	// Brief are the columns worth reading next to those of other services, in
+	// this order. Without it, all of them are.
+	Brief []string `json:"brief,omitempty"`
+}
+
+// Holds is for a service that gives the IP addresses. A device has the one of
+// the column Address while the column State is one of While.
+type Holds struct {
+	Address string   `json:"address"`
+	State   string   `json:"state"`
+	While   []string `json:"while"`
+	// Since is the column of the time from which it is certain: before it,
+	// another device may have had the address.
+	Since string `json:"since"`
+}
+
+// Uses is for a service that only sees IP addresses. Last is the column of the
+// time at which it last saw the one of the column Address.
+type Uses struct {
+	Address string `json:"address"`
+	Last    string `json:"last"`
 }
 
 // Type tells the interface how to check, sort and format the cells of a column.
@@ -170,6 +215,9 @@ func ValidID(s string) bool { return idPattern.MatchString(s) }
 // ValidVersion reports whether s can be the version of an agent: a number like
 // 1.2.3, or the name of a build between two versions, like dev-0a1b2c3.
 func ValidVersion(s string) bool { return versionPattern.MatchString(s) }
+
+// ValidMAC reports whether s is a hardware address as the contract writes it.
+func ValidMAC(s string) bool { return macPattern.MatchString(s) }
 
 // Validate checks a document completely. The interface refuses to display a
 // document that does not pass, rather than showing doubtful data.
@@ -292,6 +340,68 @@ func (v *View) validate() error {
 		for i := range row {
 			if err := v.Columns[i].check(row[i]); err != nil {
 				return fmt.Errorf("row %d, column %s: %w", n, v.Columns[i].ID, err)
+			}
+		}
+	}
+	if v.Device != nil {
+		if err := v.Device.validate(v); err != nil {
+			return fmt.Errorf("device: %w", err)
+		}
+	}
+	return nil
+}
+
+// Find returns the position of a column, or -1.
+func (v *View) Find(id string) int {
+	return slices.IndexFunc(v.Columns, func(c Column) bool { return c.ID == id })
+}
+
+func (d *Device) validate(v *View) error {
+	column := func(id string, types ...Type) error {
+		if i := v.Find(id); i < 0 || len(types) > 0 && !slices.Contains(types, v.Columns[i].Type) {
+			return fmt.Errorf("column %q is missing, or of the wrong type", id)
+		}
+		return nil
+	}
+	if d.Name != "" {
+		if err := column(d.Name, TypeText); err != nil {
+			return err
+		}
+	}
+	if h := d.Holds; h != nil {
+		if err := errors.Join(column(h.Address, TypeIP), column(h.State, TypeState), column(h.Since, TypeTime)); err != nil {
+			return err
+		}
+		states := v.Columns[v.Find(h.State)].States
+		for _, key := range h.While {
+			if _, ok := states[key]; !ok {
+				return fmt.Errorf("undeclared state %q", key)
+			}
+		}
+	}
+	if u := d.Uses; u != nil {
+		if err := errors.Join(column(u.Address, TypeIP), column(u.Last, TypeTime)); err != nil {
+			return err
+		}
+	}
+	for i, id := range d.Brief {
+		if err := column(id); err != nil {
+			return err
+		}
+		if slices.Contains(d.Brief[:i], id) {
+			return fmt.Errorf("column %q is there twice", id)
+		}
+	}
+	if d.MACs != nil && len(d.MACs) != len(v.Rows) {
+		return fmt.Errorf("the cards of %d rows are given, for %d", len(d.MACs), len(v.Rows))
+	}
+	for n, all := range d.MACs {
+		if len(all) > MaxCards {
+			return fmt.Errorf("row %d has too many cards", n)
+		}
+		for _, mac := range all {
+			if !ValidMAC(mac) {
+				return fmt.Errorf("row %d: invalid hardware address", n)
 			}
 		}
 	}

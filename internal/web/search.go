@@ -3,7 +3,6 @@ package web
 import (
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -41,20 +40,14 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.Heading = l.T("search.of", "q", p.Text)
-	var missing []string
-	for _, st := range s.states(r) {
-		if len(st.Documents) == 0 {
-			missing = append(missing, st.Name)
-		}
+	states := s.states(r)
+	for _, st := range states {
 		for i := range st.Documents {
 			d := &st.Documents[i]
 			h := l.health(&st, d)
-			if h.Status != "ok" && !slices.Contains(missing, st.Name) {
-				missing = append(missing, st.Name)
-			}
 			for j := range d.Views {
 				v := &d.Views[j]
-				rows := find(v, p.Text)
+				rows := matching(v, p.Text)
 				if len(rows) == 0 {
 					continue
 				}
@@ -66,18 +59,19 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 					v = old(v)
 				}
 				g.Table = l.excerpt(v, path, st.Name, rows[:min(len(rows), maxGroup)])
+				linkDevices(&g.Table, v, states)
 				p.Total += len(rows)
 				p.Groups = append(p.Groups, g)
 			}
 		}
 	}
-	p.Incomplete = strings.Join(missing, ", ")
+	p.Incomplete = strings.Join(l.unread(states), ", ")
 	s.render(w, r, http.StatusOK, "search", "search.title", p)
 }
 
-// find returns the rows of a view whose searchable cells contain the text.
+// matching returns the rows of a view whose searchable cells contain the text.
 // Exact matches come first: "192.0.2.1" before "192.0.2.10".
-func find(v *contract.View, text string) [][]string {
+func matching(v *contract.View, text string) [][]string {
 	folded := fold(text)
 	digits := macQuery(folded)
 	var exact, partial [][]string
