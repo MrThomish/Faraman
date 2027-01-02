@@ -27,4 +27,4 @@ A module reads one type of service. The interface does not change. What describe
 - Do not call something good from old data. The interface sees to it when a reading fails. If the service itself stopped writing, only the module knows: say so in a message, and use the tone `neutral`.
 - Send only what is displayed. Decode only the fields you need, and do not quote the source in messages.
 - Use no real name, address or domain in examples: `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32` and `example.org` exist for this, and `198.18.0.0/15` when these are too small. The files written by OpenVPN use `10.8.0.0/16`, as its own examples do.
-- Add a module for a real use, not in advance.
+- Add a module only if it meets [the three conditions](roadmap.md#then-more-services): a service that many people use, read without being able to change it, and tried on the real program.
