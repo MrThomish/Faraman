@@ -124,6 +124,8 @@ A hardened virtual machine then showed what these trials had missed: with a repo
 
 Not tried: a host of Proxmox VE, btrfs and ZFS on a real disk.
 
+On 2 January 2027, the reading of the network cards, which comes after 0.6.0, was tried by hand on Debian 13 in a container started with systemd, with the service of the agent and its real limits. The agent gave the address of the card that leads out of the container, and not that of a bridge made inside. Since then, `scripts/systemd-test.sh` compares these addresses with those of the system on each system below. Not tried: Wi-Fi, cards grouped together, and a container of Proxmox VE.
+
 ### AIDE
 
 On 31 December 2026, the reading of AIDE was tried by hand with the packages of Debian 12 (AIDE 0.18.3), Debian 13 (0.19.1) and Ubuntu 24.04 (0.18.6), in containers started with systemd. The daily check of the system ran three times: without a reference, then without a difference, then with four files that had been added, removed and changed. Each time, the agent gave this result. What the socket gives held no name of a file, and the user of the agent could not read the report by itself. `scripts/systemd-test.sh` does the same on Debian and Ubuntu, with a small folder to watch in place of the whole system: GitHub Actions ran it on Debian 13, Ubuntu 24.04 and Ubuntu 26.04 (0.19.2), on Intel or AMD and on ARM processors.
@@ -147,6 +149,12 @@ In December 2026, a draft of 0.5.0 was tried by hand on a hardened virtual machi
 Two interfaces of the kernel with 1,001 peers were then tried by hand, on an emulated machine and on a real virtual one. The check took 0.7 seconds, and the whole table was shown and saved as CSV. A peer over IPv6 was only seen on the emulated machine.
 
 Not tried: a real device such as a phone, an interface that cannot be read.
+
+## Page of a device
+
+The rules that tie a lease, a virtual machine, a request to the time server and a Linux machine to the same device are in `internal/web/device_test.go`, with made-up data: the same name for two devices, two virtual machines with the same MAC address, an IP address that goes from one device to another, a lease that has ended, a source that cannot be read, and a reader who does not see every source. The browser tests go from a search to a device, then to its tables, in the demonstration.
+
+Not tried: this page with the data of a real installation.
 
 ## Certificate of the pages
 

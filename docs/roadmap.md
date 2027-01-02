@@ -38,6 +38,8 @@ The published version 0.5.0 was tried on this installation on 31 December 2026, 
 - [x] Add what an administration machine needs: the result of the daily check of [AIDE](install.md#aide), with the state of its machine, and the [backups of Proxmox VE](install.md#6-proxmox-ve). Runs of Ansible are left out: by default, it writes nothing that could be read afterwards.
 - [ ] Try them on a real installation.
 - [x] Show the machines together, apart from the services that they run.
+- [x] Show on [one page](architecture.md#one-page-for-a-device) what several services know of the same device: its lease, its virtual machine, its state if it is a Linux machine and, without certainty, its VPN session.
+- [ ] Try it on a real installation.
 - [ ] Add a generic module, set by configuration, for simple JSON APIs.
 - [x] Make the packages, the program and the image for 64-bit ARM processors too, for example for a Raspberry Pi. They come with version 0.6.0, tried on the [ARM machines](testing.md#arm-processors) of GitHub.
 - [ ] Try them on a real Raspberry Pi.
@@ -67,7 +69,6 @@ The repository was opened on 30 December 2026, after a reading of all that becam
 
 ## Later, if a use appears
 
-- A page for one device: all that is known of a MAC or IP address in one place, its lease, its virtual machine and its VPN session.
 - A page "To watch": a DHCP range almost full, an old backup, a certificate about to expire. It is read like the others, and sends nothing.
 - More services, one at a time, each with an access that can only read:
   - TrueNAS, with its role `READONLY_ADMIN`;

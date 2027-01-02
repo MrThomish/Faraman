@@ -18,7 +18,7 @@ Faraman is named after a French lighthouse, in the Camargue.
 - Shows the guests, hosts, storage and network cards of **Proxmox VE**, and the last backup of each guest.
 - Shows the state of **Linux machines**, all on one page: updates that wait, restart needed, services that failed, disks, certificates about to expire, and on Debian and Ubuntu the result of **AIDE**, which watches the files.
 - Shows whether the clock of a **chrony** time server is right, its sources, and the machines that take their time from it.
-- Finds a device by its name, IP or MAC address across all services.
+- Finds a device by its name, IP or MAC address across all services, and shows on one page what they know of it: its lease, its virtual machine, its state if it is a Linux machine.
 - Sorts, filters and exports every table as CSV.
 - Lets each reader add, move and remove the blocks of the overview.
 - Shows each person the services of their groups only. Administrators manage accounts, groups and open sessions in the pages; everyone signs in with a second factor.

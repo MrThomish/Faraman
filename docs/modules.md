@@ -17,6 +17,14 @@ A module reads one type of service. The interface does not change. What describe
 4. Add tests, with files or answers from **each version** of the service that the module supports, plus cut, damaged and unknown ones.
 5. Add the versions to the table of the README.
 
+## Rows that are devices
+
+When the rows of a view are about devices of the network, say it in `Device`, so that the interface can gather on [one page](architecture.md#one-page-for-a-device) what several services know of the same one. The fields are in [contract.md](contract.md#devices).
+
+- Only give a MAC address that the service itself knows. Never look for it with the name or the IP address.
+- In `Holds`, count as proved only the states in which the service guarantees the address to this device.
+- In `Brief`, keep the four or five columns that say how the device is doing. The page leads to the whole table.
+
 ## Rules
 
 - Only read. If a service offers a way to read that can also write, look for another one, or use an account that cannot write.

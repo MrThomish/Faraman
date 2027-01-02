@@ -324,7 +324,7 @@ Open TCP port 9443 of the agent to the interface only.
 
 ### Linux machines
 
-An agent can also show the state of the machine on which it runs: updates that wait, restart needed, services that failed, space on the disks, certificates about to expire. It installs nothing, downloads nothing and restarts nothing: this remains yours to do. It has been tried on all the [supported systems](../README.md#supported-systems).
+An agent can also show the state of the machine on which it runs: updates that wait, restart needed, services that failed, space on the disks, certificates about to expire. It also gives the MAC addresses of its network cards, so that Faraman shows on one page the machine, its lease and its virtual machine. It installs nothing, downloads nothing and restarts nothing: this remains yours to do. It has been tried on all the [supported systems](../README.md#supported-systems).
 
 **On a machine that already has an agent**, for example beside Kea. The first command gives the service of the agent three more rights, which the file itself explains. The second one opens the configuration: add this line to the list `modules`, after a comma.
 

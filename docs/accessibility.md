@@ -43,6 +43,7 @@ The other sets of colours only change colours: on every page and in both themes,
 - A status always has an icon with its own shape and a text. Colour only repeats it.
 - The menu folds each service with the standard `details` element of HTML, which browsers and screen readers already know. The service of the current page is always unfolded.
 - The machines are one link of the menu, which stays marked as current on the page of each machine. In their list, the name of a machine is a link and the header of its row.
+- The page of a device is opened in the same way, from the first cell of a row. What is not certain there is under a title that says so, and its dashed outline only repeats it.
 - The blocks of the overview can be dragged, but never have to be (criterion 2.5.7): the same handle opens a menu that moves or removes the block, with a click or the keyboard, and without JavaScript. The focus stays on the button that was pressed, so that a block can be moved several times in a row. A message says what was done and where the block is now, and a removal can be undone. The order on the screen is the order of the page.
 - Pages do not refresh by themselves. A message offers to do it.
 - The session length is chosen at sign-in, up to 24 hours (criterion 2.2.1).

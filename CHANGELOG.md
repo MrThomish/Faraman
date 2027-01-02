@@ -4,18 +4,19 @@ What changes for those who use or install Faraman, most recent version first. Up
 
 ## [Unreleased]
 
-The machines have a page of their own, apart from the services that they run, and Faraman shows the backups of Proxmox VE and the result of AIDE.
+Each device has a page that gathers what all services know of it, the machines have a page of their own, apart from the services that they run, and Faraman shows the backups of Proxmox VE and the result of AIDE.
 
-**To do when updating from 0.6.0:** nothing. Interface and agents can be updated in any order.
+**To do when updating from 0.6.0:** nothing is required, and interface and agents can be updated in any order. Update the agents too if you want the page of a device to be complete: with older ones, it misses the name of the device, its requests to the time server, its VPN session and its state as a Linux machine.
 
 To go back to 0.6.0 on a machine where the agent reads the result of AIDE, first take the setting `aide_socket` away from `/etc/faraman/agent.json`: the older version does not know it, and its agent would not start.
 
 ### Added
 
+- **A page for each device.** In a table or in the results of a search, the first cell of a row leads to all that Faraman knows of the same device: its lease, its virtual machine, its backups, its state if it is a Linux machine, its last request to the time server. The MAC address makes the link, or the IP address as long as the lease is active. A VPN gives no MAC address: a session that only has the same name is shown apart, as not certain. Nothing to set, and everyone still sees the sources of their groups only.
 - **Machines**, a page and a block of the overview, with one row for each Linux machine: updates that wait, restart needed, services that failed, fullest disk. The name opens the detail, as before.
 - Proxmox VE: the table "Backups" says when each virtual machine and container was last saved with success, and whether the last try failed. Nothing to set: the rights of the token are enough. Read what it does not see under "Proxmox VE" in the [installation guide](docs/install.md#6-proxmox-ve).
 - Linux machines: the result of the daily check of AIDE, on Debian and Ubuntu, if you ask for it. The agent only gets numbers and dates, never the name of a file. See "AIDE" in the [installation guide](docs/install.md#aide). The assistant proposes it on a new agent.
-- Linux machines: the summary gives the share of the fullest disk.
+- Linux machines: the summary gives the share of the fullest disk, and the agent gives the MAC addresses of the network cards, which lead to the page of the device.
 
 ### Changed
 
