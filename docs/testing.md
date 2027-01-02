@@ -124,7 +124,7 @@ A hardened virtual machine then showed what these trials had missed: with a repo
 
 Not tried: a host of Proxmox VE, btrfs and ZFS on a real disk.
 
-On 2 January 2027, the reading of the network cards, which comes after 0.6.0, was tried by hand on Debian 13 in a container started with systemd, with the service of the agent and its real limits. The agent gave the address of the card that leads out of the container, and not that of a bridge made inside. Since then, `scripts/systemd-test.sh` compares these addresses with those of the system on each system below. Not tried: Wi-Fi, cards grouped together, and a container of Proxmox VE.
+On 2 January 2027, the reading of the network cards, which comes after 0.6.0, was tried by hand on Debian 13 in a container started with systemd, with the service of the agent and its real limits. The agent gave the address of the card that leads out of the container, and not that of a bridge made inside. `scripts/systemd-test.sh` then compared these addresses with those of the system, with GitHub Actions: on Ubuntu 24.04 and 26.04, in virtual machines with Debian 13 and AlmaLinux 10, and in containers with these two and Raspberry Pi OS. Not tried: Wi-Fi, cards grouped together, and a container of Proxmox VE.
 
 ### AIDE
 
